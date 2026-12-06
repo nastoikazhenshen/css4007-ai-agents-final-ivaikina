@@ -99,7 +99,7 @@ def test_after_two_real_tool_observations_force_json_final():
         result = OpenAIClient(api_key="fake-test-key", finalize_after_tool_results=2).complete(
             ALLOWED_MODELS[0], messages, tools=TOOL_SPECS)
     assert requests[0]["response_format"] == {"type": "json_object"}
-    assert requests[0]["tool_choice"] == "none"
+    assert "tool_choice" not in requests[0]
     assert "tools" not in requests[0]
     assert json.loads(result.message["content"])["title"] == "Evidence-based review"
 
