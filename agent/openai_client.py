@@ -34,8 +34,14 @@ class OpenAIClient:
             "max_completion_tokens": max_tokens,
             "temperature": 0,
         }
-        if tools:
+        # Let the model select tools first; finalize after real observations.
+        observed = sum(item.get("role") == "tool" for item in messages)
+        finalize = (self.finalize_after_tool_results is not None
+                    and observed >= self.finalize_after_tool_results)
+        if tools and not finalize:
             body.update(tools=tools, tool_choice="auto")
+        else:
+            body["response_format"] = {"type": "json_object"}
         request = urllib.request.Request(
             BASE_URL,
             headers={
