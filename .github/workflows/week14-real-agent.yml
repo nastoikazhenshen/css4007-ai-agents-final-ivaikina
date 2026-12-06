@@ -1,0 +1,83 @@
+name: Week 14 real OpenRouter agent demonstration
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Approved zero-price OpenRouter model"
+        type: choice
+        required: true
+        default: "nvidia/nemotron-3.5-super-vl:free"
+        options:
+          - "nvidia/nemotron-3.5-super-vl:free"
+          - "google/gemma-4-26b-a4b-it:free"
+
+permissions:
+  contents: read
+
+jobs:
+  live-agent-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install required dependencies
+        run: python -m pip install -r collectors/requirements.txt
+      - name: Check secret configuration (without printing it)
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::Configure the Actions secret OPENROUTER_API_KEY"
+            exit 1
+          fi
+      - name: Execute real native-tool agent loop
+        run: |
+          python scripts/agent_tools_model_smoke.py \
+            --model "${{ inputs.model }}" \
+            --output var/week14/real_agent_demo.json
+      - name: Verify actual native tool execution and safe final state
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("var/week14/real_agent_demo.json")
+          if not path.exists():
+              raise SystemExit("FAIL: no report generated")
+          r = json.loads(path.read_text(encoding="utf-8"))
+          tools = r.get("tools") or []
+          count = r.get("actual_model_tool_calls") or 0
+          print(json.dumps({
+              "status":r.get("status"),
+              "native_tools_executed":count,
+              "tool_names":[t.get("name") for t in tools],
+              "central_decision":r.get("central_decision"),
+              "factual_output_valid":r.get("factual_output_valid"),
+              "usage":r.get("token_usage"),
+          }, indent=2))
+          if r.get("status") != "completed":
+              raise SystemExit("FAIL: agent did not complete (inspect artifact for status)")
+          if count < 2:
+              raise SystemExit("FAIL: need at least two actual LLM-initiated tool executions")
+          if not all(x.get("actual_model_tool_call") for x in tools):
+              raise SystemExit("FAIL: at least one tool call was not native")
+          if r.get("factual_output_valid") is not True:
+              raise SystemExit("FAIL: final answer was not a structured JSON object")
+          if r.get("central_decision") == "active":
+              raise SystemExit("FAIL: archived unverified fixture was promoted to Active")
+          print("PASS: real model-driven multistep tool use confirmed")
+          PY
+      - name: Upload sanitized evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: week14-real-agent-evidence
+          path: |
+            var/week14/real_agent_demo.json
+            var/week14/agent_tool_checkpoint.json
+          if-no-files-found: warn
+          retention-days: 14
