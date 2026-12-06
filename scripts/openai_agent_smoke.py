@@ -33,7 +33,7 @@ def run(output: Path, model: str) -> dict:
             max_actions=6, max_tokens=6500, max_seconds=120,
             max_documents=2, max_cost_usd=0, max_completions=6
         )
-        agent = BoundedOrchestrator(OpenAIClient(timeout=30), limits=limits)
+        agent = BoundedOrchestrator(OpenAIClient(timeout=30, finalize_after_tool_results=2), limits=limits)
         outcome = agent.run(
             record, model, enable_network=False,
             checkpoint=output.parent / "openai_checkpoint.json"
