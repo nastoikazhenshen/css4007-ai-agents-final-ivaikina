@@ -1,0 +1,71 @@
+{
+  "observed_at": "2026-11-13T10:34:29.366185+00:00",
+  "counts": {
+    "Active Tenders": 0,
+    "Pending Verification": 0,
+    "Tender History": 4
+  },
+  "sources": [
+    {
+      "source_id": "pln_batam",
+      "url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "status": "ok",
+      "documents_discovered": 195,
+      "candidates": 4,
+      "related_updates_checked": 1,
+      "errors": []
+    },
+    {
+      "source_id": "world_bank",
+      "url": "https://search.worldbank.org/api/v2/procnotices",
+      "status": "partial",
+      "records_loaded": 681,
+      "indonesia_works_checked": 681,
+      "source_total": 683,
+      "pages": 14,
+      "duplicate_rows": 2,
+      "candidates": 0,
+      "errors": [
+        "World Bank returned 2 overlapping rows; missing rows cannot be ruled out"
+      ]
+    },
+    {
+      "source_id": "pln_eproc",
+      "url": "https://eproc.pln.co.id/portal/home",
+      "status": "failed",
+      "attempts": [
+        {
+          "url": "https://eproc.pln.co.id/portal/home",
+          "http_status": 503
+        },
+        {
+          "url": "https://eproc.pln.co.id/portal/homepage",
+          "http_status": 503
+        }
+      ]
+    },
+    {
+      "source_id": "pln_vms",
+      "url": "https://vms.pln.co.id/",
+      "status": "probe_only",
+      "http_status": 200,
+      "notes": "Проверен публичный HTML. Подтверждённый поток карточек не извлечён."
+    },
+    {
+      "source_id": "spse_esdm",
+      "url": "https://spse.inaproc.id/esdm/lelang",
+      "status": "failed",
+      "errors": [
+        "SPSE index HTTP 200; public search HTTP 500"
+      ]
+    },
+    {
+      "source_id": "spse_jabarprov",
+      "url": "https://spse.inaproc.id/jabarprov/lelang",
+      "status": "failed",
+      "errors": [
+        "SPSE index HTTP 200; public search HTTP 500"
+      ]
+    }
+  ]
+}

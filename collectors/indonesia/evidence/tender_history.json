@@ -1,0 +1,376 @@
+[
+  {
+    "source_id": "pln_batam",
+    "source_tender_id": "0030.Pm/DAN.00.01/PLNBATAM040300/2026",
+    "country_code": "ID",
+    "buyer_name_original": "PT PLN Batam",
+    "title_original": "Pembangunan Transmisi 150 KV Underground Cable (UGC) dari GI Tanjung Kasam ke GIS C Dayone dan Extension 2 Bay Line di GI Tanjung Kasam",
+    "description_original": "Sehubungan akan dilakukan Tender Terbuka Pekerjaan “Pembangunan Transmisi 150 KV Underground Cable (UGC) dari GI Tanjung Kasam ke GIS C Dayone dan Extension 2 Bay Line di GI Tanjung Kasam” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, Batam-Kepulauan Riau, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut",
+    "description_normalized": null,
+    "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+    "published_at_original": "21 September 2026",
+    "deadline_at_utc": "2026-10-05T07:00:00Z",
+    "deadline_original": "05 Oktober 2026 Pukul 14.00 WIB",
+    "deadline_timezone": "Asia/Jakarta",
+    "registration_deadline_at_utc": "2026-10-05T07:00:00Z",
+    "bid_deadline_at_utc": "2026-10-06T06:30:00Z",
+    "deadline_basis": "registration",
+    "entry_status": "closed",
+    "procurement_status": "closed",
+    "processing_status": "archived",
+    "contacts": [
+      {
+        "name": null,
+        "department": "Pejabat Pelaksana Pengadaan",
+        "email": "procman.plnb@gmail.com",
+        "contact_type": "tender_department",
+        "evidence_ids": [
+          "ev_acc8af58eb31709ced29"
+        ]
+      },
+      {
+        "name": null,
+        "department": "Pejabat Pelaksana Pengadaan",
+        "email": "lakdan.korporat@plnbatam.com",
+        "contact_type": "tender_department",
+        "evidence_ids": [
+          "ev_b0c5c0b6880528cc5421"
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "title": "Pengumuman tender",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+        "document_kind": "tender_document",
+        "sha256": "f08e3e8baec80457a8028b042bd7301b013e77d0303417d95697a9a75550ff12"
+      }
+    ],
+    "specification_url": null,
+    "spec_status": "restricted",
+    "evidence": [
+      {
+        "evidence_id": "ev_11708a8556c07de91b1c",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+        "locator": "PDF pp. 1–5 / Pemasukan Penawaran",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Pemasukan Dokumen Penawaran pada tanggal 29 September s.d 06 Oktober 2026 (batas akhir pukul 13.30 WIB) Ketentuan pendaftaran adalah sebagai berikut:"
+      },
+      {
+        "evidence_id": "ev_ca6dfc61809eee39bae0",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+        "locator": "PDF pp. 1–5 / Pendaftaran",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Mulai Tanggal / Waktu: 21 September 2026 Pukul 14.30 WIB sd 05 Oktober 2026 Pukul 14.00 WIB (Jam Kerja)"
+      },
+      {
+        "evidence_id": "ev_acc8af58eb31709ced29",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+        "locator": "PDF pp. 1–5 / procurement email",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "uk mengikuti tender ini kepada Pejabat Pelaksana Pengadaan PT PLN Batam melalui email dengan alamat procman.plnb@gmail.com & lakdan.korporat@plnbatam.com sesuai batas waktu yang dite"
+      },
+      {
+        "evidence_id": "ev_b0c5c0b6880528cc5421",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+        "locator": "PDF pp. 1–5 / procurement email",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "epada Pejabat Pelaksana Pengadaan PT PLN Batam melalui email dengan alamat procman.plnb@gmail.com & lakdan.korporat@plnbatam.com sesuai batas waktu yang ditentukan; 2. Peserta/Calon Penyed"
+      },
+      {
+        "evidence_id": "ev_2c469a278557eb73b805",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+        "locator": "PDF pp. 1–5 / publication",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Batam, 21 September 2026"
+      }
+    ],
+    "last_seen_at": "2026-11-13T10:34:29.366185Z",
+    "last_verified_at": "2026-11-13T10:34:29.366185Z",
+    "content_sha256": "f08e3e8baec80457a8028b042bd7301b013e77d0303417d95697a9a75550ff12",
+    "verification_notes": [
+      "Срок обязательной регистрации истёк"
+    ]
+  },
+  {
+    "source_id": "pln_batam",
+    "source_tender_id": "0017.Pm/DAN.00.01/PLNBATAM040300/2026",
+    "country_code": "ID",
+    "buyer_name_original": "PT PLN Batam",
+    "title_original": "Rekonduktoring SUTT 150 KV Batu Besar – Nongsa",
+    "description_original": "Sehubungan Tender Terbuka Pengadaan “Rekonduktoring SUTT 150 KV Batu Besar – Nongsa” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Dua Sampul, Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, B atam-Kepulauan Riau, 29436, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut:",
+    "description_normalized": null,
+    "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+    "published_at_original": "11 Juni 2026",
+    "deadline_at_utc": "2026-06-29T06:30:00Z",
+    "deadline_original": "29 Juni 2026 Pukul 13.30 WIB",
+    "deadline_timezone": "Asia/Jakarta",
+    "registration_deadline_at_utc": "2026-06-29T06:30:00Z",
+    "bid_deadline_at_utc": null,
+    "deadline_basis": "registration",
+    "entry_status": "closed",
+    "procurement_status": "unknown",
+    "processing_status": "archived",
+    "contacts": [
+      {
+        "name": null,
+        "department": "Pejabat Pelaksana Pengadaan",
+        "email": "procman.plnb@gmail.com",
+        "contact_type": "tender_department",
+        "evidence_ids": [
+          "ev_31d3417b54cb857a23b2"
+        ]
+      },
+      {
+        "name": null,
+        "department": "Pejabat Pelaksana Pengadaan",
+        "email": "lakdan.korporat@plnbatam.com",
+        "contact_type": "tender_department",
+        "evidence_ids": [
+          "ev_7ec310f0bab1699a4d3b"
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "title": "Pengumuman tender",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+        "document_kind": "tender_document",
+        "sha256": "d101453faded8b49a3b5127cd0196459a27857093f23d97a83e15a6a387e8f73"
+      }
+    ],
+    "specification_url": null,
+    "spec_status": "restricted",
+    "evidence": [
+      {
+        "evidence_id": "ev_448536f1267b893ef776",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+        "locator": "PDF pp. 1–5 / Pendaftaran",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui web e_procurement (eproc.pln.co.id) dan email : procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com mulai Tanggal / Waktu : 11 Juni 2026 Pukul 13.30 WIB sd 29 Juni 2026 Pukul 13.30 WIB (Jam Kerja)"
+      },
+      {
+        "evidence_id": "ev_31d3417b54cb857a23b2",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+        "locator": "PDF pp. 1–5 / procurement email",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "rement (https://eproc.pln.co.id) dan email kepada Pejabat Pelaksana Pengadaan melalui alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com sesuai batas waktu yang di"
+      },
+      {
+        "evidence_id": "ev_7ec310f0bab1699a4d3b",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+        "locator": "PDF pp. 1–5 / procurement email",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "o.id) dan email kepada Pejabat Pelaksana Pengadaan melalui alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com sesuai batas waktu yang ditentukan; 2. Peserta/Calon Penyed"
+      },
+      {
+        "evidence_id": "ev_b6a9ce00f2a18206bdac",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+        "locator": "PDF pp. 1–5 / publication",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Batam, 11 Juni 2026"
+      }
+    ],
+    "last_seen_at": "2026-11-13T10:34:29.366185Z",
+    "last_verified_at": "2026-11-13T10:34:29.366185Z",
+    "content_sha256": "d101453faded8b49a3b5127cd0196459a27857093f23d97a83e15a6a387e8f73",
+    "verification_notes": [
+      "Срок обязательной регистрации истёк",
+      "Срок подачи предложения не извлечён"
+    ]
+  },
+  {
+    "source_id": "pln_batam",
+    "source_tender_id": "0010.Pm/DAN.00.01/PLNBATAM040300/2026",
+    "country_code": "ID",
+    "buyer_name_original": "PT PLN Batam",
+    "title_original": "Pengumuman Tender_Pembangunan Transmisi 150kV RE-Route Tower T.41 - T.46 Sagulung - Panaran",
+    "description_original": "Sehubungan akan dilakukan Tender Terbuka Pengumuman Pembangunan Transmisi 150kV RE-Route Tower T.41 – T.46 Sagulung – Panaran di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Pejabat pelaksana pengadaan barang/jasa PT PLN Batam yang berkedudukan di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang penyedia barang dan jasa mengikuti tender berikut ini: :",
+    "description_normalized": null,
+    "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/03/Pengumuman-Tender_Pembangunan-Transmisi-150kV-RE-Route-Tower-T.41-T.46-Sagulung-Panaran.pdf",
+    "published_at_original": null,
+    "deadline_at_utc": "2026-03-30T02:00:00Z",
+    "deadline_original": "30 Maret 2026 Pukul 09.00 WIB",
+    "deadline_timezone": "Asia/Jakarta",
+    "registration_deadline_at_utc": "2026-03-30T02:00:00Z",
+    "bid_deadline_at_utc": null,
+    "deadline_basis": "registration",
+    "entry_status": "closed",
+    "procurement_status": "unknown",
+    "processing_status": "archived",
+    "contacts": [
+      {
+        "name": null,
+        "department": "Pejabat Pelaksana Pengadaan",
+        "email": "procman.plnb@gmail.com",
+        "contact_type": "tender_department",
+        "evidence_ids": [
+          "ev_343801b5c9dd752adf51"
+        ]
+      },
+      {
+        "name": null,
+        "department": "Pejabat Pelaksana Pengadaan",
+        "email": "lakdan.korporat@plnbatam.com",
+        "contact_type": "tender_department",
+        "evidence_ids": [
+          "ev_bdef0aa89785bf6ca0a7"
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "title": "Pengumuman tender",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/03/Pengumuman-Tender_Pembangunan-Transmisi-150kV-RE-Route-Tower-T.41-T.46-Sagulung-Panaran.pdf",
+        "document_kind": "tender_document",
+        "sha256": "200c97bc116ecf8863d0d0f43319dc3bee84992f0512e0dd96e8043583df30b4"
+      },
+      {
+        "title": "05. Pengumuman perubahan Waktu. Aanwijzing Pengadaan Re-Route T41-T46 Panaran cetak",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/03/05.-Pengumuman-perubahan-Waktu.-Aanwijzing-Pengadaan-Re-Route-T41-T46-Panaran-cetak.pdf",
+        "document_kind": "tender_update",
+        "sha256": "119d6edae38b4d6ddca222f30fa5e26ab165ea856c624564af1cc4a7e30f266e"
+      }
+    ],
+    "specification_url": null,
+    "spec_status": "restricted",
+    "evidence": [
+      {
+        "evidence_id": "ev_bc0138c09e4faadabc41",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/03/Pengumuman-Tender_Pembangunan-Transmisi-150kV-RE-Route-Tower-T.41-T.46-Sagulung-Panaran.pdf",
+        "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Mulai Tanggal / Waktu : 05 Maret 2026 Pukul 08.00 WIB sd 25 Maret 2026 Pukul 09.00 WIB ( hari dan Jam Kerja) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi : hari Selasa"
+      },
+      {
+        "evidence_id": "ev_c2025bd94e0d206bf418",
+        "source_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+        "locator": "Связанное изменение в ленте PLN Batam",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "05. Pengumuman perubahan Waktu. Aanwijzing Pengadaan Re-Route T41-T46 Panaran cetak"
+      },
+      {
+        "evidence_id": "ev_6b33c35aa7c908e3bc53",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/03/05.-Pengumuman-perubahan-Waktu.-Aanwijzing-Pengadaan-Re-Route-T41-T46-Panaran-cetak.pdf",
+        "locator": "PDF pp. 1–5 / Pendaftaran",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Mulai Tanggal / Waktu : 05 Maret 2026 Pukul 08.00 WIB sd 30 Maret 2026 Pukul 09.00 WIB ( hari dan Jam Kerja)"
+      },
+      {
+        "evidence_id": "ev_343801b5c9dd752adf51",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/03/05.-Pengumuman-perubahan-Waktu.-Aanwijzing-Pengadaan-Re-Route-T41-T46-Panaran-cetak.pdf",
+        "locator": "PDF pp. 1–5 / procurement email",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": " 1. Mendaftarkan diri untuk pengadaan ini melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2. Peserta/Calon Penyedia "
+      },
+      {
+        "evidence_id": "ev_bdef0aa89785bf6ca0a7",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/03/05.-Pengumuman-perubahan-Waktu.-Aanwijzing-Pengadaan-Re-Route-T41-T46-Panaran-cetak.pdf",
+        "locator": "PDF pp. 1–5 / procurement email",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": " pengadaan ini melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2. Peserta/Calon Penyedia Barang/Jasa merupakan Badan usaha"
+      }
+    ],
+    "last_seen_at": "2026-11-13T10:34:29.366185Z",
+    "last_verified_at": "2026-11-13T10:34:29.366185Z",
+    "content_sha256": "200c97bc116ecf8863d0d0f43319dc3bee84992f0512e0dd96e8043583df30b4",
+    "verification_notes": [
+      "Срок обязательной регистрации истёк",
+      "Срок подачи предложения не извлечён",
+      "Распознанный скан требует проверки"
+    ]
+  },
+  {
+    "source_id": "pln_batam",
+    "source_tender_id": "018.Pm/DAN.01.03/PLNBATAM040300/2024",
+    "country_code": "ID",
+    "buyer_name_original": "PT PLN Batam",
+    "title_original": "Pengumuman Pengadaan Pembangunan Saluran Kabel Laut",
+    "description_original": "Sehubungan dengan dilakukan Pengumuman Tender Terbuka Pengadaan Pembangunan Saluran Kabel Laut di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Bisnis Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Bisnis Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+    "description_normalized": null,
+    "tender_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+    "published_at_original": "28 Mei 2024",
+    "deadline_at_utc": "2024-06-21T02:00:00Z",
+    "deadline_original": "21 Juni 2024 / s.d Pukul 09.00 WIB",
+    "deadline_timezone": "Asia/Jakarta",
+    "registration_deadline_at_utc": "2024-06-21T02:00:00Z",
+    "bid_deadline_at_utc": "2024-06-24T02:30:00Z",
+    "deadline_basis": "registration",
+    "entry_status": "closed",
+    "procurement_status": "closed",
+    "processing_status": "archived",
+    "contacts": [
+      {
+        "name": null,
+        "department": "Pejabat Pelaksana Pengadaan",
+        "email": "procman.plnb@gmail.com",
+        "contact_type": "tender_department",
+        "evidence_ids": [
+          "ev_61014d4064f7f81163c1"
+        ]
+      },
+      {
+        "name": null,
+        "department": "Pejabat Pelaksana Pengadaan",
+        "email": "lakdan.korporat@plnbatam.com",
+        "contact_type": "tender_department",
+        "evidence_ids": [
+          "ev_6ee9b6faf7a55d3b51a0"
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "title": "Pengumuman tender",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+        "document_kind": "tender_document",
+        "sha256": "642a9bba1349e0792d4895bf2a0d7cb6a007d8b90e85ee506c5a2f78a3102c4a"
+      }
+    ],
+    "specification_url": null,
+    "spec_status": "restricted",
+    "evidence": [
+      {
+        "evidence_id": "ev_27168ab54c68f05bae67",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+        "locator": "PDF pp. 1–5 / Pemasukan Penawaran",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 29 Mei 2024 s.d. 24 Juni 2024 (s.d 09.30 WIB) Syarat-syarat pendaftaran :"
+      },
+      {
+        "evidence_id": "ev_7c815191cae5ffa4a6fd",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+        "locator": "PDF pp. 1–5 / Pendaftaran",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Pendaftaran dan Download Dokumen Tender/RKS dilakukan melalui Aplikasi e-proc dan email: Tanggal / Waktu : 28 Mei 2024 s.d 21 Juni 2024 / s.d Pukul 09.00 WIB di Jam Kerja (Batas akhir Email dan upload Bukti Transfer di e-proc)"
+      },
+      {
+        "evidence_id": "ev_61014d4064f7f81163c1",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+        "locator": "PDF pp. 1–5 / procurement email",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "i e-procurement PLN (eproc.pln.co.id) dan melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2. Peserta/Calon Penyedia "
+      },
+      {
+        "evidence_id": "ev_6ee9b6faf7a55d3b51a0",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+        "locator": "PDF pp. 1–5 / procurement email",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "pln.co.id) dan melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2. Peserta/Calon Penyedia Barang/Jasa merupakan badan usaha"
+      },
+      {
+        "evidence_id": "ev_7793190e7bf168cf206e",
+        "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+        "locator": "PDF pp. 1–5 / publication",
+        "observed_at": "2026-11-13T10:34:29.366185Z",
+        "original_excerpt": "Batam, 28 Mei 2024"
+      }
+    ],
+    "last_seen_at": "2026-11-13T10:34:29.366185Z",
+    "last_verified_at": "2026-11-13T10:34:29.366185Z",
+    "content_sha256": "642a9bba1349e0792d4895bf2a0d7cb6a007d8b90e85ee506c5a2f78a3102c4a",
+    "verification_notes": [
+      "Срок обязательной регистрации истёк"
+    ]
+  }
+]
