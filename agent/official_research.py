@@ -37,6 +37,8 @@ STATUS_TERMINAL = re.compile(r'\bcontract award\b|\bawarded\b|\bcancelled\b|\bca
 OFFER = re.compile(r'\b(?:bids?|submission|offers?|proposal|closing|deadline|tender|penawaran|pemasukan|'
     r'propostas?|ofertas?|presentaci[oó]n|apertura|teklif|son\s+tarih|'
     r'ยื่นข้อเสนอ|เสนอราคา|ประกวดราคา)', re.I)
+BID_EXPLICIT = re.compile(r'(?:bid(?:s)?\s+(?:close|deadline|submission)|submission\s+(?:of\s+)?(?:bids?|offers?|proposals?)|bid\s+closing|deadline\s+for\s+(?:bid|offer|proposal)|pemasukan\s+penawaran|batas\s+akhir\s+penawaran|(?:envio|recebimento|encerramento)\s+de\s+propostas?|presentaci[oó]n\s+de\s+ofertas|recepci[oó]n\s+de\s+ofertas|teklif\s+(?:verme\s+)?son\s+tarihi|son\s+teklif\s+(?:verme\s+)?tarih(?:i|\s+ve\s+saati)?|ยื่นข้อเสนอ|ยื่นซอง|เสนอราคา)',re.I)
+DATE_OTHER = re.compile(r'(?:registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน|opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง|publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ|completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan)',re.I)
 REGISTER = re.compile(r'registration|pendaftaran|inscriç|inscripci[oó]n|kayıt|ลงทะเบียน', re.I)
 DATE_NUM = re.compile(r'(?<!\d)(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?!\d)|(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)')
 CLOCK = re.compile(r'\b(?:[01]?\d|2[0-3])[:.]\d{2}\b|\b(?:[01]?\d|2[0-3])h(?:[0-5]\d)?\b', re.I)
@@ -167,47 +169,91 @@ def visible_text(blob:bytes,content_type:str):
     return ''
 
 
-def parse_dates_with_evidence(text:str,url:str,*,max_candidates:int=8):
-    """Return *proposed* dates with exact source excerpts; never decide Active."""
-    text=(text or '')[:45_000]
+DATE_TYPES={
+    'physical_documents':re.compile(r'recepci[oó]n de documentos(?: en soporte f[ií]sico)?|physical documents|documentos em suporte f[ií]sico',re.I),
+    'clarifications':re.compile(r'clarifications?|sesion de aclaraciones|sesi[oó]n de aclaraciones|esclarecimentos|a[çc]ıklama|aanwijzing|ชี้แจง',re.I),
+    'award':re.compile(r'award date|fecha (?:del )?fallo|fallo|adjudicaci[oó]n|adjudica[çc][ãa]o|ihale karar[ıi]|penetapan pemenang',re.I),
+    'validity':re.compile(r'bid validity|validez de la oferta|validade da proposta|masa berlaku penawaran|teklif ge[çc]erlilik',re.I),
+    'hearing':re.compile(r'audiencia p[uú]blica|public hearing|audi[eê]ncia p[uú]blica',re.I),
+    'registration':re.compile(r'registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน',re.I),
+    'opening':re.compile(r'opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง',re.I),
+    'publication':re.compile(r'publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ',re.I),
+    'guarantee_document':re.compile(r'ส่งต้นฉบับเอกสาร|ตรวจสอบ\s*ความถูกต้อง|original\s+(?:bid\s+)?guarantee\s+documents?',re.I),
+    'completion':re.compile(r'completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan',re.I),
+}
+EXTENSION=re.compile(r'extended|extension|prorroga|ampliaci[oó]n|prolongaci[oó]n|perpanjangan|uzat|ขยาย',re.I)
+ZONE_LABELS.update({'BRT':'America/Sao_Paulo','ICT':'Asia/Bangkok',
+                    'HORA ARGENTINA':'America/Argentina/Buenos_Aires',
+                    'HORA DE BUENOS AIRES':'America/Argentina/Buenos_Aires',
+                    'HORA DE CIUDAD DE MÉXICO':'America/Mexico_City',
+                    'TÜRKİYE SAATİ':'Europe/Istanbul'})
+
+def classify_dates_with_evidence(text:str,url:str,*,max_candidates:int=30):
+    """Return typed date occurrences with original excerpts, never an Active claim."""
+    text=(text or '')[:45000]
+    matches=sorted([(m.start(),m.end(),m) for rx in (DATE_NUM,MONTH_PATTERN) for m in rx.finditer(text)],key=lambda x:x[0])
     found=[]
-    matches=[]
-    matches.extend((m.start(),m.end(),m) for m in DATE_NUM.finditer(text))
-    matches.extend((m.start(),m.end(),m) for m in MONTH_PATTERN.finditer(text))
-    for start,end,m in sorted(matches,key=lambda p:p[0]):
-        before=text[max(0,start-120):start]
-        after=text[end:end+110]
-        context=(before+text[start:end]+after).strip()
-        # Do not treat dated publication or registration-only dates as bid deadlines.
-        offer=bool(OFFER.search(context))
-        registration=bool(REGISTER.search(context))
-        if not offer or (registration and not OFFER.search(before[-55:])):
-            continue
+    previous_end=0
+    for i,(start,end,m) in enumerate(matches):
+        left=max(previous_end,start-120)
+        before=text[left:start]
+        previous_end=end
+        labels=[(x.end(),'submission') for x in BID_EXPLICIT.finditer(before)]
+        for kind,rx in DATE_TYPES.items():labels.extend((x.end(),kind) for x in rx.finditer(before))
+        kind=max(labels,key=lambda x:x[0])[1] if labels else 'unknown'
+        # Exclude explicit start dates of a submission period.
+        if kind=='submission' and re.search(r'(?:\bfrom\b|\bmulai\b|\bdesde\b|\ba partir de\b)\s*[:\-]?\s*$',before,re.I):kind='submission_start'
+        if kind=='submission' and EXTENSION.search(before):kind='extended_submission'
         try:
             if m.re is DATE_NUM:
                 if m.group(1):year,month,day=map(int,m.group(1,2,3))
                 else:day,month,year=map(int,m.group(4,5,6))
             else:day=int(m.group(1));month=MONTHS[m.group(2).lower()];year=int(m.group(3))
-            if year>=2400:year-=543  # Thai Buddhist calendar
+            if year>=2400:year-=543
             iso=datetime(year,month,day).date().isoformat()
         except (ValueError,TypeError,KeyError):continue
-        post=text[end:end+55]
-        clock=CLOCK.search(post)
-        c=clock.group(0).replace('h',':').replace('.',':') if clock else None
-        if c and c.endswith(':'):c+='00'
-        if c and re.fullmatch(r'\d{1,2}:\d{2}',c):c=c.zfill(5)
-        region=None
+        right=min(len(text),end+100,matches[i+1][0] if i+1<len(matches) else len(text))
+        after=text[end:right]
+        # Do not borrow the clock or timezone of the next labelled event.
+        next_labels=[x.start() for rx in (BID_EXPLICIT,*DATE_TYPES.values()) for x in rx.finditer(after)]
+        if next_labels:after=after[:min(next_labels)]
+        # Thai original quotes often use national digits and a submission window.
+        # Normalize only a same-length working copy, never the preserved evidence.
+        clock_area=after[:75].translate(str.maketrans('๐๑๒๓๔๕๖๗๘๙','0123456789'))
+        clocks=list(CLOCK.finditer(clock_area))
+        clock=clocks[0] if clocks else None
+        if len(clocks)>1:
+            between=clock_area[clocks[0].end():clocks[1].start()]
+            if re.fullmatch(r'\s*(?:น\.?\s*)?(?:ถึง|–|—|-|to|até|hasta)\s*',between,re.I):
+                clock=clocks[1]
+            else:
+                clock=None
+        clock_text=clock.group(0).replace('h',':').replace('.',':') if clock else None
+        if clock_text and clock_text.endswith(':'):clock_text+='00'
+        if clock_text and re.fullmatch(r'\d{1,2}:\d{2}',clock_text):
+            clock_text=clock_text.zfill(5)
+            if int(clock_text.split(':')[1])>59:clock_text=None
+        else:clock_text=None
+        region='unconfirmed'
+        context=before+text[start:end]+after
         upper=context.upper()
-        for label,tz in ZONE_LABELS.items():
-            if label in upper:region=tz;break
-        if not region:region='unconfirmed'
-        found.append({'deadline_date_proposed':iso,'deadline_time_proposed':c,
+        # Prefer only zone after this date, then a zone explicitly in its label.
+        for zone_text in (after.upper(),before[max([pos for pos,_ in labels],default=len(before)):].upper()):
+            for label,tz in sorted(ZONE_LABELS.items(),key=lambda x:-len(x[0])):
+                if re.search(r'(?<![A-Z])'+re.escape(label.upper())+r'(?![A-Z])',zone_text):
+                    region=tz;break
+            if region!='unconfirmed':break
+        found.append({'deadline_date_proposed':iso,'deadline_time_proposed':clock_text,
                       'timezone_proposed':region,'source_url':url,
-                      'locator':f'text chars {max(0,start-120)}-{min(len(text),end+110)}',
-                      'original_excerpt':context[:250],
-                      'type':'bid_deadline_candidate_requires_confirmation'})
+                      'locator':f'text chars {left}-{end+len(after)}',
+                      'original_excerpt':context.strip()[:250],
+                      'date_type':kind,'type':'bid_deadline_candidate_requires_confirmation' if kind in ('submission','extended_submission') else 'non_submission_date'})
         if len(found)>=max_candidates:break
     return found
+
+def parse_dates_with_evidence(text:str,url:str,*,max_candidates:int=8):
+    return [x for x in classify_dates_with_evidence(text,url,max_candidates=100)
+            if x['date_type'] in ('submission','extended_submission')][:max_candidates]
 
 
 def contact_evidence(text:str,url:str,*,notice_specific:bool):
