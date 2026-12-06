@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run_id_37a009955e92b2b523",
+  "source_id": "spse_jabarprov",
+  "country_code": "ID",
+  "started_at": "2026-11-21T18:28:30.882833+00:00",
+  "finished_at": "2026-11-21T18:33:51.429320+00:00",
+  "run_status": "blocked",
+  "coverage": {
+    "verified_complete": false,
+    "reason": "SPSE requires operator agreement for third-party crawlers",
+    "date_from": null,
+    "date_to": null,
+    "next_cursor": null
+  },
+  "metrics": {
+    "pages_requested": 0,
+    "pages_received": 0,
+    "records_seen": 0,
+    "records_emitted": 0,
+    "errors_count": 1
+  },
+  "http_observations": [],
+  "errors": [
+    {
+      "error_code": "auth_required",
+      "message": "Permission required: SPSE crawling requires an agreement with INAPROC operator.",
+      "retryable": false
+    }
+  ],
+  "tenders": []
+}

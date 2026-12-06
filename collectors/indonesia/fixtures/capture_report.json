@@ -1,0 +1,101 @@
+{
+  "audit_date": "2026-11-21",
+  "canonical_github_commit": "5dbc3a8bf66e3bba45a8b326b6816b381a99c4d1",
+  "unit_tests_passed": 25,
+  "source_results": [
+    {
+      "source": "PLN Batam",
+      "source_id": "pln_batam",
+      "run_status": "ok",
+      "observed_announcements_or_documents": 196,
+      "candidates_emitted": 26,
+      "direct_official_links": 26,
+      "with_email": 9,
+      "with_attachment_link": 26,
+      "with_downloaded_attachment": 26,
+      "collector_run_schema_valid": true
+    },
+    {
+      "source": "World Bank API",
+      "source_id": "world_bank",
+      "run_status": "ok",
+      "observed_announcements_or_documents": 6597,
+      "candidates_emitted": 41,
+      "direct_official_links": 41,
+      "with_email": 22,
+      "with_attachment_link": 0,
+      "with_downloaded_attachment": 0,
+      "collector_run_schema_valid": true
+    },
+    {
+      "source": "SPSE ESDM",
+      "source_id": "spse_esdm",
+      "run_status": "access_restricted",
+      "observed_announcements_or_documents": null,
+      "candidates_emitted": 0,
+      "direct_official_links": 0,
+      "with_email": 0,
+      "with_attachment_link": 0,
+      "with_downloaded_attachment": 0,
+      "collector_run_schema_valid": true
+    },
+    {
+      "source": "SPSE Jawa Barat",
+      "source_id": "spse_jabarprov",
+      "run_status": "access_restricted",
+      "observed_announcements_or_documents": null,
+      "candidates_emitted": 0,
+      "direct_official_links": 0,
+      "with_email": 0,
+      "with_attachment_link": 0,
+      "with_downloaded_attachment": 0,
+      "collector_run_schema_valid": true
+    },
+    {
+      "source": "PLN VMS",
+      "source_id": "pln_vms",
+      "run_status": "empty_unverified",
+      "observed_announcements_or_documents": null,
+      "candidates_emitted": 0,
+      "direct_official_links": 0,
+      "with_email": 0,
+      "with_attachment_link": 0,
+      "with_downloaded_attachment": 0,
+      "collector_run_schema_valid": true
+    },
+    {
+      "source": "Центральный PLN",
+      "source_id": "pln_eproc",
+      "run_status": "empty_unverified",
+      "observed_announcements_or_documents": null,
+      "candidates_emitted": 0,
+      "direct_official_links": 0,
+      "with_email": 0,
+      "with_attachment_link": 0,
+      "with_downloaded_attachment": 0,
+      "collector_run_schema_valid": true
+    }
+  ],
+  "sqlite_tables": {
+    "tenders": 67,
+    "raw": 17,
+    "pdf": 69,
+    "pdf_versions": 69,
+    "documents": 26,
+    "changes": 71,
+    "source_runs": 6,
+    "extracted": 69
+  },
+  "counts": {
+    "Active Tenders": 0,
+    "Pending Verification": 31,
+    "Tender History": 36
+  },
+  "data_provenance": "live_first and live_second are fresh HTTP captures; reviewed reprocesses their saved bytes using final filtering rules, without further HTTP calls",
+  "browser_check": {
+    "vms": "KHS and Non KHS displayed 0 rows at page sizes 10 and 40",
+    "central_pln": "HTML loaded, both procurement tables remained Processing",
+    "local_playwright": "Chromium launch failed in execution environment"
+  },
+  "active_decision": "delegated to central architecture; collector emits no Active records"
+}

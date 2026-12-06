@@ -1,0 +1,154 @@
+{
+  "observed_at": "2026-11-21T18:28:30.882833+00:00",
+  "finished_at": "2026-11-21T18:33:51.429320+00:00",
+  "counts": {
+    "Active Tenders": 0,
+    "Pending Verification": 31,
+    "Tender History": 36
+  },
+  "sources": [
+    {
+      "source_id": "pln_batam",
+      "url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "status": "ok",
+      "documents_discovered": 196,
+      "candidates": 26,
+      "related_updates_checked": 0,
+      "unchanged_pdf_http_304": 26,
+      "errors": [],
+      "changes": {
+        "new": 0,
+        "changed": 0,
+        "unchanged": 26
+      },
+      "verification_mode": "reprocessed_saved_live_capture",
+      "with_official_url": 26,
+      "with_contacts": 9,
+      "with_documents": 26,
+      "with_downloaded_documents": 26
+    },
+    {
+      "source_id": "world_bank",
+      "url": "https://search.worldbank.org/api/v2/procnotices",
+      "status": "ok",
+      "records_loaded": 6597,
+      "indonesia_works_checked": 686,
+      "source_total": 6597,
+      "pages": 7,
+      "pages_requested": 7,
+      "duplicate_rows": 0,
+      "candidates": 41,
+      "errors": [],
+      "verified_complete": true,
+      "countries": {
+        "Indonesia": 6597
+      },
+      "categories": {
+        "CS": 2791,
+        "NC": 1820,
+        "CW": 686,
+        "GO": 1093,
+        "unknown": 207
+      },
+      "languages": {
+        "English": 6567,
+        "unknown": 30
+      },
+      "screening": {
+        "titles_examined": 6597,
+        "nonempty_descriptions": 6581
+      },
+      "date_from": "2010-03-31",
+      "date_to": "2026-11-20",
+      "changes": {
+        "new": 0,
+        "changed": 0,
+        "unchanged": 41
+      },
+      "verification_mode": "reprocessed_saved_live_capture",
+      "with_official_url": 41,
+      "with_contacts": 22,
+      "with_documents": 0,
+      "with_downloaded_documents": 0
+    },
+    {
+      "source_id": "pln_eproc",
+      "url": "https://eproc.pln.co.id/portal/home",
+      "status": "empty_unverified",
+      "attempts": [
+        {
+          "url": "https://eproc.pln.co.id/portal/home",
+          "http_status": 200
+        }
+      ],
+      "notes": "Public list transport checked; completeness and direct card URLs need verification",
+      "pages": 0,
+      "pages_requested": 2,
+      "records_loaded": 0,
+      "errors": [
+        "portal/pengumuman_pengadaan/alldatakhs: The read operation timed out",
+        "portal/pengumuman_pengadaan/alldata: The read operation timed out"
+      ],
+      "candidates": 0,
+      "with_official_url": 0,
+      "with_contacts": 0,
+      "with_documents": 0,
+      "with_downloaded_documents": 0,
+      "changes": {
+        "new": 0,
+        "changed": 0,
+        "unchanged": 0
+      }
+    },
+    {
+      "source_id": "pln_vms",
+      "url": "https://vms.pln.co.id/",
+      "status": "empty_unverified",
+      "http_status": 200,
+      "requires_javascript": true,
+      "observed_rows": null,
+      "notes": "Статический HTML проверен. Требуется браузер для проверки таблиц, фильтров и запросов.",
+      "with_official_url": 0,
+      "with_contacts": 0,
+      "with_documents": 0,
+      "with_downloaded_documents": 0,
+      "changes": {
+        "new": 0,
+        "changed": 0,
+        "unchanged": 0
+      }
+    },
+    {
+      "source_id": "spse_esdm",
+      "url": "https://spse.inaproc.id/esdm/lelang",
+      "status": "access_restricted",
+      "notes": "SPSE crawling requires an agreement with INAPROC operator.",
+      "with_official_url": 0,
+      "with_contacts": 0,
+      "with_documents": 0,
+      "with_downloaded_documents": 0,
+      "changes": {
+        "new": 0,
+        "changed": 0,
+        "unchanged": 0
+      }
+    },
+    {
+      "source_id": "spse_jabarprov",
+      "url": "https://spse.inaproc.id/jabarprov/lelang",
+      "status": "access_restricted",
+      "notes": "SPSE crawling requires an agreement with INAPROC operator.",
+      "with_official_url": 0,
+      "with_contacts": 0,
+      "with_documents": 0,
+      "with_downloaded_documents": 0,
+      "changes": {
+        "new": 0,
+        "changed": 0,
+        "unchanged": 0
+      }
+    }
+  ],
+  "processing_mode": "reprocessed_saved_live_capture",
+  "processing_note": "Counts recomputed using current candidate rules on captured official bytes; no network requests"
+}

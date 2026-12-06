@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run_id_b96770e9adcf65ef4f",
+  "source_id": "pln_eproc",
+  "country_code": "ID",
+  "started_at": "2026-11-21T18:28:30.882833+00:00",
+  "finished_at": "2026-11-21T18:33:51.429320+00:00",
+  "run_status": "empty_unverified",
+  "coverage": {
+    "verified_complete": false,
+    "reason": "Main PLN site was unavailable; tender feed never loaded",
+    "date_from": null,
+    "date_to": null,
+    "next_cursor": null
+  },
+  "metrics": {
+    "pages_requested": 2,
+    "pages_received": 0,
+    "records_seen": 0,
+    "records_emitted": 0,
+    "errors_count": 2
+  },
+  "http_observations": [
+    {
+      "url": "https://eproc.pln.co.id/portal/home",
+      "status_code": 200,
+      "observed_at": "2026-11-21T18:33:51.429320+00:00",
+      "note": null
+    }
+  ],
+  "errors": [
+    {
+      "error_code": "timeout",
+      "message": "portal/pengumuman_pengadaan/alldatakhs: The read operation timed out",
+      "retryable": true
+    },
+    {
+      "error_code": "timeout",
+      "message": "portal/pengumuman_pengadaan/alldata: The read operation timed out",
+      "retryable": true
+    }
+  ],
+  "tenders": []
+}

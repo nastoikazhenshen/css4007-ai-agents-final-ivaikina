@@ -1,0 +1,210 @@
+[
+  {
+    "source_id": "pln_batam",
+    "tender_id": "0001.Pm/DAN.01.03/PLNBATAM020300/2026",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf",
+    "sha256": "fdc29ce1709e91f309589d6c15b6250f8e7f14821961609f6304683057a18008",
+    "size": 264160,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "0003.Pm/DAN.01.03/PLNBATAM020300/2025",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf",
+    "sha256": "e6d431532ae213c1629ba5bf5536fa53dcc09cd68b9f6df31f61b4c5522f05ec",
+    "size": 136684,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "0008.Pm/DAN.00.01/PLNBATAM040300/2026",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf",
+    "sha256": "b66fe62c7afb5fe13b9dc4da404ea2d9bd0aae2c399f90c4798126f8408efcb6",
+    "size": 459525,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "0017.Pm/DAN.00.01/PLNBATAM040300/2026",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+    "sha256": "d101453faded8b49a3b5127cd0196459a27857093f23d97a83e15a6a387e8f73",
+    "size": 625192,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "0029.Pm/DAN.00.01/PLNBATAM040300/2026",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf",
+    "sha256": "fa62f6e6f40c354a378bae57de698564214c7d2f22ba9ade7ba369a99118e14a",
+    "size": 636245,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "0030.Pm/DAN.00.01/PLNBATAM040300/2026",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+    "sha256": "f08e3e8baec80457a8028b042bd7301b013e77d0303417d95697a9a75550ff12",
+    "size": 235610,
+    "fixture_path": "documents/f08e3e8baec80457a8028b042bd7301b013e77d0303417d95697a9a75550ff12.pdf"
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "0036.Pm/DAN.00.01/PLNBATAM040300/2026",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf",
+    "sha256": "bbb8be69e7efffef48602d6e661194ea618f2cbd4b3d4f9b9b25b8f4ee9c3629",
+    "size": 636315,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "018.Pm/DAN.01.03/PLNBATAM040300/2024",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+    "sha256": "642a9bba1349e0792d4895bf2a0d7cb6a007d8b90e85ee506c5a2f78a3102c4a",
+    "size": 82967,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "09c37a7202b36275422c822d",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/08/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+    "sha256": "8484a67543c5e582729eb9491386736a8de60e36180a43dc01112841a4a70898",
+    "size": 8090646,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "0a59bca676aa6510dccbb2aa",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/08/8.2.-Pengumuman-Pengadaan-Turbocharger-TPL65VA10-Mesin-Pembangkit-PLTMG-Panaran.pdf",
+    "sha256": "bbe53b48076364f49e7a91a18113f955fbd2d67fce2fce96dc13f9eb74f50c62",
+    "size": 682333,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "1525Pm/DAN.00.01/PLNBATAM040300/2025",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf",
+    "sha256": "38e5763e07d63198de3c7a8e00c3b4117e0f13fc565b5a04b0fd92c3e30e446c",
+    "size": 339474,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "15a1b1e44849d10e89a94317",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/07/8.2.-Pengumuman-Pekerjaan-Integrasi-SAS-Gardu-Induk-Tersebar.pdf",
+    "sha256": "0d51e9351a66faabf06e37354bab0e9599a0b9f4ef7d1e5ec7919a770294c6cc",
+    "size": 601862,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "23ac53ea9f284d8e9020e206",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/08/Pengumuman-Tender-Terbuka_Pekerjaan-Jasa-Petugasa-Ground-Patrol-SUTT-150-kV-Tersebar.pdf",
+    "sha256": "386b58e8a4e2f36a35de602c2939681d2cf4fa23dbbc64255d9cc28f9b482fb0",
+    "size": 305809,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "24f1fc436a5ee631805550be",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/09/8.2.-Pengumuman-Penggantian-Material-Transmisi-Utama-150-kV-Serandang-Gardu-Induk-2025.pdf",
+    "sha256": "c2e847d9ba427e41b55e4bbdfacbb35b9127d59930c2305a9183d4b1cbc04caf",
+    "size": 1233232,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "29.Pm/DAN.02.03/HODPROC/2018",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/09/Pengumuman-Pengadaan-Kesepakatan-Harga-Pekerjaan-Jasa-Konstruksi-JTM.pdf",
+    "sha256": "e520731b240b6cd699bb55110d6f651ebe2528afdc04d744c73435bd24903302",
+    "size": 561369,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "32.Pm/DAN.02.03/HODPROC/2018",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/07/Pengumuman-Subduct-GIS-Kabil.pdf",
+    "sha256": "c220e4322ea190d1df3fca29bbaff11f873b00753dc36a05db585d885c5ee2dd",
+    "size": 632025,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "414df212322c1cd7c76491c4",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/04/8.2.-Pengumuman-Frekuensi-Recorder-Gardu-Induk.pdf",
+    "sha256": "b771c2326260693432ad30772738f96083d106cb051e0ac17b494fd0e9b95941",
+    "size": 940353,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "4addd4ade4154fbb5ac196e4",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN-Tower-Transmisi-150-kV.pdf",
+    "sha256": "9fbe644de8fa03ada3f04137a38070409909c9bac033cb9d9ca6430be33b5757",
+    "size": 961216,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "5523e489affa9093b825a264",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/8.2.-Pengumuman-KHS-Pemangkasan-Pohon-Pembersihan-Tapak-Tower.pdf",
+    "sha256": "d2a2dd991ed9ec465d93e7508c57c69630b2b426507c4caac2ee9665fe878e57",
+    "size": 661016,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "5bc1ca07119f888b6449d055",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/10/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN.pdf",
+    "sha256": "2f020468c9866931f7d6e057bacbe33f3a7812cc5c60222f539c6ca4d47dd646",
+    "size": 676461,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "66c72de98df0367d309c5c62",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/05/8.2.-Pengumuman-Pengadaan-Alat-Uji-Gardu-Induk.pdf",
+    "sha256": "546b2fad719ebda19867da8d5c838d403cc5f54931ffdc0dcff88f71e5608b95",
+    "size": 560065,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "7affc79b0de9462984481226",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/03/02.-Pengumuman-Isolator-Anti-Fog-2018.pdf",
+    "sha256": "5f0f61413c1f9c3429b26a40b54f59c1352c21da997a36bedc67fc1308318352",
+    "size": 257678,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "86665bd1e966082e78886ae3",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/10/Pengumuman-Pengadaan-dan-Pemasangan-CCTV-Gardu-Induk-NVR.pdf",
+    "sha256": "0dd337a2ad0d549c5deb140351fe4e2e20c224106e7ce5aa8be7ae0a293b6e9e",
+    "size": 294523,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "8a0c09fed1efef5efa879c13",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Peralatan-Monitoring-Baterai-Gardu-Induk.pdf",
+    "sha256": "2d50630b1a71a09edb438f87ddc9882d62b2affba6e611736685ba31af05762e",
+    "size": 962777,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "90d221f87bb006a79d07bea5",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/07/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+    "sha256": "fd0a75f8d7c5f07d96232dccded6df420e1ea716c620d6f10b28b3dc76318b1d",
+    "size": 970387,
+    "fixture_path": null
+  },
+  {
+    "source_id": "pln_batam",
+    "tender_id": "d0892a25d8fac2d9e18ca4e9",
+    "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/8.2.-Pengumuman-Digitalisasi-dan-HMI-SAS-Gardu-Induk-Tersebar.pdf",
+    "sha256": "953b7f4d754db9ab3b812fa9855c12a785162c406af9bd03b3ac9a825a4bb5f7",
+    "size": 2607040,
+    "fixture_path": null
+  }
+]

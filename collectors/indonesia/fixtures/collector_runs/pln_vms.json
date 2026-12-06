@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run_id_8e25418771a613f6eb",
+  "source_id": "pln_vms",
+  "country_code": "ID",
+  "started_at": "2026-11-21T18:28:30.882833+00:00",
+  "finished_at": "2026-11-21T18:33:51.429320+00:00",
+  "run_status": "empty_unverified",
+  "coverage": {
+    "verified_complete": false,
+    "reason": "Public HTML probe only; zero supplier rows not evidence of no tenders",
+    "date_from": null,
+    "date_to": null,
+    "next_cursor": null
+  },
+  "metrics": {
+    "pages_requested": 0,
+    "pages_received": 0,
+    "records_seen": 0,
+    "records_emitted": 0,
+    "errors_count": 0
+  },
+  "http_observations": [],
+  "errors": [],
+  "tenders": []
+}
