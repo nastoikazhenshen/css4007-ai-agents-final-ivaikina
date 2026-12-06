@@ -46,3 +46,7 @@ A source-grounded answer is not necessarily a current answer. Reliable agentic s
 ## Next Week
 
 Record an actual end-to-end autonomous tool-calling run in the classroom repository. Integrate the temporal guard with source-specific amendment discovery and central routing, test missing and inaccessible sources, prompt injection, unauthorized actions, repeated failures and execution limits. Expand the independent real-case evaluation and prepare the research paper explanation. AI coding assistance was used for implementation, testing and report drafting; the implementation and experimental assumptions must be understood and explained at defense.
+
+## OpenAI API demonstration option (added 6 December 2026)
+
+A separate OpenAI Platform client and a secret-backed GitHub Actions demonstration were added as an alternative to the earlier OpenRouter-only flow. See [Week 14 OpenAI API instructions](../docs/WEEK14_OPENAI_API.md). The new workflow expects the GitHub Actions repository secret `OPENAI_API_KEY`, not `OPENROUTER_API_KEY`. The provider is the paid OpenAI API, with a strictly limited classroom run on an archived public tender fixture. Tool-call results are only considered live evidence once the GitHub Actions run is successful and its artifact is verified; code presence alone is not evidence of a successful call.
