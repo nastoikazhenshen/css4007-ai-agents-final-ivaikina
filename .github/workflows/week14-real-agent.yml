@@ -26,6 +26,10 @@ jobs:
             echo "::error::Set the repository Actions secret OPENAI_API_KEY (OpenAI Platform API key)"
             exit 1
           fi
+      - name: Preflight Python syntax and offline OpenAI adapter tests
+        run: |
+          python -m compileall -q agent scripts/openai_agent_smoke.py tests/test_openai_api.py
+          python -m pytest -q tests/test_openai_api.py
       - name: Execute real OpenAI tool-calling workflow
         run: |
           python scripts/openai_agent_smoke.py \
