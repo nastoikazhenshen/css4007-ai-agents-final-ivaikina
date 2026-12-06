@@ -155,6 +155,9 @@ def run_free_llm(db: UnifiedRegistry, *, model=None, limit=0):
         if not tender:continue
         try:
             result=agent.run(tender,model,enable_network=False)
+            review=db.review_ai_facts(row['record_id'],result.get('facts_model_proposed'),
+                    tool_evidence=result.get('research_evidence') or [],
+                    model=model)
             db.store_research(row['record_id'],'llm_orchestrator',result['status'],
                    {'proposed_facts':result.get('facts_model_proposed'),
                     'central_decision_unchanged':result.get('validated_central_decision'),
@@ -167,7 +170,9 @@ def run_free_llm(db: UnifiedRegistry, *, model=None, limit=0):
             reports.append({'record_id':row['record_id'],'status':result['status'],
                             'native_tool_calls':sum(x.get('native_tool_call_count',0)
                                                  for x in result.get('calls',[])),
-                            'central_route_unchanged':result.get('canonical_record_modified') is False})
+                            'central_route_unchanged':result.get('canonical_record_modified') is False,
+                            'verified_ai_facts_applied':review['accepted'],
+                            'ai_fact_rejection_reasons':review['rejected']})
         except Exception as exc:
             reports.append({'record_id':row['record_id'],
                             'status':'error','error_type':type(exc).__name__})

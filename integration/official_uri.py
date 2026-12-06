@@ -1,0 +1,61 @@
+"""Lossless normalization of a known invalid URI character from official portals.
+
+Argentina CONTRATAR returns anonymous direct tender URLs with an unescaped
+pipe inside a query token. RFC3986 JSON Schema validation disallows literal
+'|'; percent-encoding it does not change the underlying query token bytes.
+The original URI always remains verbatim in CollectorRun/raw SQLite revisions.
+Do NOT rewrite host, scheme, query semantics, source identity or unrelated URLs.
+"""
+from __future__ import annotations
+import copy
+from urllib.parse import urlsplit
+
+
+def encoded_official_uri(url):
+    if not isinstance(url,str) or '|' not in url:
+        return url
+    try:
+        p=urlsplit(url)
+        if p.scheme!='https' or p.hostname not in {'contratar.gob.ar','www.contratar.gob.ar'} or p.username or p.password or p.port not in (None,443):
+            return url
+    except ValueError:
+        return url
+    # Explicitly encode ONLY characters disallowed by the canonical URI schema.
+    return url.replace('|','%7C')
+
+
+def normalize_tender_urls(record):
+    """Return an independent normalized object; never mutate original input."""
+    value=copy.deepcopy(record)
+    if not isinstance(value,dict) or value.get('record_type')=='planned_project_proposal':
+        return value
+    source=value.get('source') or {}
+    for name in ('source_url','tender_url'):
+        if name in source:source[name]=encoded_official_uri(source[name])
+    for collection,fields in [('documents',('url',)),('contacts',('official_channel_url','evidence_url')),
+                              ('evidence',('source_url',))]:
+        for item in value.get(collection) or []:
+            if isinstance(item,dict):
+                for name in fields:
+                    if name in item:item[name]=encoded_official_uri(item[name])
+    return value
+
+
+def normalized_ar_collector_run(run):
+    """Only normalize known URI escape defects at a stage-one validation boundary.
+
+    The returned CollectorRun copy may validate; the original captured run must
+    remain stored unchanged. No access restrictions are bypassed.
+    """
+    if not isinstance(run,dict) or run.get('source_id')!='ar_contratar':
+        return run
+    value=copy.deepcopy(run)
+    for notice in value.get('tenders') or []:
+        if not isinstance(notice,dict):continue
+        for field in ('tender_url','listing_url'):
+            notice[field]=encoded_official_uri(notice.get(field))
+        for doc in notice.get('documents') or []:
+            if isinstance(doc,dict):doc['url']=encoded_official_uri(doc.get('url'))
+        for contact in notice.get('contact_hints') or []:
+            if isinstance(contact,dict):contact['source_url']=encoded_official_uri(contact.get('source_url'))
+    return value

@@ -177,6 +177,13 @@ class UnifiedRegistry:
           canonical_json TEXT, validation_error TEXT,
           PRIMARY KEY (record_id, revision_hash)
         );
+        CREATE TABLE IF NOT EXISTS fact_reviews (
+          record_id TEXT NOT NULL, review_hash TEXT NOT NULL,
+          source_revision TEXT NOT NULL, reviewed_at TEXT NOT NULL,
+          model_name TEXT, proposal_json TEXT NOT NULL,
+          evidence_json TEXT NOT NULL, review_json TEXT NOT NULL,
+          effective_json TEXT, PRIMARY KEY(record_id, review_hash)
+        );
         CREATE TABLE IF NOT EXISTS research (
           record_id TEXT NOT NULL, evidence_hash TEXT NOT NULL,
           researched_at TEXT NOT NULL, tool_name TEXT NOT NULL,
@@ -255,11 +262,28 @@ class UnifiedRegistry:
         self.db.commit()
         errors = []
         run_valid=True
+        working_run=run
+        stage_one_uri_normalized=False
         try:
             validate_run(run)
         except Exception as exc:
-            run_valid=False
-            errors.append('run: ' + type(exc).__name__ + ': ' + str(exc)[:350])
+            # CONTRATAR's public HTML can contain literal pipes in the
+            # anonymous direct-detail URL token. Preserve original raw run,
+            # but validate and adapt a bounded URI-encoded copy when this is
+            # the *only* stage-one defect. All other errors are quarantined.
+            from integration.official_uri import normalized_ar_collector_run
+            candidate=normalized_ar_collector_run(run)
+            if candidate is not run and candidate!=run:
+                try:
+                    validate_run(candidate)
+                    working_run=candidate
+                    stage_one_uri_normalized=True
+                except Exception:
+                    run_valid=False
+                    errors.append('run: ' + type(exc).__name__ + ': ' + str(exc)[:350])
+            else:
+                run_valid=False
+                errors.append('run: ' + type(exc).__name__ + ': ' + str(exc)[:350])
         count = Counter()
         notices=run.get('tenders') or []
         if not isinstance(notices,list):
@@ -272,7 +296,8 @@ class UnifiedRegistry:
             try:
                 if not run_valid:
                     raise ValueError('CollectorRun stage-one validation failed; raw notice preserved')
-                tender = to_tender(run, raw, now=now)
+                safe_notice=working_run['tenders'][index] if stage_one_uri_normalized else raw
+                tender = to_tender(working_run, safe_notice, now=now)
                 rid = tender['record_id']
                 require_schema(tender, 'tender.v1_1.schema.json')
                 issues = semantic_errors(tender, None, now=now)
@@ -294,7 +319,14 @@ class UnifiedRegistry:
             self._store(rid, 'tender' if tender else 'quarantine', run.get('source_id'),
                         run.get('country_code'), raw, tender, stamp, error=error)
             if tender is not None:
-                # Same canonical inbox contract as integration.candidate_store.
+                # The canonical lead may be a newer or more authoritative
+                # observation than this incoming replay. Re-materialize the
+                # inbox ONLY from the accepted source revision, never from a
+                # stale candidate that _store() correctly declined to replace.
+                source_row=self.db.execute('SELECT raw_json FROM leads WHERE record_id=?',
+                                           (rid,)).fetchone()
+                effective=self.get_enriched(rid) or tender
+                accepted_raw_json=source_row[0] if source_row else _json(raw)
                 self.db.execute('''INSERT INTO candidate_inbox
                   (record_id,source_id,state,raw_json,tender_json,updated_at)
                   VALUES (?,?,?,?,?,?)
@@ -303,12 +335,13 @@ class UnifiedRegistry:
                     tender_json=excluded.tender_json, updated_at=excluded.updated_at
                   WHERE candidate_inbox.raw_json!=excluded.raw_json
                      OR candidate_inbox.tender_json!=excluded.tender_json''',
-                  (rid,run.get('source_id'),tender['assessment']['decision'],
-                   _json(raw),_json(tender),tender['audit']['last_checked_at']))
+                  (rid,run.get('source_id'),effective['assessment']['decision'],
+                   accepted_raw_json,_json(effective),effective['audit']['last_checked_at']))
                 self.db.commit()
             count['received'] += 1
             count['valid' if tender else 'quarantined'] += 1
         return {'source_id':run.get('source_id'), 'run_status':run.get('run_status'),
+                'stage_one_uri_normalized':stage_one_uri_normalized,
                 'received':count['received'], 'valid':count['valid'],
                 'quarantined':count['quarantined'], 'errors':errors,
                 'retained_total':self.count()}
@@ -378,6 +411,105 @@ class UnifiedRegistry:
         self.db.commit()
         return key
 
+    def repair_legacy_official_uri_encoding(self, *, now=None):
+        """Audited idempotent repair of historical CONTRATAR pipes in URI query.
+
+        Original CollectorRun and old observations stay immutable. Strict JSON
+        Schema and central semantic validation are required before replacing
+        the normalized projection. This is not fresh procurement evidence.
+        """
+        from integration.official_uri import normalize_tender_urls
+        now=now or utcnow()
+        result={'reviewed':0,'repaired':0,'failed':[],'records':[]}
+        items=self.db.execute("SELECT record_id,raw_json,canonical_json FROM leads WHERE kind='tender' AND canonical_json IS NOT NULL").fetchall()
+        for rid,raw_text,canonical_text in items:
+            original=json.loads(canonical_text)
+            normalized=normalize_tender_urls(original)
+            if normalized==original:
+                continue
+            result['reviewed']+=1
+            try:
+                require_schema(normalized,'tender.v1_1.schema.json')
+                issues=semantic_errors(normalized,None,now=now)
+                if issues:
+                    raise ValueError('central validation: '+ '; '.join(issues[:3]))
+                raw=json.loads(raw_text)
+                revision=_sha({'kind':'tender','original':raw,'normalized':normalized})
+                self.db.execute('''INSERT OR IGNORE INTO observations
+                    (record_id,revision_hash,observed_at,raw_json,canonical_json,validation_error)
+                    VALUES (?,?,?,?,?,?)''',
+                    (rid,revision,now.isoformat(),raw_text,_json(normalized),
+                     'uri_percent_encoding_migration_original_preserved'))
+                self.db.execute('''UPDATE leads SET revision_hash=?,canonical_json=?
+                                   WHERE record_id=?''',(revision,_json(normalized),rid))
+                # Overlay evidence is source-revision scoped, so all previous
+                # approvals must be reviewed again after URI normalization.
+                self.db.execute('''UPDATE candidate_inbox SET raw_json=?,tender_json=?,state=?
+                                   WHERE record_id=?''',
+                    (raw_text,_json(normalized),normalized['assessment']['decision'],rid))
+                self.db.commit()
+                result['repaired']+=1
+                result['records'].append({'record_id':rid,'transformation':'literal_pipe_to_%7C'})
+            except (ValueError,KeyError,TypeError) as exc:
+                self.db.rollback()
+                result['failed'].append({'record_id':rid,'error_type':type(exc).__name__,
+                                         'reason':str(exc)[:180]})
+        return result
+
+    def review_ai_facts(self, record_id, proposal, *, tool_evidence=None, model=None, now=None):
+        # Persist exact-source-verifiable LLM suggestions, separately from source truth.
+        from integration.evidence_enrichment import review_proposals, apply_review
+        now=now or utcnow()
+        if now.tzinfo is None:raise ValueError('now must be timezone-aware')
+        row=self.db.execute('SELECT revision_hash,kind,canonical_json FROM leads WHERE record_id=?',
+                            (record_id,)).fetchone()
+        if not row or row[1]!='tender' or not row[2]:
+            raise ValueError('Only schema-valid CollectorRun tender records can receive fact reviews')
+        revision,_,original_json=row
+        original=json.loads(original_json)
+        reviewed=review_proposals(original,proposal,tool_evidence=tool_evidence,now=now)
+        effective=None
+        if reviewed['accepted']:
+            try:effective=apply_review(original,reviewed,now=now)
+            except (ValueError,KeyError,TypeError) as exc:
+                reviewed['rejected'].append({'field':'accepted','reason':'central_validator_rejected',
+                                             'error_type':type(exc).__name__})
+                reviewed['accepted']=[]
+        review_hash=_sha({'revision':revision,'proposal':proposal,'evidence':tool_evidence})
+        self.db.execute('''''''''INSERT OR IGNORE INTO fact_reviews
+            (record_id,review_hash,source_revision,reviewed_at,model_name,
+             proposal_json,evidence_json,review_json,effective_json)
+            VALUES(?,?,?,?,?,?,?,?,?)''''''''',
+            (record_id,review_hash,revision,now.isoformat(),model,
+             _json(proposal),_json(tool_evidence or []),_json(reviewed),
+             _json(effective) if effective else None))
+        if effective:
+            self.db.execute('''''''''UPDATE candidate_inbox SET tender_json=?,state=?
+                 WHERE record_id=?''''''''',
+                (_json(effective),original['assessment']['decision'],record_id))
+        self.db.commit()
+        return {'record_id':record_id,'accepted':len(reviewed['accepted']),
+                'rejected':reviewed['rejected'],'central_route_unchanged':True,
+                'review_hash':review_hash,'source_revision':revision,
+                'effective_applied':effective is not None}
+
+    def get_enriched(self, record_id):
+        # Source revision scoped overlays never rewrite original CollectorRun JSON.
+        row=self.db.execute('SELECT revision_hash,kind,canonical_json FROM leads WHERE record_id=?',
+                            (record_id,)).fetchone()
+        if not row or row[1]!='tender' or not row[2]:return None
+        original=json.loads(row[2])
+        rows=self.db.execute('''''''''SELECT review_json,source_revision FROM fact_reviews
+                WHERE record_id=? AND effective_json IS NOT NULL
+                ORDER BY reviewed_at ASC, review_hash ASC''''''''',(record_id,)).fetchall()
+        accepted=[]
+        for text,revision in rows:
+            if revision==row[0]:accepted.extend(json.loads(text).get('accepted') or [])
+        if not accepted:return original
+        from integration.evidence_enrichment import apply_review
+        try:return apply_review(original,{'accepted':accepted})
+        except (ValueError,KeyError,TypeError):return original
+
     def last_research(self, record_id):
         rows=self.db.execute('SELECT proposal_json FROM research WHERE record_id=? ORDER BY researched_at',
                              (record_id,)).fetchall()
@@ -397,6 +529,7 @@ class UnifiedRegistry:
             raw=json.loads(raw_text) if raw_text else {}
             obj=json.loads(canon_text) if canon_text else {}
             if kind=='tender' and obj:
+                obj=self.get_enriched(rid) or obj
                 item=report_row(obj,raw)
                 item['pipeline_bucket']=deadline_bucket(obj,now=now,raw=raw)
                 item['deadline_evidence_verified']=_evidence(obj)

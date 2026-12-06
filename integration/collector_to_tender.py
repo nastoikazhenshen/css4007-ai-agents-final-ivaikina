@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from jsonschema import Draft202012Validator, FormatChecker
 from .commercial import initial_assessment
+from .official_uri import normalize_tender_urls
 from .live_quality import _contact_evidence
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -239,6 +240,7 @@ def to_tender(run: dict, t: dict, *, now: datetime | None = None) -> dict:
                            f"document_sha256_metadata={raw.get('content_sha256') or 'unknown'}"},
     }
     record["assessment"]["decision"], record["assessment"]["reason"] = classify_record(record, now=now)
+    record = normalize_tender_urls(record)
     require_schema(record, "tender.v1_1.schema.json")
     return record
 
