@@ -1,0 +1,2520 @@
+{
+  "schema_version": "1.0.0",
+  "run_id": "run_id_3d8c83bd608ab8c7d5",
+  "source_id": "pln_batam",
+  "country_code": "ID",
+  "started_at": "2026-11-21T18:28:30.882833+00:00",
+  "finished_at": "2026-11-21T18:33:51.429320+00:00",
+  "run_status": "partial",
+  "coverage": {
+    "verified_complete": false,
+    "reason": "PLN Batam public index scanned, but archive completeness/pagination unproven",
+    "date_from": null,
+    "date_to": null,
+    "next_cursor": null
+  },
+  "metrics": {
+    "pages_requested": 0,
+    "pages_received": 0,
+    "records_seen": 196,
+    "records_emitted": 26,
+    "errors_count": 0
+  },
+  "http_observations": [],
+  "errors": [],
+  "tenders": [
+    {
+      "source_tender_id": "d0892a25d8fac2d9e18ca4e9",
+      "country_code": "ID",
+      "title_original": "PENGADAAN PEKERJAAN DIGITALISASI DAN HMI SAS GARDU INDUK TERSEBAR",
+      "description_original": "Sehubungan dengan dilakukan Tender Terbuka Pengadaan tersebut di atas di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang di Jl. lend. Sudirman No.2 Baloi – Batam, mengundang penyedia Barang/Jasa mengikuti tender “PENGADAAN PEKERJAAN DIGITALISASI DAN HMI SAS GARDU INDUK TERSEBAR” dengan ketentuan sebagai berikut:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/8.2.-Pengumuman-Digitalisasi-dan-HMI-SAS-Gardu-Induk-Tersebar.pdf",
+      "published_on": null,
+      "deadline_text": "15 Oktober 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/10/8.2.-Pengumuman-Digitalisasi-dan-HMI-SAS-Gardu-Induk-Tersebar.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "d0892a25d8fac2d9e18ca4e9",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "PENGADAAN PEKERJAAN DIGITALISASI DAN HMI SAS GARDU INDUK TERSEBAR",
+        "description_original": "Sehubungan dengan dilakukan Tender Terbuka Pengadaan tersebut di atas di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang di Jl. lend. Sudirman No.2 Baloi – Batam, mengundang penyedia Barang/Jasa mengikuti tender “PENGADAAN PEKERJAAN DIGITALISASI DAN HMI SAS GARDU INDUK TERSEBAR” dengan ketentuan sebagai berikut:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/8.2.-Pengumuman-Digitalisasi-dan-HMI-SAS-Gardu-Induk-Tersebar.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2026-10-15T02:00:00Z",
+        "deadline_original": "15 Oktober 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-10-15T02:00:00Z",
+        "bid_deadline_at_utc": "2026-10-15T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/8.2.-Pengumuman-Digitalisasi-dan-HMI-SAS-Gardu-Induk-Tersebar.pdf",
+            "document_kind": "tender_document",
+            "sha256": "953b7f4d754db9ab3b812fa9855c12a785162c406af9bd03b3ac9a825a4bb5f7",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_01463837f10cbcf581a9",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/8.2.-Pengumuman-Digitalisasi-dan-HMI-SAS-Gardu-Induk-Tersebar.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 1 s.d 15 Oktober 2026 Pukul 12.00 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan usaha dal"
+          },
+          {
+            "evidence_id": "ev_ff9da9a464745435dfbc",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/8.2.-Pengumuman-Digitalisasi-dan-HMI-SAS-Gardu-Induk-Tersebar.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 1s.d 15 Oktober 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tanggal : 8 Okt"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "953b7f4d754db9ab3b812fa9855c12a785162c406af9bd03b3ac9a825a4bb5f7",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "09c37a7202b36275422c822d",
+      "country_code": "ID",
+      "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan OPGW 24 Core",
+      "description_original": "Sehubungan dengan dilakukan Tender Terbuka Pengadaan tersebut di atas di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender “PENGADAAN DAN PEMASANGAN OPWG 24 CORE” dengan ketentuan sebagai berikut:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/08/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+      "published_on": null,
+      "deadline_text": "14 September 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/08/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "09c37a7202b36275422c822d",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan OPGW 24 Core",
+        "description_original": "Sehubungan dengan dilakukan Tender Terbuka Pengadaan tersebut di atas di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender “PENGADAAN DAN PEMASANGAN OPWG 24 CORE” dengan ketentuan sebagai berikut:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/08/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2026-09-14T02:00:00Z",
+        "deadline_original": "14 September 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-09-14T02:00:00Z",
+        "bid_deadline_at_utc": "2026-09-14T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/08/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+            "document_kind": "tender_document",
+            "sha256": "8484a67543c5e582729eb9491386736a8de60e36180a43dc01112841a4a70898",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_b8347d681bec8d46b8ad",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/08/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 31 Agustus s.d 14 September 2026 Pukul 12.00 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Bada"
+          },
+          {
+            "evidence_id": "ev_5940d42d80bab4cdcfd5",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/08/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 31 Agustus s.d 14 September 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tan"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "8484a67543c5e582729eb9491386736a8de60e36180a43dc01112841a4a70898",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "equipment_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "15a1b1e44849d10e89a94317",
+      "country_code": "ID",
+      "title_original": "PEKERJAAN INTEGRASI SAS GARDU INDUK TERSEBAR",
+      "description_original": "Sehubungan dengan dilakukan Tender Terbuka Pengadaan tersebut di atas di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi Batam, mengundang Penyedia Barang/Jasa mengikuti tender “PEKERJAAN INTEGRASI SAS GARDU INDUK TERSEBAR” dengan ketentuan sebagai berikut:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/07/8.2.-Pengumuman-Pekerjaan-Integrasi-SAS-Gardu-Induk-Tersebar.pdf",
+      "published_on": null,
+      "deadline_text": "17 Juli 2026 (Batas akhir emai! bukti transfer Pukul 09.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/07/8.2.-Pengumuman-Pekerjaan-Integrasi-SAS-Gardu-Induk-Tersebar.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "15a1b1e44849d10e89a94317",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "PEKERJAAN INTEGRASI SAS GARDU INDUK TERSEBAR",
+        "description_original": "Sehubungan dengan dilakukan Tender Terbuka Pengadaan tersebut di atas di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi Batam, mengundang Penyedia Barang/Jasa mengikuti tender “PEKERJAAN INTEGRASI SAS GARDU INDUK TERSEBAR” dengan ketentuan sebagai berikut:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/07/8.2.-Pengumuman-Pekerjaan-Integrasi-SAS-Gardu-Induk-Tersebar.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2026-07-17T02:00:00Z",
+        "deadline_original": "17 Juli 2026 (Batas akhir emai! bukti transfer Pukul 09.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-07-17T02:00:00Z",
+        "bid_deadline_at_utc": "2026-07-17T04:30:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/07/8.2.-Pengumuman-Pekerjaan-Integrasi-SAS-Gardu-Induk-Tersebar.pdf",
+            "document_kind": "tender_document",
+            "sha256": "0d51e9351a66faabf06e37354bab0e9599a0b9f4ef7d1e5ec7919a770294c6cc",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_55cf9575de850f8a6f70",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/07/8.2.-Pengumuman-Pekerjaan-Integrasi-SAS-Gardu-Induk-Tersebar.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 3 s.d 17 Juli 2026 Pukul 11.30 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan usaha dalam "
+          },
+          {
+            "evidence_id": "ev_9d06d079662a52e348c8",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/07/8.2.-Pengumuman-Pekerjaan-Integrasi-SAS-Gardu-Induk-Tersebar.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 3 s.d 17 Juli 2026 (Batas akhir emai! bukti transfer Pukul 09.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tanggal : 10 Juli"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "0d51e9351a66faabf06e37354bab0e9599a0b9f4ef7d1e5ec7919a770294c6cc",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "5523e489affa9093b825a264",
+      "country_code": "ID",
+      "title_original": "KHS PEMANGKASAN POHON ROW SUTT 150 KW & PEMBERSIHAN TAPAK TOWER",
+      "description_original": "Sehubungan dengan dilakukan Tender Terbuka Pengadaan Pengadaan tersebut di atas di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi Batam, mengundang Penyedia Barang/Jasa mengikuti tender “KHS PEMANGKASAN POHON ROW SUTT 150 KW & PEMBERSIHAN TAPAK TOWER” dengan ketentuan sebagai berikut:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/8.2.-Pengumuman-KHS-Pemangkasan-Pohon-Pembersihan-Tapak-Tower.pdf",
+      "published_on": null,
+      "deadline_text": "15 Juni 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/05/8.2.-Pengumuman-KHS-Pemangkasan-Pohon-Pembersihan-Tapak-Tower.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "5523e489affa9093b825a264",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "KHS PEMANGKASAN POHON ROW SUTT 150 KW & PEMBERSIHAN TAPAK TOWER",
+        "description_original": "Sehubungan dengan dilakukan Tender Terbuka Pengadaan Pengadaan tersebut di atas di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi Batam, mengundang Penyedia Barang/Jasa mengikuti tender “KHS PEMANGKASAN POHON ROW SUTT 150 KW & PEMBERSIHAN TAPAK TOWER” dengan ketentuan sebagai berikut:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/8.2.-Pengumuman-KHS-Pemangkasan-Pohon-Pembersihan-Tapak-Tower.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2026-06-15T02:00:00Z",
+        "deadline_original": "15 Juni 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-06-15T02:00:00Z",
+        "bid_deadline_at_utc": "2026-06-15T04:30:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/8.2.-Pengumuman-KHS-Pemangkasan-Pohon-Pembersihan-Tapak-Tower.pdf",
+            "document_kind": "tender_document",
+            "sha256": "d2a2dd991ed9ec465d93e7508c57c69630b2b426507c4caac2ee9665fe878e57",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_0d74fa8b2fab4fb6ac45",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/8.2.-Pengumuman-KHS-Pemangkasan-Pohon-Pembersihan-Tapak-Tower.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 29 Mei s.d 15 Juni 2026 Pukul 11.30 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan usaha d"
+          },
+          {
+            "evidence_id": "ev_94eb9d8c72b5114194fe",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/8.2.-Pengumuman-KHS-Pemangkasan-Pohon-Pembersihan-Tapak-Tower.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 29 Mei s.d 15 Juni 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tanggal : 5 "
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "d2a2dd991ed9ec465d93e7508c57c69630b2b426507c4caac2ee9665fe878e57",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "414df212322c1cd7c76491c4",
+      "country_code": "ID",
+      "title_original": "8.2. Pengumuman Frekuensi Recorder Gardu Induk",
+      "description_original": "Sehubungan dengan dilakukan Pengumuman Tender Terbuka Pengadaan dan Pemasangan Frekuensi Recorder Gardu Induk di PT PLN Batam dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/04/8.2.-Pengumuman-Frekuensi-Recorder-Gardu-Induk.pdf",
+      "published_on": null,
+      "deadline_text": "8 Mei 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/04/8.2.-Pengumuman-Frekuensi-Recorder-Gardu-Induk.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "414df212322c1cd7c76491c4",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "8.2. Pengumuman Frekuensi Recorder Gardu Induk",
+        "description_original": "Sehubungan dengan dilakukan Pengumuman Tender Terbuka Pengadaan dan Pemasangan Frekuensi Recorder Gardu Induk di PT PLN Batam dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/04/8.2.-Pengumuman-Frekuensi-Recorder-Gardu-Induk.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2026-05-08T02:00:00Z",
+        "deadline_original": "8 Mei 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-05-08T02:00:00Z",
+        "bid_deadline_at_utc": "2026-05-08T04:30:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/04/8.2.-Pengumuman-Frekuensi-Recorder-Gardu-Induk.pdf",
+            "document_kind": "tender_document",
+            "sha256": "b771c2326260693432ad30772738f96083d106cb051e0ac17b494fd0e9b95941",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_0d690b8009ceb8acabbe",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/04/8.2.-Pengumuman-Frekuensi-Recorder-Gardu-Induk.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 24 April s.d 8 Mei 2026 Pukul 11.30 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan usaha d"
+          },
+          {
+            "evidence_id": "ev_40899a4d9cbd88030c17",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/04/8.2.-Pengumuman-Frekuensi-Recorder-Gardu-Induk.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 24 April s.d 8 Mei 2026 (Batas akhir email bukti transfer Pukul 09.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tanggal : 30"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "b771c2326260693432ad30772738f96083d106cb051e0ac17b494fd0e9b95941",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "1525Pm/DAN.00.01/PLNBATAM040300/2025",
+      "country_code": "ID",
+      "title_original": "Pengumuman PengadaanKHS Peralatan gardu JTMrev",
+      "description_original": "Sehubungan akan dilakukan Tender Terbuka Pekerjaan Pengadaan KHS Pekerjaan Peralatan Gardu, JTM,JTR, SR dan APP di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Dengan Prakualifikasi Sistem Satu Tahap Satu Sampul, Pejabat Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jl.Engku Putri No. 3 Batam Centre – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf",
+      "published_on": null,
+      "deadline_text": null,
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [
+        {
+          "name": null,
+          "email": "procman.plnb@gmail.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf"
+        },
+        {
+          "name": null,
+          "email": "lakdan.korporat@plnbatam.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf"
+        }
+      ],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "1525Pm/DAN.00.01/PLNBATAM040300/2025",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pengumuman PengadaanKHS Peralatan gardu JTMrev",
+        "description_original": "Sehubungan akan dilakukan Tender Terbuka Pekerjaan Pengadaan KHS Pekerjaan Peralatan Gardu, JTM,JTR, SR dan APP di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Dengan Prakualifikasi Sistem Satu Tahap Satu Sampul, Pejabat Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jl.Engku Putri No. 3 Batam Centre – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf",
+        "published_at_original": "12 Februari 2026",
+        "deadline_at_utc": null,
+        "deadline_original": null,
+        "deadline_timezone": null,
+        "registration_deadline_at_utc": null,
+        "bid_deadline_at_utc": null,
+        "deadline_basis": null,
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "procman.plnb@gmail.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_ef7291a6dda57c38ca77"
+            ]
+          },
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "lakdan.korporat@plnbatam.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_57f8447a790a6a86a9ce"
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf",
+            "document_kind": "tender_document",
+            "sha256": "38e5763e07d63198de3c7a8e00c3b4117e0f13fc565b5a04b0fd92c3e30e446c",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "not_found_public",
+        "evidence": [
+          {
+            "evidence_id": "ev_ef7291a6dda57c38ca77",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "PENGADAAN KHS PEKERJAAN PERALATAN GARDU, JTM,JTR, SR DAN APP”. Pendaftaran dilakukan melalui email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com Tanggal / Waktu  Pendafta"
+          },
+          {
+            "evidence_id": "ev_57f8447a790a6a86a9ce",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "ALATAN GARDU, JTM,JTR, SR DAN APP”. Pendaftaran dilakukan melalui email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com Tanggal / Waktu  Pendaftaran tanggal 13 Februari 2026 s.d "
+          },
+          {
+            "evidence_id": "ev_5c57831f92cd69c49590",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 12 Februari 2026"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "38e5763e07d63198de3c7a8e00c3b4117e0f13fc565b5a04b0fd92c3e30e446c",
+        "verification_notes": [
+          "Срок подачи предложения не извлечён",
+          "Возможность вступить в закупку требует проверки",
+          "energy_mention_in_description_requires_review"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "5bc1ca07119f888b6449d055",
+      "country_code": "ID",
+      "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan Isolator Antifog 120 kN dan 210 kN",
+      "description_original": "Sehubungan dengan dilakukan Pengumuman Pengadaan dan Pemasangan Isolator Antifog 120 KN dan 210 KN di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/10/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN.pdf",
+      "published_on": null,
+      "deadline_text": "5 November 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2025/10/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "5bc1ca07119f888b6449d055",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan Isolator Antifog 120 kN dan 210 kN",
+        "description_original": "Sehubungan dengan dilakukan Pengumuman Pengadaan dan Pemasangan Isolator Antifog 120 KN dan 210 KN di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/10/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2025-11-05T03:00:00Z",
+        "deadline_original": "5 November 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2025-11-05T03:00:00Z",
+        "bid_deadline_at_utc": "2025-11-05T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/10/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN.pdf",
+            "document_kind": "tender_document",
+            "sha256": "2f020468c9866931f7d6e057bacbe33f3a7812cc5c60222f539c6ca4d47dd646",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_b468fb77de20c193850d",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/10/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 22 Oktober s.d 5 November 2025 Pukul 12.00 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan "
+          },
+          {
+            "evidence_id": "ev_5e5d9a612fdda6a8d07c",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/10/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 22 Oktober s.d 5 November 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tangg"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "2f020468c9866931f7d6e057bacbe33f3a7812cc5c60222f539c6ca4d47dd646",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "equipment_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "24f1fc436a5ee631805550be",
+      "country_code": "ID",
+      "title_original": "8.2. Pengumuman Penggantian Material Transmisi Utama 150 kV Serandang Gardu Induk 2025",
+      "description_original": "Sehubungan dengan dilakukan Pengumuman Pengadaan Penggantian Material Transmisi Utama 150 kV Serandang Gardu Induk 2025 di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/09/8.2.-Pengumuman-Penggantian-Material-Transmisi-Utama-150-kV-Serandang-Gardu-Induk-2025.pdf",
+      "published_on": null,
+      "deadline_text": "24 September 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2025/09/8.2.-Pengumuman-Penggantian-Material-Transmisi-Utama-150-kV-Serandang-Gardu-Induk-2025.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "24f1fc436a5ee631805550be",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "8.2. Pengumuman Penggantian Material Transmisi Utama 150 kV Serandang Gardu Induk 2025",
+        "description_original": "Sehubungan dengan dilakukan Pengumuman Pengadaan Penggantian Material Transmisi Utama 150 kV Serandang Gardu Induk 2025 di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/09/8.2.-Pengumuman-Penggantian-Material-Transmisi-Utama-150-kV-Serandang-Gardu-Induk-2025.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2025-09-24T03:00:00Z",
+        "deadline_original": "24 September 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2025-09-24T03:00:00Z",
+        "bid_deadline_at_utc": "2025-09-24T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/09/8.2.-Pengumuman-Penggantian-Material-Transmisi-Utama-150-kV-Serandang-Gardu-Induk-2025.pdf",
+            "document_kind": "tender_document",
+            "sha256": "c2e847d9ba427e41b55e4bbdfacbb35b9127d59930c2305a9183d4b1cbc04caf",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_db20df704fee530e1b33",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/09/8.2.-Pengumuman-Penggantian-Material-Transmisi-Utama-150-kV-Serandang-Gardu-Induk-2025.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 10 s.d 24 September 2025 Pukul 12.00 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@plnbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan usaha "
+          },
+          {
+            "evidence_id": "ev_26562fc345c31cf302cb",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/09/8.2.-Pengumuman-Penggantian-Material-Transmisi-Utama-150-kV-Serandang-Gardu-Induk-2025.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 10 s.d 24 September 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tanggal : 1"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "c2e847d9ba427e41b55e4bbdfacbb35b9127d59930c2305a9183d4b1cbc04caf",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "0a59bca676aa6510dccbb2aa",
+      "country_code": "ID",
+      "title_original": "8.2. Pengumuman Pengadaan Turbocharger TPL65VA10 Mesin Pembangkit PLTMG Panaran",
+      "description_original": "Sehubungan dengan dilakukan Pengumuman Pengadaan Turbocharger TPL65VA10 Mesin Pembangkit PLTMG Panaran di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/08/8.2.-Pengumuman-Pengadaan-Turbocharger-TPL65VA10-Mesin-Pembangkit-PLTMG-Panaran.pdf",
+      "published_on": null,
+      "deadline_text": "11 September 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2025/08/8.2.-Pengumuman-Pengadaan-Turbocharger-TPL65VA10-Mesin-Pembangkit-PLTMG-Panaran.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "0a59bca676aa6510dccbb2aa",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "8.2. Pengumuman Pengadaan Turbocharger TPL65VA10 Mesin Pembangkit PLTMG Panaran",
+        "description_original": "Sehubungan dengan dilakukan Pengumuman Pengadaan Turbocharger TPL65VA10 Mesin Pembangkit PLTMG Panaran di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/08/8.2.-Pengumuman-Pengadaan-Turbocharger-TPL65VA10-Mesin-Pembangkit-PLTMG-Panaran.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2025-09-11T03:00:00Z",
+        "deadline_original": "11 September 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2025-09-11T03:00:00Z",
+        "bid_deadline_at_utc": "2025-09-11T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/08/8.2.-Pengumuman-Pengadaan-Turbocharger-TPL65VA10-Mesin-Pembangkit-PLTMG-Panaran.pdf",
+            "document_kind": "tender_document",
+            "sha256": "bbe53b48076364f49e7a91a18113f955fbd2d67fce2fce96dc13f9eb74f50c62",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_94ce0ca248bfc557a7e8",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/08/8.2.-Pengumuman-Pengadaan-Turbocharger-TPL65VA10-Mesin-Pembangkit-PLTMG-Panaran.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 28 Agustus s.d 11 September 2025 Pukul 12.00 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Bada"
+          },
+          {
+            "evidence_id": "ev_66c79c4f2bb05ea303ac",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/08/8.2.-Pengumuman-Pengadaan-Turbocharger-TPL65VA10-Mesin-Pembangkit-PLTMG-Panaran.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 28 Agustus s.d 11 September 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tan"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "bbe53b48076364f49e7a91a18113f955fbd2d67fce2fce96dc13f9eb74f50c62",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "90d221f87bb006a79d07bea5",
+      "country_code": "ID",
+      "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan OPGW 24 Core",
+      "description_original": "Sehubungan dengan dilakukan Pengumuman Pengadaan dan Pemasangan OPGW 24 Core di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/07/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+      "published_on": null,
+      "deadline_text": "1 Agustus 2025 (Batas akhir email bukti transfer Puku! 10.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2025/07/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "90d221f87bb006a79d07bea5",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan OPGW 24 Core",
+        "description_original": "Sehubungan dengan dilakukan Pengumuman Pengadaan dan Pemasangan OPGW 24 Core di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/07/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2025-08-01T03:00:00Z",
+        "deadline_original": "1 Agustus 2025 (Batas akhir email bukti transfer Puku! 10.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2025-08-01T03:00:00Z",
+        "bid_deadline_at_utc": "2025-08-01T04:30:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/07/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+            "document_kind": "tender_document",
+            "sha256": "fd0a75f8d7c5f07d96232dccded6df420e1ea716c620d6f10b28b3dc76318b1d",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_e790c3ccd6d1d05a22ea",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/07/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 18 Juli s.d 1 Agustus 2025 Pukul 11.30 WIB « Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan us"
+          },
+          {
+            "evidence_id": "ev_7010c484e25334775746",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/07/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 18 Juli s.d 1 Agustus 2025 (Batas akhir email bukti transfer Puku! 10.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tanggal :"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "fd0a75f8d7c5f07d96232dccded6df420e1ea716c620d6f10b28b3dc76318b1d",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "equipment_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "4addd4ade4154fbb5ac196e4",
+      "country_code": "ID",
+      "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan Isolator Antifog 120 kN dan 210 kN Tower Transmisi 150 kV",
+      "description_original": "Sehubungan dengan dilakukan Pengadaan dan Pemasangan Isolator Antifog 120 kN dan 210 kN Tower Transmisi 150 kV di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN-Tower-Transmisi-150-kV.pdf",
+      "published_on": null,
+      "deadline_text": "10 Juli 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN-Tower-Transmisi-150-kV.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "4addd4ade4154fbb5ac196e4",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan Isolator Antifog 120 kN dan 210 kN Tower Transmisi 150 kV",
+        "description_original": "Sehubungan dengan dilakukan Pengadaan dan Pemasangan Isolator Antifog 120 kN dan 210 kN Tower Transmisi 150 kV di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN-Tower-Transmisi-150-kV.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2025-07-10T03:00:00Z",
+        "deadline_original": "10 Juli 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2025-07-10T03:00:00Z",
+        "bid_deadline_at_utc": "2025-07-10T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN-Tower-Transmisi-150-kV.pdf",
+            "document_kind": "tender_document",
+            "sha256": "9fbe644de8fa03ada3f04137a38070409909c9bac033cb9d9ca6430be33b5757",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_44e5dbc21108e9c533d4",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN-Tower-Transmisi-150-kV.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 26 Juni s.d 10 Juli 2025 Pukul 12.00 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@plinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan usaha"
+          },
+          {
+            "evidence_id": "ev_6c678db45cf9e7672684",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Isolator-Antifog-120-kN-dan-210-kN-Tower-Transmisi-150-kV.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 26 Juni s.d 10 Juli 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tanggal : 3"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "9fbe644de8fa03ada3f04137a38070409909c9bac033cb9d9ca6430be33b5757",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "equipment_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "8a0c09fed1efef5efa879c13",
+      "country_code": "ID",
+      "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan Peralatan Monitoring Baterai Gardu Induk",
+      "description_original": "Sehubungan dengan dilakukan Pengadaan dan Pemasangan Peralatan Monitoring Baterai Gardu Induk di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Peralatan-Monitoring-Baterai-Gardu-Induk.pdf",
+      "published_on": null,
+      "deadline_text": "9 Juli 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Peralatan-Monitoring-Baterai-Gardu-Induk.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "8a0c09fed1efef5efa879c13",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "8.2. Pengumuman Pengadaan dan Pemasangan Peralatan Monitoring Baterai Gardu Induk",
+        "description_original": "Sehubungan dengan dilakukan Pengadaan dan Pemasangan Peralatan Monitoring Baterai Gardu Induk di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Peralatan-Monitoring-Baterai-Gardu-Induk.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2025-07-09T03:00:00Z",
+        "deadline_original": "9 Juli 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2025-07-09T03:00:00Z",
+        "bid_deadline_at_utc": "2025-07-09T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Peralatan-Monitoring-Baterai-Gardu-Induk.pdf",
+            "document_kind": "tender_document",
+            "sha256": "2d50630b1a71a09edb438f87ddc9882d62b2affba6e611736685ba31af05762e",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_ede528018eb90e23e19b",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Peralatan-Monitoring-Baterai-Gardu-Induk.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 24 Juni s.d 9 Juli 2025 Pukul 12.00 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan usaha d"
+          },
+          {
+            "evidence_id": "ev_85e3e2c7439248f66a1a",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/06/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-Peralatan-Monitoring-Baterai-Gardu-Induk.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 24 Juni s.d 9 Juli 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tanggal : 2 "
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "2d50630b1a71a09edb438f87ddc9882d62b2affba6e611736685ba31af05762e",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "66c72de98df0367d309c5c62",
+      "country_code": "ID",
+      "title_original": "8.2. Pengumuman Pengadaan Alat Uji Gardu Induk",
+      "description_original": "Sehubungan akan dilakukan Pengumuman Pengadaan Alat Uji Gardu Induk di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Metode Tender Terbuka dengan Pascakualifikasi. Pejabat pelaksana pengadaan barang/jasa PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/05/8.2.-Pengumuman-Pengadaan-Alat-Uji-Gardu-Induk.pdf",
+      "published_on": null,
+      "deadline_text": "12 Juni 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2025/05/8.2.-Pengumuman-Pengadaan-Alat-Uji-Gardu-Induk.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "66c72de98df0367d309c5c62",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "8.2. Pengumuman Pengadaan Alat Uji Gardu Induk",
+        "description_original": "Sehubungan akan dilakukan Pengumuman Pengadaan Alat Uji Gardu Induk di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Metode Tender Terbuka dengan Pascakualifikasi. Pejabat pelaksana pengadaan barang/jasa PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/05/8.2.-Pengumuman-Pengadaan-Alat-Uji-Gardu-Induk.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2025-06-12T03:00:00Z",
+        "deadline_original": "12 Juni 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2025-06-12T03:00:00Z",
+        "bid_deadline_at_utc": "2025-06-12T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/05/8.2.-Pengumuman-Pengadaan-Alat-Uji-Gardu-Induk.pdf",
+            "document_kind": "tender_document",
+            "sha256": "546b2fad719ebda19867da8d5c838d403cc5f54931ffdc0dcff88f71e5608b95",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_f452c24b200f580e4eac",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/05/8.2.-Pengumuman-Pengadaan-Alat-Uji-Gardu-Induk.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 26 Mei s.d 12 Juni 2025 Pukul 12.00 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pinbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan usaha d"
+          },
+          {
+            "evidence_id": "ev_72de59b152dd0d6fa532",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/05/8.2.-Pengumuman-Pengadaan-Alat-Uji-Gardu-Induk.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 26 Mei s.d 12 Juni 2025 (Batas akhir email bukti transfer Pukul 10.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada tanggal : 12"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "546b2fad719ebda19867da8d5c838d403cc5f54931ffdc0dcff88f71e5608b95",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "86665bd1e966082e78886ae3",
+      "country_code": "ID",
+      "title_original": "Pengumuman Pengadaan dan Pemasangan CCTV Gardu Induk & NVR",
+      "description_original": "Sehubungan dengan dilakukan Pengumuman Tender Terbuka Pengadaan dan Pemasangan CCTV Gardu Induk & NVR di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Bisnis Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Bisnis Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2024/10/Pengumuman-Pengadaan-dan-Pemasangan-CCTV-Gardu-Induk-NVR.pdf",
+      "published_on": null,
+      "deadline_text": "24 Oktober 2024 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2024/10/Pengumuman-Pengadaan-dan-Pemasangan-CCTV-Gardu-Induk-NVR.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "86665bd1e966082e78886ae3",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pengumuman Pengadaan dan Pemasangan CCTV Gardu Induk & NVR",
+        "description_original": "Sehubungan dengan dilakukan Pengumuman Tender Terbuka Pengadaan dan Pemasangan CCTV Gardu Induk & NVR di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Bisnis Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Bisnis Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2024/10/Pengumuman-Pengadaan-dan-Pemasangan-CCTV-Gardu-Induk-NVR.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2024-10-24T03:00:00Z",
+        "deadline_original": "24 Oktober 2024 (Batas akhir email bukti transfer Pukul 10.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2024-10-24T03:00:00Z",
+        "bid_deadline_at_utc": "2024-10-24T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/10/Pengumuman-Pengadaan-dan-Pemasangan-CCTV-Gardu-Induk-NVR.pdf",
+            "document_kind": "tender_document",
+            "sha256": "0dd337a2ad0d549c5deb140351fe4e2e20c224106e7ce5aa8be7ae0a293b6e9e",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_1231e5ac9c2b1e45721a",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/10/Pengumuman-Pengadaan-dan-Pemasangan-CCTV-Gardu-Induk-NVR.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 14 Oktober s.d 24 Oktober 2024 Pukul 12.00 WIB Syarat-syarat pendaftaran :"
+          },
+          {
+            "evidence_id": "ev_bc2410712051913ca790",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/10/Pengumuman-Pengadaan-dan-Pemasangan-CCTV-Gardu-Induk-NVR.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : 9 Oktober s.d 24 Oktober 2024 (Batas akhir email bukti transfer Pukul 10.00 WIB) e Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada hari"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "0dd337a2ad0d549c5deb140351fe4e2e20c224106e7ce5aa8be7ae0a293b6e9e",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "23ac53ea9f284d8e9020e206",
+      "country_code": "ID",
+      "title_original": "Pengumuman Tender Terbuka_Pekerjaan Jasa Petugasa Ground Patrol SUTT 150 kV Tersebar",
+      "description_original": "Sehubungan dengan dilakukan Pengumuman Tender Terbuka Pekerjaan Jasa Petugas Ground Patrol SUTT 150 KV Tersebar di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Bisnis Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Bisnis Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2024/08/Pengumuman-Tender-Terbuka_Pekerjaan-Jasa-Petugasa-Ground-Patrol-SUTT-150-kV-Tersebar.pdf",
+      "published_on": null,
+      "deadline_text": "15 Agustus 2024 (Batas akhir email bukti transfer Pukul 12.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2024/08/Pengumuman-Tender-Terbuka_Pekerjaan-Jasa-Petugasa-Ground-Patrol-SUTT-150-kV-Tersebar.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "23ac53ea9f284d8e9020e206",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pengumuman Tender Terbuka_Pekerjaan Jasa Petugasa Ground Patrol SUTT 150 kV Tersebar",
+        "description_original": "Sehubungan dengan dilakukan Pengumuman Tender Terbuka Pekerjaan Jasa Petugas Ground Patrol SUTT 150 KV Tersebar di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Bisnis Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Bisnis Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di Jl. Jend. Sudirman No.2 Baloi – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2024/08/Pengumuman-Tender-Terbuka_Pekerjaan-Jasa-Petugasa-Ground-Patrol-SUTT-150-kV-Tersebar.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2024-08-15T05:00:00Z",
+        "deadline_original": "15 Agustus 2024 (Batas akhir email bukti transfer Pukul 12.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2024-08-15T05:00:00Z",
+        "bid_deadline_at_utc": "2024-08-15T05:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/08/Pengumuman-Tender-Terbuka_Pekerjaan-Jasa-Petugasa-Ground-Patrol-SUTT-150-kV-Tersebar.pdf",
+            "document_kind": "tender_document",
+            "sha256": "386b58e8a4e2f36a35de602c2939681d2cf4fa23dbbc64255d9cc28f9b482fb0",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_57c31cef8c002eee3f33",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/08/Pengumuman-Tender-Terbuka_Pekerjaan-Jasa-Petugasa-Ground-Patrol-SUTT-150-kV-Tersebar.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal Selasa 06 s/d 15 Agustus 2024 Pukul 12.00 WIB Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui email ke alamat procgtran@pInbatam.com dengan melampirkan dokumen yang tercantum dalam nomor 4 persyaratan ini; Merupakan Badan u"
+          },
+          {
+            "evidence_id": "ev_a8c18350f25c9e0962a5",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/08/Pengumuman-Tender-Terbuka_Pekerjaan-Jasa-Petugasa-Ground-Patrol-SUTT-150-kV-Tersebar.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Tanggal/Waktu : Jum at, 02 s/d 15 Agustus 2024 (Batas akhir email bukti transfer Pukul 12.00 WIB) Penjelasan Dokumen Tender/RKS untuk Calon Penyedia Barang/Jasa yang telah diverifikasi, dilaksanakan pada hari "
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "386b58e8a4e2f36a35de602c2939681d2cf4fa23dbbc64255d9cc28f9b482fb0",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "7affc79b0de9462984481226",
+      "country_code": "ID",
+      "title_original": "02. Pengumuman Isolator Anti Fog 2018",
+      "description_original": "Sehubungan akan dilakukan Pelelangan terbuka Pengadaan Isolator Anti Fog di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Procurement Manajemen PT PLN Batam yang berkedudukan di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang penyedia barang dan jasa untuk mengikuti pelelangan :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2018/03/02.-Pengumuman-Isolator-Anti-Fog-2018.pdf",
+      "published_on": null,
+      "deadline_text": "28 Maret 2018 Jam 08.00 - 09.30 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2018/03/02.-Pengumuman-Isolator-Anti-Fog-2018.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "7affc79b0de9462984481226",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "02. Pengumuman Isolator Anti Fog 2018",
+        "description_original": "Sehubungan akan dilakukan Pelelangan terbuka Pengadaan Isolator Anti Fog di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Procurement Manajemen PT PLN Batam yang berkedudukan di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang penyedia barang dan jasa untuk mengikuti pelelangan :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2018/03/02.-Pengumuman-Isolator-Anti-Fog-2018.pdf",
+        "published_at_original": null,
+        "deadline_at_utc": "2018-03-28T02:30:00Z",
+        "deadline_original": "28 Maret 2018 Jam 08.00 - 09.30 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2018-03-28T02:30:00Z",
+        "bid_deadline_at_utc": null,
+        "deadline_basis": "registration",
+        "entry_status": "unknown",
+        "procurement_status": "unknown",
+        "processing_status": "pending_verification",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/03/02.-Pengumuman-Isolator-Anti-Fog-2018.pdf",
+            "document_kind": "tender_document",
+            "sha256": "5f0f61413c1f9c3429b26a40b54f59c1352c21da997a36bedc67fc1308318352",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "not_found_public",
+        "evidence": [
+          {
+            "evidence_id": "ev_629f324a6f0aa00b5d04",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/03/02.-Pengumuman-Isolator-Anti-Fog-2018.pdf",
+            "locator": "PDF pp. 1–2 (OCR) / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan pengambilan dokumen pelelangan/RKS dilakukan pada : Tanggal/Waktu : 23 Maret 2018 s.d Jam 08.00 - 15.00 WIB 26 Maret 2018 s/d 27 Maret 2018 Jam 08.00 - 17.00 WIB 28 Maret 2018 Jam 08.00 - 09.30 WIB Tempat : Kantor PT PLN Batam Lt. 5, Jl. Engku Putri No. 3 Batam Cen"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": null,
+        "content_sha256": "5f0f61413c1f9c3429b26a40b54f59c1352c21da997a36bedc67fc1308318352",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Срок подачи предложения не извлечён",
+          "Распознанный скан требует проверки",
+          "Возможность вступить в закупку требует проверки",
+          "equipment_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "0036.Pm/DAN.00.01/PLNBATAM040300/2026",
+      "country_code": "ID",
+      "title_original": "Pembangunan Gardu Induk GIS B dan GIS C Data Center Dayone",
+      "description_original": "Sehubungan akan dilakukan Tender Terbuka Pengadaan “Pembangunan Gardu Induk GIS B dan GIS C Data Center Dayone” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Satu Sampul, Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, Batam-Kepulauan Riau, 29436, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf",
+      "published_on": null,
+      "deadline_text": "20 November 2026 Pukul 09.30 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [
+        {
+          "name": null,
+          "email": "procman.plnb@gmail.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf"
+        },
+        {
+          "name": null,
+          "email": "lakdan.korporat@plnbatam.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf"
+        }
+      ],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "0036.Pm/DAN.00.01/PLNBATAM040300/2026",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pembangunan Gardu Induk GIS B dan GIS C Data Center Dayone",
+        "description_original": "Sehubungan akan dilakukan Tender Terbuka Pengadaan “Pembangunan Gardu Induk GIS B dan GIS C Data Center Dayone” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Satu Sampul, Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, Batam-Kepulauan Riau, 29436, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf",
+        "published_at_original": "12 November 2026",
+        "deadline_at_utc": "2026-11-20T02:30:00Z",
+        "deadline_original": "20 November 2026 Pukul 09.30 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-11-20T02:30:00Z",
+        "bid_deadline_at_utc": null,
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "unknown",
+        "processing_status": "archived",
+        "contacts": [
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "procman.plnb@gmail.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_414d4748d8737be31e22"
+            ]
+          },
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "lakdan.korporat@plnbatam.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_a136d33f6d04ed550da4"
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf",
+            "document_kind": "tender_document",
+            "sha256": "bbb8be69e7efffef48602d6e661194ea618f2cbd4b3d4f9b9b25b8f4ee9c3629",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_5fcae1c317c2e18c27b3",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Mulai Tanggal / Waktu : 12 November 2026 Pukul 08.00 WIB sd 20 November 2026 Pukul 09.30 WIB (Jam Kerja)"
+          },
+          {
+            "evidence_id": "ev_414d4748d8737be31e22",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": " 1) Mendaftarkan diri untuk pengadaan ini melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2) Peserta/Calon Penyedia "
+          },
+          {
+            "evidence_id": "ev_a136d33f6d04ed550da4",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": " pengadaan ini melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2) Peserta/Calon Penyedia Barang/Jasa merupakan : a. Perusa"
+          },
+          {
+            "evidence_id": "ev_3f493173cd4b9c216b30",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/11/PENGUMUMAN-TENDER-GIS-B-DNA-GIS-C.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 12 November 2026"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "bbb8be69e7efffef48602d6e661194ea618f2cbd4b3d4f9b9b25b8f4ee9c3629",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Срок подачи предложения не извлечён",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "0029.Pm/DAN.00.01/PLNBATAM040300/2026",
+      "country_code": "ID",
+      "title_original": "Pembelian Tenaga Listrik dari Pembangkit Listrik Tenaga Surya (PLTS) 100 MWac",
+      "description_original": "Sehubungan akan dilakukan Tender Terbuka Pengadaan “Pembelian Tenaga Listrik dari Pembangkit Listrik Tenaga Surya (PLTS) 100 MWac” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Dua Sampul, Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, Batam-Kepulauan Riau, 29436, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf",
+      "published_on": null,
+      "deadline_text": "23 Oktober 2026 Pukul 09.30 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [
+        {
+          "name": null,
+          "email": "procman.plnb@gmail.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf"
+        },
+        {
+          "name": null,
+          "email": "lakdan.korporat@plnbatam.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf"
+        }
+      ],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "0029.Pm/DAN.00.01/PLNBATAM040300/2026",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pembelian Tenaga Listrik dari Pembangkit Listrik Tenaga Surya (PLTS) 100 MWac",
+        "description_original": "Sehubungan akan dilakukan Tender Terbuka Pengadaan “Pembelian Tenaga Listrik dari Pembangkit Listrik Tenaga Surya (PLTS) 100 MWac” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Dua Sampul, Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, Batam-Kepulauan Riau, 29436, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf",
+        "published_at_original": "01 Oktober 2026",
+        "deadline_at_utc": "2026-10-23T02:30:00Z",
+        "deadline_original": "23 Oktober 2026 Pukul 09.30 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-10-23T02:30:00Z",
+        "bid_deadline_at_utc": null,
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "unknown",
+        "processing_status": "archived",
+        "contacts": [
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "procman.plnb@gmail.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_aafb9d5a44ef03d9f6a1"
+            ]
+          },
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "lakdan.korporat@plnbatam.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_78395502209e51adbd11"
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf",
+            "document_kind": "tender_document",
+            "sha256": "fa62f6e6f40c354a378bae57de698564214c7d2f22ba9ade7ba369a99118e14a",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_7d810f702bc814f4b82a",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Mulai Tanggal / Waktu : 01 Oktober 2026 Pukul 15.00 WIB sd 23 Oktober 2026 Pukul 09.30 WIB (Jam Kerja)"
+          },
+          {
+            "evidence_id": "ev_aafb9d5a44ef03d9f6a1",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": " 1) Mendaftarkan diri untuk pengadaan ini melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2) Peserta/Calon Penyedia "
+          },
+          {
+            "evidence_id": "ev_78395502209e51adbd11",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": " pengadaan ini melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2) Peserta/Calon Penyedia Barang/Jasa merupakan : a. Badan "
+          },
+          {
+            "evidence_id": "ev_54e82267fc4a13bb35fb",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/PENGUMUMAN.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 01 Oktober 2026"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "fa62f6e6f40c354a378bae57de698564214c7d2f22ba9ade7ba369a99118e14a",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Срок подачи предложения не извлечён",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "0030.Pm/DAN.00.01/PLNBATAM040300/2026",
+      "country_code": "ID",
+      "title_original": "Pembangunan Transmisi 150 KV Underground Cable (UGC) dari GI Tanjung Kasam ke GIS C Dayone dan Extension 2 Bay Line di GI Tanjung Kasam",
+      "description_original": "Sehubungan akan dilakukan Tender Terbuka Pekerjaan “Pembangunan Transmisi 150 KV Underground Cable (UGC) dari GI Tanjung Kasam ke GIS C Dayone dan Extension 2 Bay Line di GI Tanjung Kasam” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, Batam-Kepulauan Riau, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+      "published_on": null,
+      "deadline_text": "05 Oktober 2026 Pukul 14.00 WIB",
+      "raw_status": "closed",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [
+        {
+          "name": null,
+          "email": "procman.plnb@gmail.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf"
+        },
+        {
+          "name": null,
+          "email": "lakdan.korporat@plnbatam.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf"
+        }
+      ],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "0030.Pm/DAN.00.01/PLNBATAM040300/2026",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pembangunan Transmisi 150 KV Underground Cable (UGC) dari GI Tanjung Kasam ke GIS C Dayone dan Extension 2 Bay Line di GI Tanjung Kasam",
+        "description_original": "Sehubungan akan dilakukan Tender Terbuka Pekerjaan “Pembangunan Transmisi 150 KV Underground Cable (UGC) dari GI Tanjung Kasam ke GIS C Dayone dan Extension 2 Bay Line di GI Tanjung Kasam” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, Batam-Kepulauan Riau, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+        "published_at_original": "21 September 2026",
+        "deadline_at_utc": "2026-10-05T07:00:00Z",
+        "deadline_original": "05 Oktober 2026 Pukul 14.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-10-05T07:00:00Z",
+        "bid_deadline_at_utc": "2026-10-06T06:30:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "closed",
+        "processing_status": "archived",
+        "contacts": [
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "procman.plnb@gmail.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_acc8af58eb31709ced29"
+            ]
+          },
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "lakdan.korporat@plnbatam.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_b0c5c0b6880528cc5421"
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+            "document_kind": "tender_document",
+            "sha256": "f08e3e8baec80457a8028b042bd7301b013e77d0303417d95697a9a75550ff12",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": "fixtures/documents/f08e3e8baec80457a8028b042bd7301b013e77d0303417d95697a9a75550ff12.pdf"
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_11708a8556c07de91b1c",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+            "locator": "PDF pp. 1–5 / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran pada tanggal 29 September s.d 06 Oktober 2026 (batas akhir pukul 13.30 WIB) Ketentuan pendaftaran adalah sebagai berikut:"
+          },
+          {
+            "evidence_id": "ev_ca6dfc61809eee39bae0",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Mulai Tanggal / Waktu: 21 September 2026 Pukul 14.30 WIB sd 05 Oktober 2026 Pukul 14.00 WIB (Jam Kerja)"
+          },
+          {
+            "evidence_id": "ev_acc8af58eb31709ced29",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "uk mengikuti tender ini kepada Pejabat Pelaksana Pengadaan PT PLN Batam melalui email dengan alamat procman.plnb@gmail.com & lakdan.korporat@plnbatam.com sesuai batas waktu yang dite"
+          },
+          {
+            "evidence_id": "ev_b0c5c0b6880528cc5421",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "epada Pejabat Pelaksana Pengadaan PT PLN Batam melalui email dengan alamat procman.plnb@gmail.com & lakdan.korporat@plnbatam.com sesuai batas waktu yang ditentukan; 2. Peserta/Calon Penyed"
+          },
+          {
+            "evidence_id": "ev_2c469a278557eb73b805",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/09/06.-Pengumuman-PEMBANGUNAN-TRANSMISI-150-KV-UNDERGROUND-CABLE-UGC-DAYONE-1.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 21 September 2026"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "f08e3e8baec80457a8028b042bd7301b013e77d0303417d95697a9a75550ff12",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "0017.Pm/DAN.00.01/PLNBATAM040300/2026",
+      "country_code": "ID",
+      "title_original": "Rekonduktoring SUTT 150 KV Batu Besar – Nongsa",
+      "description_original": "Sehubungan Tender Terbuka Pengadaan “Rekonduktoring SUTT 150 KV Batu Besar – Nongsa” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Dua Sampul, Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, B atam-Kepulauan Riau, 29436, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+      "published_on": null,
+      "deadline_text": "29 Juni 2026 Pukul 13.30 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [
+        {
+          "name": null,
+          "email": "procman.plnb@gmail.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf"
+        },
+        {
+          "name": null,
+          "email": "lakdan.korporat@plnbatam.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf"
+        }
+      ],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "0017.Pm/DAN.00.01/PLNBATAM040300/2026",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Rekonduktoring SUTT 150 KV Batu Besar – Nongsa",
+        "description_original": "Sehubungan Tender Terbuka Pengadaan “Rekonduktoring SUTT 150 KV Batu Besar – Nongsa” di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Dua Sampul, Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, B atam-Kepulauan Riau, 29436, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+        "published_at_original": "11 Juni 2026",
+        "deadline_at_utc": "2026-06-29T06:30:00Z",
+        "deadline_original": "29 Juni 2026 Pukul 13.30 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-06-29T06:30:00Z",
+        "bid_deadline_at_utc": null,
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "unknown",
+        "processing_status": "archived",
+        "contacts": [
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "procman.plnb@gmail.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_31d3417b54cb857a23b2"
+            ]
+          },
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "lakdan.korporat@plnbatam.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_7ec310f0bab1699a4d3b"
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+            "document_kind": "tender_document",
+            "sha256": "d101453faded8b49a3b5127cd0196459a27857093f23d97a83e15a6a387e8f73",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_448536f1267b893ef776",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui web e_procurement (eproc.pln.co.id) dan email : procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com mulai Tanggal / Waktu : 11 Juni 2026 Pukul 13.30 WIB sd 29 Juni 2026 Pukul 13.30 WIB (Jam Kerja)"
+          },
+          {
+            "evidence_id": "ev_31d3417b54cb857a23b2",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "rement (https://eproc.pln.co.id) dan email kepada Pejabat Pelaksana Pengadaan melalui alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com sesuai batas waktu yang di"
+          },
+          {
+            "evidence_id": "ev_7ec310f0bab1699a4d3b",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "o.id) dan email kepada Pejabat Pelaksana Pengadaan melalui alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com sesuai batas waktu yang ditentukan; 2. Peserta/Calon Penyed"
+          },
+          {
+            "evidence_id": "ev_b6a9ce00f2a18206bdac",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 11 Juni 2026"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "d101453faded8b49a3b5127cd0196459a27857093f23d97a83e15a6a387e8f73",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Срок подачи предложения не извлечён",
+          "equipment_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "0001.Pm/DAN.01.03/PLNBATAM020300/2026",
+      "country_code": "ID",
+      "title_original": "Pengumuman Tender Terbuka - Pembangunan Utility Box Jalur Kabel SKTM 20 kV",
+      "description_original": "Sehubungan akan dilakukan Tender Terbuka Pekerjaan Pembangunan Utility Box Jalur Kabel SKTM 20 kV di Kabil Indonusa Estate (KIE) di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Pejabat pelaksana pengadaan barang/jasa PT PLN Batam yang berkedudukan di Jl.Jenderal Sudirman , Komplek Pertokoan Capitol Superblock Imperium Blok B1 dan B2A, Baloi – Batam, mengundang penyedia barang dan jasa mengikuti tender berikut ini:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf",
+      "published_on": null,
+      "deadline_text": "15 Mei 2026 Pukul 17.00 WIB",
+      "raw_status": "closed",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [
+        {
+          "name": null,
+          "email": "procman.ubs.plnb@gmail.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf"
+        }
+      ],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "0001.Pm/DAN.01.03/PLNBATAM020300/2026",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pengumuman Tender Terbuka - Pembangunan Utility Box Jalur Kabel SKTM 20 kV",
+        "description_original": "Sehubungan akan dilakukan Tender Terbuka Pekerjaan Pembangunan Utility Box Jalur Kabel SKTM 20 kV di Kabil Indonusa Estate (KIE) di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Pejabat pelaksana pengadaan barang/jasa PT PLN Batam yang berkedudukan di Jl.Jenderal Sudirman , Komplek Pertokoan Capitol Superblock Imperium Blok B1 dan B2A, Baloi – Batam, mengundang penyedia barang dan jasa mengikuti tender berikut ini:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf",
+        "published_at_original": "08 Mei 2026",
+        "deadline_at_utc": "2026-05-15T10:00:00Z",
+        "deadline_original": "15 Mei 2026 Pukul 17.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-05-15T10:00:00Z",
+        "bid_deadline_at_utc": "2026-06-03T10:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "closed",
+        "processing_status": "archived",
+        "contacts": [
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "procman.ubs.plnb@gmail.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_97946b71e1e106e1748c"
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf",
+            "document_kind": "tender_document",
+            "sha256": "fdc29ce1709e91f309589d6c15b6250f8e7f14821961609f6304683057a18008",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_746167f0e8087892ac37",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf",
+            "locator": "PDF pp. 1–5 / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 20 Mei 2026 s/d 03 Juni 2026 (s.d 17.00 WIB) Syarat-syarat pendaftaran :"
+          },
+          {
+            "evidence_id": "ev_6817596eed372361474e",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Download Dokumen Tender/RKS dilakukan melalui Aplikasi e-proc dan email Unit Bisnis Distribusi dan Pelayanan ( UB DISYAN ) PT PLN Batam : Tanggal / Waktu : 08 Mei 2026 s/d 15 Mei 2026 Pukul 17.00 WIB (Batas akhir Email dan upload Bukti Transfer)"
+          },
+          {
+            "evidence_id": "ev_97946b71e1e106e1748c",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": " 1. Mendaftarkan diri untuk pengadaan ini melalui email ke Pelaksana Pengadaan dengan alamat email: procman.ubs.plnb@gmail.com 2. Peserta/Calon Penyedia Barang/Jasa merupakan badan usaha"
+          },
+          {
+            "evidence_id": "ev_5e7bd1d26682764e1fbf",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/05/Pengumuman-Tender-Terbuka-Pembangunan-Utility-Box-Jalur-Kabel-SKTM-20-kV.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 08 Mei 2026"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "fdc29ce1709e91f309589d6c15b6250f8e7f14821961609f6304683057a18008",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "0008.Pm/DAN.00.01/PLNBATAM040300/2026",
+      "country_code": "ID",
+      "title_original": "PENGUMUMAN TENDER PEMBELIAN LISTRIK PLTS 100 MWac",
+      "description_original": "Sehubungan akan dilakukan Tender Terbuka Pengadaan Pembelian Tenaga Listrik dari Pembangkit Listrik Tenaga Surya (PLTS) 100 MWac di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Dua Sampul, Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, B atam-Kepulauan Riau, 29436, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut:",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf",
+      "published_on": null,
+      "deadline_text": "16 Maret 2026 Pukul 09.30 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [
+        {
+          "name": null,
+          "email": "procman.plnb@gmail.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf"
+        },
+        {
+          "name": null,
+          "email": "lakdan.korporat@plnbatam.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf"
+        }
+      ],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "0008.Pm/DAN.00.01/PLNBATAM040300/2026",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "PENGUMUMAN TENDER PEMBELIAN LISTRIK PLTS 100 MWac",
+        "description_original": "Sehubungan akan dilakukan Tender Terbuka Pengadaan Pembelian Tenaga Listrik dari Pembangkit Listrik Tenaga Surya (PLTS) 100 MWac di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Dua Sampul, Pelaksana Pengadaan Barang/Jasa PT PLN Batam yang berkedudukan di Jln. Engku Putri No. 03 Batam Center, B atam-Kepulauan Riau, 29436, mengundang penyedia barang dan jasa mengikuti tender dimaksud dengan ketentuan sebagai berikut:",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf",
+        "published_at_original": "23 Februari 2025",
+        "deadline_at_utc": "2026-03-16T02:30:00Z",
+        "deadline_original": "16 Maret 2026 Pukul 09.30 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2026-03-16T02:30:00Z",
+        "bid_deadline_at_utc": null,
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "unknown",
+        "processing_status": "archived",
+        "contacts": [
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "procman.plnb@gmail.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_f1f7ff46bf3a90eb438d"
+            ]
+          },
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "lakdan.korporat@plnbatam.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_3801c7b035f7582cd5e4"
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf",
+            "document_kind": "tender_document",
+            "sha256": "b66fe62c7afb5fe13b9dc4da404ea2d9bd0aae2c399f90c4798126f8408efcb6",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_0aab7b8c218bbde90962",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Tender/RKS dilakukan melalui email: Mulai Tanggal / Waktu : 23 Februari 2026 Pukul 13.00 WIB sd 16 Maret 2026 Pukul 09.30 WIB (Jam Kerja)"
+          },
+          {
+            "evidence_id": "ev_f1f7ff46bf3a90eb438d",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": " 1. Mendaftarkan diri untuk pengadaan ini melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2. Peserta/Calon Penyedia "
+          },
+          {
+            "evidence_id": "ev_3801c7b035f7582cd5e4",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": " pengadaan ini melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2. Peserta/Calon Penyedia Barang/Jasa merupakan badan usaha"
+          },
+          {
+            "evidence_id": "ev_b3f7bd46b07707d5c151",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/PENGUMUMAN-TENDER-PEMBELIAN-LISTRIK-PLTS-100-MWac.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 23 Februari 2025"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "b66fe62c7afb5fe13b9dc4da404ea2d9bd0aae2c399f90c4798126f8408efcb6",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Срок подачи предложения не извлечён",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "0003.Pm/DAN.01.03/PLNBATAM020300/2025",
+      "country_code": "ID",
+      "title_original": "Pengadaan Monitoring Dan Fault Indicator Jaringan Tegangan Rendah",
+      "description_original": "Sehubungan akan dilakukan Tender Terbuka Pekerjaan Pengadaan Monitoring Dan Fault Indicator Jaringan Tegangan Rendah di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Pejabat pelaksana pengadaan barang/jasa PT PLN Batam yang berkedudukan di Jl.Jenderal Sudirman , Komplek Pertokoan Capitol Superblock Imperium Blok B1 dan B2A, Baloi – Batam, mengundang penyedia barang dan jasa mengikuti tender berikut ini :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf",
+      "published_on": null,
+      "deadline_text": "14 November 2025 Pukul 17.00 WIB",
+      "raw_status": "closed",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [
+        {
+          "name": null,
+          "email": "procman.ubs.plnb@gmail.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf"
+        }
+      ],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "0003.Pm/DAN.01.03/PLNBATAM020300/2025",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pengadaan Monitoring Dan Fault Indicator Jaringan Tegangan Rendah",
+        "description_original": "Sehubungan akan dilakukan Tender Terbuka Pekerjaan Pengadaan Monitoring Dan Fault Indicator Jaringan Tegangan Rendah di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi, Pejabat pelaksana pengadaan barang/jasa PT PLN Batam yang berkedudukan di Jl.Jenderal Sudirman , Komplek Pertokoan Capitol Superblock Imperium Blok B1 dan B2A, Baloi – Batam, mengundang penyedia barang dan jasa mengikuti tender berikut ini :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf",
+        "published_at_original": "30 Oktober 2025",
+        "deadline_at_utc": "2025-11-14T10:00:00Z",
+        "deadline_original": "14 November 2025 Pukul 17.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2025-11-14T10:00:00Z",
+        "bid_deadline_at_utc": "2025-11-28T10:00:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "closed",
+        "processing_status": "archived",
+        "contacts": [
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "procman.ubs.plnb@gmail.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_003f850d1f147297c6fc"
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf",
+            "document_kind": "tender_document",
+            "sha256": "e6d431532ae213c1629ba5bf5536fa53dcc09cd68b9f6df31f61b4c5522f05ec",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_8efb6202065cfa2e718a",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf",
+            "locator": "PDF pp. 1–5 / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 19 November 2025 s.d. 28 November 2025 (s.d 17.00 WIB) Syarat-syarat pendaftaran : Mendaftarkan diri untuk pengadaan ini melalui aplikasi e-procurement PLN (eproc.pln.co.id) dan melalui email ke Pelaksana Pengadaan dengan alamat email: procman.ubs.p"
+          },
+          {
+            "evidence_id": "ev_a513ef18b56b2d9e228d",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Download Dokumen Tender/RKS dilakukan melalui Aplikasi e-proc dan email Unit Bisnis Distribusi dan Pelayanan ( UB DISYAN ) PT PLN Batam : Tanggal / Waktu : 31 Oktober 2025 sd 14 November 2025 Pukul 17.00 WIB (Batas akhir Email dan upload Bukti Transfer)"
+          },
+          {
+            "evidence_id": "ev_003f850d1f147297c6fc",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "i e-procurement PLN (eproc.pln.co.id) dan melalui email ke Pelaksana Pengadaan dengan alamat email: procman.ubs.plnb@gmail.com Peserta/Calon Penyedia Barang/Jasa merupakan badan usaha lo"
+          },
+          {
+            "evidence_id": "ev_79066f8a86709b9e5c5a",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2025/11/Pengumuman-Tender-Terbuka.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 30 Oktober 2025"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "e6d431532ae213c1629ba5bf5536fa53dcc09cd68b9f6df31f61b4c5522f05ec",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "018.Pm/DAN.01.03/PLNBATAM040300/2024",
+      "country_code": "ID",
+      "title_original": "Pengumuman Pengadaan Pembangunan Saluran Kabel Laut",
+      "description_original": "Sehubungan dengan dilakukan Pengumuman Tender Terbuka Pengadaan Pembangunan Saluran Kabel Laut di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Bisnis Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Bisnis Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+      "published_on": null,
+      "deadline_text": "21 Juni 2024 / s.d Pukul 09.00 WIB",
+      "raw_status": "closed",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [
+        {
+          "name": null,
+          "email": "procman.plnb@gmail.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf"
+        },
+        {
+          "name": null,
+          "email": "lakdan.korporat@plnbatam.com",
+          "phone": null,
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf"
+        }
+      ],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "018.Pm/DAN.01.03/PLNBATAM040300/2024",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pengumuman Pengadaan Pembangunan Saluran Kabel Laut",
+        "description_original": "Sehubungan dengan dilakukan Pengumuman Tender Terbuka Pengadaan Pembangunan Saluran Kabel Laut di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) Unit Bisnis Pembangkitan dan Transmisi dengan Pascakualifikasi, Pejabat Pelaksana Pengadaan Barang/Jasa Unit Bisnis Pembangkitan dan Transmisi PT PLN Batam yang berkedudukan di di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang Penyedia Barang/Jasa mengikuti tender berikut ini :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+        "published_at_original": "28 Mei 2024",
+        "deadline_at_utc": "2024-06-21T02:00:00Z",
+        "deadline_original": "21 Juni 2024 / s.d Pukul 09.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2024-06-21T02:00:00Z",
+        "bid_deadline_at_utc": "2024-06-24T02:30:00Z",
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "closed",
+        "processing_status": "archived",
+        "contacts": [
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "procman.plnb@gmail.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_61014d4064f7f81163c1"
+            ]
+          },
+          {
+            "name": null,
+            "department": "Pejabat Pelaksana Pengadaan",
+            "email": "lakdan.korporat@plnbatam.com",
+            "contact_type": "tender_department",
+            "evidence_ids": [
+              "ev_6ee9b6faf7a55d3b51a0"
+            ]
+          }
+        ],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+            "document_kind": "tender_document",
+            "sha256": "642a9bba1349e0792d4895bf2a0d7cb6a007d8b90e85ee506c5a2f78a3102c4a",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "restricted",
+        "evidence": [
+          {
+            "evidence_id": "ev_27168ab54c68f05bae67",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+            "locator": "PDF pp. 1–5 / Pemasukan Penawaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pemasukan Dokumen Penawaran adalah tanggal 29 Mei 2024 s.d. 24 Juni 2024 (s.d 09.30 WIB) Syarat-syarat pendaftaran :"
+          },
+          {
+            "evidence_id": "ev_7c815191cae5ffa4a6fd",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Download Dokumen Tender/RKS dilakukan melalui Aplikasi e-proc dan email: Tanggal / Waktu : 28 Mei 2024 s.d 21 Juni 2024 / s.d Pukul 09.00 WIB di Jam Kerja (Batas akhir Email dan upload Bukti Transfer di e-proc)"
+          },
+          {
+            "evidence_id": "ev_61014d4064f7f81163c1",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "i e-procurement PLN (eproc.pln.co.id) dan melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2. Peserta/Calon Penyedia "
+          },
+          {
+            "evidence_id": "ev_6ee9b6faf7a55d3b51a0",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+            "locator": "PDF pp. 1–5 / procurement email",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "pln.co.id) dan melalui email ke Pelaksana Pengadaan dengan alamat email: procman.plnb@gmail.com dan lakdan.korporat@plnbatam.com 2. Peserta/Calon Penyedia Barang/Jasa merupakan badan usaha"
+          },
+          {
+            "evidence_id": "ev_7793190e7bf168cf206e",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2024/05/Pengumuman-Pengadaan-Pembangunan-Saluran-Kabel-Laut.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 28 Mei 2024"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "642a9bba1349e0792d4895bf2a0d7cb6a007d8b90e85ee506c5a2f78a3102c4a",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "energy_mention_in_description_requires_review"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "29.Pm/DAN.02.03/HODPROC/2018",
+      "country_code": "ID",
+      "title_original": "Pengumuman Pengadaan Kesepakatan Harga Pekerjaan Jasa Konstruksi JTM",
+      "description_original": "Sehubungan akan dilakukan Pelelangan Terbuka Pengadaan Kesepakatan Harga Satuan (KHS) Pekerjaan Jasa Konstruksi Jaringan Tegangan Menengah (JTM) di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Dua Sampul, Procurement Management PT PLN Batam yang berkedudukan di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang Penyedia Barang/Jasa untuk mengikuti Pelelangan pekerjaan tersebut.",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2018/09/Pengumuman-Pengadaan-Kesepakatan-Harga-Pekerjaan-Jasa-Konstruksi-JTM.pdf",
+      "published_on": null,
+      "deadline_text": "26 September 2018 Pukul 08.00 – 12.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2018/09/Pengumuman-Pengadaan-Kesepakatan-Harga-Pekerjaan-Jasa-Konstruksi-JTM.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "29.Pm/DAN.02.03/HODPROC/2018",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pengumuman Pengadaan Kesepakatan Harga Pekerjaan Jasa Konstruksi JTM",
+        "description_original": "Sehubungan akan dilakukan Pelelangan Terbuka Pengadaan Kesepakatan Harga Satuan (KHS) Pekerjaan Jasa Konstruksi Jaringan Tegangan Menengah (JTM) di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Dua Sampul, Procurement Management PT PLN Batam yang berkedudukan di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang Penyedia Barang/Jasa untuk mengikuti Pelelangan pekerjaan tersebut.",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2018/09/Pengumuman-Pengadaan-Kesepakatan-Harga-Pekerjaan-Jasa-Konstruksi-JTM.pdf",
+        "published_at_original": "19 September 2018",
+        "deadline_at_utc": "2018-09-26T05:00:00Z",
+        "deadline_original": "26 September 2018 Pukul 08.00 – 12.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2018-09-26T05:00:00Z",
+        "bid_deadline_at_utc": null,
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "unknown",
+        "processing_status": "archived",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/09/Pengumuman-Pengadaan-Kesepakatan-Harga-Pekerjaan-Jasa-Konstruksi-JTM.pdf",
+            "document_kind": "tender_document",
+            "sha256": "e520731b240b6cd699bb55110d6f651ebe2528afdc04d744c73435bd24903302",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "not_found_public",
+        "evidence": [
+          {
+            "evidence_id": "ev_4ff9634746aa94bd121f",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/09/Pengumuman-Pengadaan-Kesepakatan-Harga-Pekerjaan-Jasa-Konstruksi-JTM.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Pelelangan/RKS dilakukan pada : Tanggal/Waktu : 20 s.d 25 September 2018 Pukul 08.00 – 16.30 WIB 26 September 2018 Pukul 08.00 – 12.00 WIB Tempat : Procurement Management, Lt. V, Kantor PT PLN Batam Jl. Engku Putri No. 3 Batam Centre - Batam Sya"
+          },
+          {
+            "evidence_id": "ev_7fba81f34d9522e46daa",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/09/Pengumuman-Pengadaan-Kesepakatan-Harga-Pekerjaan-Jasa-Konstruksi-JTM.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 19 September 2018"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "e520731b240b6cd699bb55110d6f651ebe2528afdc04d744c73435bd24903302",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Срок подачи предложения не извлечён",
+          "energy_or_grid_in_title"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    },
+    {
+      "source_tender_id": "32.Pm/DAN.02.03/HODPROC/2018",
+      "country_code": "ID",
+      "title_original": "Pengumuman – Subduct GIS Kabil",
+      "description_original": "Sehubungan akan dilakukan Pelelangan Terbuka Pengadaan Pembangunan Subduct Kabel SKTM Outgoing GIS Kabil di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Satu Sampul, Procurement Management PT PLN Batam yang berkedudukan di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang Penyedia Barang/Jasa untuk mengikuti Pelelangan pekerjaan dibawah ini :",
+      "buyer_original": "PT PLN Batam",
+      "listing_url": "https://www.plnbatam.com/pengumuman-pengadaan/",
+      "tender_url": "https://www.plnbatam.com/wp-content/uploads/2018/07/Pengumuman-Subduct-GIS-Kabil.pdf",
+      "published_on": null,
+      "deadline_text": "02 Agustus 2018 Pukul 08.00 – 12.00 WIB",
+      "raw_status": "unknown",
+      "documents": [
+        {
+          "title": "Pengumuman tender",
+          "url": "https://www.plnbatam.com/wp-content/uploads/2018/07/Pengumuman-Subduct-GIS-Kabil.pdf",
+          "kind": "tender_notice",
+          "access": "public"
+        }
+      ],
+      "contact_hints": [],
+      "raw_payload": {
+        "source_id": "pln_batam",
+        "source_tender_id": "32.Pm/DAN.02.03/HODPROC/2018",
+        "country_code": "ID",
+        "buyer_name_original": "PT PLN Batam",
+        "title_original": "Pengumuman – Subduct GIS Kabil",
+        "description_original": "Sehubungan akan dilakukan Pelelangan Terbuka Pengadaan Pembangunan Subduct Kabel SKTM Outgoing GIS Kabil di PT Pelayanan Listrik Nasional Batam (PT PLN Batam) dengan Pascakualifikasi Sistem Satu Tahap Satu Sampul, Procurement Management PT PLN Batam yang berkedudukan di Jl. Engku Putri No. 3 Batam Centre – Batam, mengundang Penyedia Barang/Jasa untuk mengikuti Pelelangan pekerjaan dibawah ini :",
+        "description_normalized": null,
+        "tender_url": "https://www.plnbatam.com/wp-content/uploads/2018/07/Pengumuman-Subduct-GIS-Kabil.pdf",
+        "published_at_original": "27 Juli 2018",
+        "deadline_at_utc": "2018-08-02T05:00:00Z",
+        "deadline_original": "02 Agustus 2018 Pukul 08.00 – 12.00 WIB",
+        "deadline_timezone": "Asia/Jakarta",
+        "registration_deadline_at_utc": "2018-08-02T05:00:00Z",
+        "bid_deadline_at_utc": null,
+        "deadline_basis": "registration",
+        "entry_status": "closed",
+        "procurement_status": "unknown",
+        "processing_status": "archived",
+        "contacts": [],
+        "documents": [
+          {
+            "title": "Pengumuman tender",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/07/Pengumuman-Subduct-GIS-Kabil.pdf",
+            "document_kind": "tender_document",
+            "sha256": "c220e4322ea190d1df3fca29bbaff11f873b00753dc36a05db585d885c5ee2dd",
+            "download_status": "downloaded",
+            "download_reason": null,
+            "local_path": null
+          }
+        ],
+        "specification_url": null,
+        "spec_status": "not_found_public",
+        "evidence": [
+          {
+            "evidence_id": "ev_b7ca68fa8032e08948ca",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/07/Pengumuman-Subduct-GIS-Kabil.pdf",
+            "locator": "PDF pp. 1–5 / Pendaftaran",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Pendaftaran dan Pengambilan Dokumen Pelelangan/RKS dilakukan pada : Tanggal/Waktu : 30 Juli 2018 s.d 01 Agustus 2018 Pukul 08.00 – 16.30 WIB 02 Agustus 2018 Pukul 08.00 – 12.00 WIB Tempat : Procurement Management, Lt. V, Kantor PT PLN Batam Jl. Engku Putri No. 3 Batam Centre - Bat"
+          },
+          {
+            "evidence_id": "ev_a9fde93a517c88ccf63a",
+            "source_url": "https://www.plnbatam.com/wp-content/uploads/2018/07/Pengumuman-Subduct-GIS-Kabil.pdf",
+            "locator": "PDF pp. 1–5 / publication",
+            "observed_at": "2026-11-21T18:28:30.882833Z",
+            "original_excerpt": "Batam, 27 Juli 2018"
+          }
+        ],
+        "last_seen_at": "2026-11-21T18:28:30.882833Z",
+        "last_verified_at": "2026-11-21T18:28:30.882833Z",
+        "content_sha256": "c220e4322ea190d1df3fca29bbaff11f873b00753dc36a05db585d885c5ee2dd",
+        "verification_notes": [
+          "Срок обязательной регистрации истёк",
+          "Контакт по закупке не подтверждён",
+          "Срок подачи предложения не извлечён",
+          "energy_mention_in_description_requires_review"
+        ]
+      },
+      "fetched_at": "2026-11-21T18:28:30.882833Z"
+    }
+  ]
+}
