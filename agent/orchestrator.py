@@ -115,9 +115,24 @@ class BoundedOrchestrator:
             attempt += 1
             try:
                 # A model's advertised tools capability is not proof of actual tool_calls.
-                resp = self.client.complete(model, messages, tools=TOOL_SPECS,
-                                            image=any(isinstance(m.get("content"), list) for m in messages),
-                                            max_tokens=min(800, remaining))
+                # The final JSON needs room for a complete response. Limit the
+                # initial tool-selection turns more tightly than finalization.
+                finalizing = (getattr(self.client, "finalize_after_tool_results", None) is not None
+                              and len([m for m in messages if m.get("role") == "tool"])
+                                  >= self.client.finalize_after_tool_results)
+                request_messages = messages
+                if finalizing:
+                    request_messages = messages + [{
+                        "role": "user",
+                        "content": ("Finish now. Return only a compact valid JSON object, under 200 words, "
+                                    "with title, country, tender_url, deadline, timezone, "
+                                    "contact_name, contact_email, commercial_relevance, "
+                                    "evidence (at most 2 short cited excerpts), missing_fields and notes. "
+                                    "Use null for unknown information. Do not change the source status.")
+                    }]
+                resp = self.client.complete(model, request_messages, tools=TOOL_SPECS,
+                                            image=any(isinstance(m.get("content"), list) for m in request_messages),
+                                            max_tokens=min(1700 if finalizing else 800, remaining))
             except (MissingKey, ModelUnavailable, ProviderError) as exc:
                 report["status"] = "blocked" if isinstance(exc, (MissingKey, ModelUnavailable)) else "provider_error"
                 report["error"] = type(exc).__name__ + ": " + str(exc)
@@ -143,6 +158,12 @@ class BoundedOrchestrator:
                                     "native_tool_call_count": len(resp.message.get("tool_calls") or [])})
             tool_calls = resp.message.get("tool_calls") or []
             if not tool_calls:
+                # A truncated JSON body is not a completed end-to-end result.
+                # Preserve usage and tool history, but fail closed.
+                if resp.finish_reason == "length":
+                    report["status"] = "final_response_truncated"
+                    report["final_response_format_valid"] = False
+                    break
                 # If the model wrote 'call inspect_tender(...)' in its content, this is
                 # a plain-text response. Count ZERO actual tools; never execute it.
                 text = resp.message.get("content") or ""
