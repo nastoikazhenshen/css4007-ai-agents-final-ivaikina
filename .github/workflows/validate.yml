@@ -38,6 +38,16 @@ jobs:
       - run: python -m pytest -q tests/test_commercial_fundamentals.py tests/test_unified_registry.py tests/test_verified_fact_review.py tests/test_official_uri_repair.py tests/test_indonesia_joint.py tests/test_indonesia_live_quality.py
       - run: python -m pytest -q collectors/indonesia/test_candidates.py collectors/indonesia/test_contract_export.py collectors/indonesia/test_indonesia.py collectors/indonesia/test_spse.py collectors/indonesia/test_state.py
         working-directory: .
+      - name: Offline collector-to-registry-to-final-acceptance end-to-end check
+        run: |
+          python scripts/tenderscout_sync.py ingest \
+            --db var/classroom/integration.sqlite3 \
+            --run-dir collectors/indonesia/fixtures/collector_runs \
+            --output var/classroom/reports
+          python scripts/final_acceptance.py \
+            --db var/classroom/integration.sqlite3 \
+            --output var/classroom/reports/final_acceptance.json \
+            --min-canonical 67
       - run: python -m pytest -q tests/test_temporal_reliability.py
       - run: python -m tests.test_temporal_reliability
       - run: npm run validate
