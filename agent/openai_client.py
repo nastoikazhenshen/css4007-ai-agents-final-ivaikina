@@ -18,9 +18,13 @@ ALLOWED_MODELS = ("gpt-4.1-mini",)
 
 
 class OpenAIClient:
-    def __init__(self, *, api_key: str | None = None, timeout: float = 45.0,\n                 finalize_after_tool_results: int | None = None):
+    def __init__(self, *, api_key: str | None = None, timeout: float = 45.0,
+                 finalize_after_tool_results: int | None = None):
         self._api_key = api_key if api_key is not None else os.environ.get("OPENAI_API_KEY")
-        self.timeout = min(max(float(timeout), 1), 120)\n        if finalize_after_tool_results is not None and finalize_after_tool_results < 1:\n            raise ValueError('finalize_after_tool_results must be positive')\n        self.finalize_after_tool_results = finalize_after_tool_results
+        self.timeout = min(max(float(timeout), 1), 120)
+        if finalize_after_tool_results is not None and finalize_after_tool_results < 1:
+            raise ValueError('finalize_after_tool_results must be positive')
+        self.finalize_after_tool_results = finalize_after_tool_results
 
     def complete(self, model: str, messages: list[dict], *, tools: list[dict] | None = None,
                  max_tokens: int = 800, image: bool = False) -> Completion:
