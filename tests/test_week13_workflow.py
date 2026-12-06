@@ -34,3 +34,39 @@ def test_action_budget_stops_workflow():
     ).run(_record(), FREE_MODELS[0], enable_network=False)
     assert report["status"] == "action_limit"
     assert len(report["tools"]) == 1
+
+
+def test_truncated_final_response_is_not_success():
+    from agent.openrouter_client import Completion
+
+    class TruncatedModel:
+        finalize_after_tool_results = 2
+
+        def __init__(self):
+            self.calls = []
+
+        def complete(self, model, messages, **kwargs):
+            self.calls.append(kwargs)
+            if len(self.calls) <= 2:
+                name = ["inspect_tender", "search_official_contact"][len(self.calls)-1]
+                response = {"content": "", "tool_calls": [{
+                    "id": "call_" + str(len(self.calls)),
+                    "type": "function",
+                    "function": {"name": name, "arguments": "{}"}}]}
+                finish = "tool_calls"
+            else:
+                response = {"content": '{"title": "unfinished"'}
+                finish = "length"
+            return Completion(model, response, finish,
+                              {"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30},
+                              None, 0.01, "mock")
+
+    client = TruncatedModel()
+    report = BoundedOrchestrator(client, limits=AgentLimits(
+        max_actions=3, max_completions=3, max_tokens=4000
+    )).run(_record(), FREE_MODELS[0], enable_network=False)
+    assert report["status"] == "final_response_truncated"
+    assert report["facts_model_proposed"] is None
+    assert len(report["tools"]) == 2
+    assert client.calls[2]["max_tokens"] == 1700
+    assert client.calls[0]["max_tokens"] == 800
