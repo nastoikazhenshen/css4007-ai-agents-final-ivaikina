@@ -13,6 +13,7 @@ from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from jsonschema import Draft202012Validator, FormatChecker
 from .openrouter_client import OpenRouterClient, MissingKey, ModelUnavailable, ProviderError
@@ -73,6 +74,27 @@ class BoundedOrchestrator:
         }
         Draft202012Validator(schema, format_checker=FormatChecker()).validate(candidate)
         return candidate
+
+    @staticmethod
+    def _audit_arguments(args: dict, validated: bool) -> dict:
+        """Log safe target hints, never URL query credentials or opaque image bytes."""
+        if not validated:
+            return {}
+        safe = {}
+        url = args.get("document_url")
+        if isinstance(url, str):
+            try:
+                parts = urlsplit(url)
+                # Drop username/password, query and fragment from audit text.
+                host = parts.hostname or ""
+                if parts.port:
+                    host += ":" + str(parts.port)
+                safe["document_url"] = urlunsplit((parts.scheme, host, parts.path[:256], "", ""))
+            except ValueError:
+                safe["document_url"] = "[invalid-url]"
+        if isinstance(args.get("image_id"), str):
+            safe["image_id"] = "[approved-image-id]"
+        return safe
 
     @staticmethod
     def _validate_tool_arguments(name: str, args: dict) -> dict:
@@ -260,10 +282,7 @@ class BoundedOrchestrator:
                 report["trace"].append({
                     "step": len(report["trace"]) + 1,
                     "action": name[:80] if isinstance(name, str) else "invalid_tool",
-                    "validated_arguments": {key: value[:256] for key, value in args.items()
-                                             if validated and isinstance(key, str)
-                                             and key in {"document_url", "image_id"}
-                                             and isinstance(value, str)},
+                    "validated_arguments": self._audit_arguments(args, validated),
                     "arguments_validated": validated,
                     "outcome": result["status"],
                     "error_code": result.get("error_code"),
