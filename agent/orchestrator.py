@@ -107,7 +107,12 @@ class BoundedOrchestrator:
             checkpoint: str | Path | None = None, enable_network: bool = False,
             research_reader=None, registry_root=None) -> dict:
         checkpoint = Path(checkpoint) if checkpoint else None
-        identifier = tender.get("record_id") or "tender_unknown"
+        if not isinstance(tender, dict) or not isinstance(tender.get("record_id"), str) or not tender.get("record_id"):
+            return {"status": "invalid_input", "stopping_reason": "invalid_input",
+                    "goal": "Research collected tender and safely report evidence-backed fields",
+                    "tools": [], "trace": [], "facts_model_proposed": None,
+                    "approval_policy": "read_only_no_external_write_tools"}
+        identifier = tender["record_id"]
         tools = TenderTools(tender, document_files=documents, image_files=images, document_root=root,
                             enable_network=enable_network, reader=research_reader,
                             registry_root=registry_root)
@@ -160,7 +165,13 @@ class BoundedOrchestrator:
                                             max_tokens=min(1700 if finalizing else 800, remaining))
             except (MissingKey, ModelUnavailable, ProviderError) as exc:
                 report["status"] = "blocked" if isinstance(exc, (MissingKey, ModelUnavailable)) else "provider_error"
-                report["error"] = type(exc).__name__ + ": " + str(exc)
+                report["error_type"] = type(exc).__name__
+                break
+            except Exception:
+                # Provider bugs or malformed SDK responses must not crash the task
+                # or reveal exception text; end safely with no fabricated answer.
+                report["status"] = "provider_runtime_error"
+                report["error_type"] = "UnexpectedModelError"
                 break
             for k in report["usage"]:
                 v = resp.usage.get(k)
