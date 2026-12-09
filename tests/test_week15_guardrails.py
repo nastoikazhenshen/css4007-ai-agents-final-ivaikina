@@ -231,3 +231,22 @@ def test_malformed_final_model_output_is_unverified_not_completed():
     assert outcome["output_validation"] == "invalid_json"
     assert outcome["facts_model_proposed"] is None
     assert outcome["tools"] == []
+
+
+def test_large_tool_observation_is_bounded_but_remains_parseable_json():
+    """Regression for the former unsafe json.dumps(... )[:26000] truncation."""
+    model = FakeModel(call("inspect_tender"), answer())
+    def large_observation(self, name, args):
+        return ToolResult("success",
+                          [{"source_url":"https://example.org/notice", "excerpt": "source" * 1000}] * 8,
+                          {"description": "large original text " * 3000,
+                           "title_original": "Saved original reference",
+                           "missing_fields": ["deadline"]}), None
+    with patch("agent.orchestrator.TenderTools.execute", autospec=True, side_effect=large_observation):
+        result = execute(model)
+    observed = model.observed[1][-1]
+    assert observed["role"] == "tool"
+    parsed = json.loads(observed["content"])
+    assert parsed["status"] == "success"
+    assert len(observed["content"]) <= 3200
+    assert result["status"] == "completed"
