@@ -211,7 +211,7 @@ class BoundedOrchestrator:
                 except (json.JSONDecodeError, TypeError):
                     report["facts_model_proposed"] = None
                 report["output_validation"] = "valid_json_object" if report["facts_model_proposed"] is not None else "invalid_json"
-                report["status"] = "completed"
+                report["status"] = "completed" if report["facts_model_proposed"] is not None else "invalid_final_output"
                 break
             messages.append({"role": "assistant", "content": resp.message.get("content") or "", "tool_calls": tool_calls})
             for call in tool_calls:
