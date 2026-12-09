@@ -130,7 +130,7 @@ def test_recovery_single_transient_failure_followed_by_success():
     assert model.observed[1][-1]["role"] == "tool"
 
 
-@pytest.mark.parametrize("request", [
+@pytest.mark.parametrize("tool_request", [
     call("inspect_document", {}),
     call("inspect_tender", {"admin": True}),
     call("inspect_document", {"document_url": 12}),
@@ -138,8 +138,8 @@ def test_recovery_single_transient_failure_followed_by_success():
     invalid_arguments("inspect_tender", '{"x": '),
     invalid_arguments("inspect_tender", '["not an object"]'),
 ])
-def test_invalid_arguments_blocked_before_execution(request):
-    model = FakeModel(request, answer())
+def test_invalid_arguments_blocked_before_execution(tool_request):
+    model = FakeModel(tool_request, answer())
     with patch("agent.orchestrator.TenderTools.execute") as dispatched:
         result = execute(model)
     dispatched.assert_not_called()
