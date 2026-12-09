@@ -212,3 +212,22 @@ def test_unexpected_provider_exception_fails_closed_without_leaking_details():
     assert result["status"] == result["stopping_reason"] == "provider_runtime_error"
     assert result["facts_model_proposed"] is None
     assert "internal-access-token" not in json.dumps(result)
+
+
+def test_trace_does_not_expose_url_query_secrets():
+    model = FakeModel(call("inspect_document", {
+        "document_url": "https://example.org/notice.pdf?access_token=TOPSECRET"
+    }), answer())
+    outcome = execute(model)
+    assert outcome["status"] == "completed"
+    assert outcome["trace"][0]["validated_arguments"]["document_url"] == "https://example.org/notice.pdf"
+    assert "TOPSECRET" not in json.dumps(outcome["trace"])
+
+
+def test_malformed_final_model_output_is_unverified_not_completed():
+    model = FakeModel({"content": "I will call inspect_tender but here is no JSON"})
+    outcome = execute(model)
+    assert outcome["status"] == outcome["stopping_reason"] == "invalid_final_output"
+    assert outcome["output_validation"] == "invalid_json"
+    assert outcome["facts_model_proposed"] is None
+    assert outcome["tools"] == []
