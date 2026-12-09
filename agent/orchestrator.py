@@ -54,6 +54,39 @@ class AgentLimits:
     max_consecutive_failures: int = 2
 
 
+def compact_tool_payload(result, limit=3200):
+    """Bound prompt size while always preserving syntactically valid JSON."""
+    facts=result.get('facts') or {}
+    payload={'status':result['status'],'error_code':result.get('error_code'),
+             'facts':{},'evidence':[]}
+    def encode():
+        return json.dumps(payload,ensure_ascii=False,default=str)
+    for key in ('image_ids_for_vision','documents','title_original','country','buyer','official_url','central_route',
+                'missing_fields','deadline_candidates','deadline_proposals','new_contact_candidates',
+                'contact_leads','ocr_status','email_candidates','translation_status','source_checks','network_issues'):
+        if key in facts:
+            value=facts[key]
+            if isinstance(value,list) and key not in ('documents','image_ids_for_vision','missing_fields'):value=value[:2]
+            payload['facts'][key]=value
+            if len(encode())>limit:
+                if key=='documents' and isinstance(value,list):
+                    payload['facts'][key]=value[:4]
+                    if len(encode())>limit:payload['facts'].pop(key)
+                else:payload['facts'].pop(key)
+    for ev in sorted(result.get('evidence',[]),key=lambda x:not bool(x.get('field_path')))[:12]:
+        payload['evidence'].append(ev)
+        if len(encode())>limit:payload['evidence'].pop()
+    for key,value in facts.items():
+        if key in payload['facts']:continue
+        if key=='excerpts':
+            value=[{'text':x.get('text','')[:600],'locator':x.get('locator')} for x in value[:3]]
+        if key=='local_ocr_text':value=value[:1200]
+        payload['facts'][key]=value
+        if len(encode())>limit:payload['facts'].pop(key)
+    return encode()
+
+
+
 class BoundedOrchestrator:
     def __init__(self, client: OpenRouterClient, *, limits: AgentLimits | None = None):
         self.client = client
@@ -298,7 +331,7 @@ class BoundedOrchestrator:
                         and report["status"] == "running"):
                     report["status"] = "repeated_tool_failure"
                 messages.append({"role": "tool", "tool_call_id": tool_call_id,
-                                 "content": json.dumps(result, ensure_ascii=False, default=str)[:26000]})
+                                 "content": compact_tool_payload(result)})
                 if img:
                     # Image bytes exist only in this in-memory request, never in checkpoints.
                     messages.append({"role": "user", "content": [
