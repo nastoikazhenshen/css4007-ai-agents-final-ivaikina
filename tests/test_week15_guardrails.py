@@ -193,3 +193,24 @@ def test_forged_model_active_status_does_not_change_central_state():
     assert result["facts_model_proposed"]["status"] == "active"
     assert result["validated_central_decision"] == original_status
     assert result["canonical_record_modified"] is False
+
+
+@pytest.mark.parametrize("bad_record", [None, [], "not a tender", {}, {"record_id": 123}, {"record_id": ""}])
+def test_invalid_input_fails_before_model_or_tool_initialization(bad_record):
+    model = FakeModel()
+    result = execute(model, bad_record if bad_record is not None else None)
+    # execute() uses its default record when None; exercise direct input below.
+    direct = BoundedOrchestrator(model).run(bad_record, FREE_MODELS[0])
+    assert direct["status"] == "invalid_input"
+    assert direct["tools"] == direct["trace"] == []
+    assert not model.observed
+
+
+def test_unexpected_provider_exception_fails_closed_without_leaking_details():
+    class BrokenModel:
+        def complete(self, model, messages, **kwargs):
+            raise RuntimeError("internal-access-token-should-never-be-logged")
+    result = execute(BrokenModel())
+    assert result["status"] == result["stopping_reason"] == "provider_runtime_error"
+    assert result["facts_model_proposed"] is None
+    assert "internal-access-token" not in json.dumps(result)
