@@ -50,6 +50,7 @@ class AgentLimits:
     max_documents: int = 3
     max_cost_usd: float = 0.0
     max_completions: int = 8
+    max_consecutive_failures: int = 2
 
 
 class BoundedOrchestrator:
@@ -72,6 +73,26 @@ class BoundedOrchestrator:
         }
         Draft202012Validator(schema, format_checker=FormatChecker()).validate(candidate)
         return candidate
+
+    @staticmethod
+    def _validate_tool_arguments(name: str, args: dict) -> dict:
+        """Enforce the actual callable tool contract before any handler executes."""
+        if not isinstance(args, dict):
+            raise ValueError("arguments_not_object")
+        spec = next((item["function"]["parameters"] for item in TOOL_SPECS
+                     if item["function"]["name"] == name), None)
+        if spec is None:
+            raise ValueError("unauthorized_tool")
+        properties = spec.get("properties", {})
+        if set(args) - set(properties):
+            raise ValueError("unexpected_tool_argument")
+        if any(key not in args for key in spec.get("required", [])):
+            raise ValueError("required_argument_missing")
+        for key, value in args.items():
+            if properties[key].get("type") == "string" and (
+                    not isinstance(value, str) or not value.strip() or len(value) > 2048):
+                raise ValueError("invalid_string_argument")
+        return args
 
     def _checkpoint(self, path: Path | None, summary: dict):
         if path is None:
@@ -96,6 +117,9 @@ class BoundedOrchestrator:
             "cost_reported_usd": 0.0, "cost_data_complete": True, "calls": [],
             "central_decision": (tender.get("assessment") or {}).get("decision"),
             "facts_model_proposed": None, "research_evidence": [], "planned_project": tender.get("record_type")=="planned_project_proposal",
+            "goal": "Research collected tender and safely report evidence-backed fields",
+            "trace": [], "stopping_reason": None, "output_validation": "not_evaluated",
+            "approval_policy": "read_only_no_external_write_tools",
         }
         messages = [
             {"role": "system", "content": SYSTEM},
@@ -104,6 +128,7 @@ class BoundedOrchestrator:
         start = time.monotonic()
         count_documents = 0
         attempt = 0
+        consecutive_failures = 0
         while attempt < self.limits.max_completions:
             if time.monotonic() - start >= self.limits.max_seconds:
                 report["status"] = "wall_time_limit"
@@ -174,6 +199,7 @@ class BoundedOrchestrator:
                     report["facts_model_proposed"] = parsed if isinstance(parsed, dict) else None
                 except (json.JSONDecodeError, TypeError):
                     report["facts_model_proposed"] = None
+                report["output_validation"] = "valid_json_object" if report["facts_model_proposed"] is not None else "invalid_json"
                 report["status"] = "completed"
                 break
             messages.append({"role": "assistant", "content": resp.message.get("content") or "", "tool_calls": tool_calls})
@@ -185,34 +211,62 @@ class BoundedOrchestrator:
                     if not isinstance(args, dict):raise ValueError("Tool arguments must be an object")
                 except (json.JSONDecodeError, TypeError, ValueError):
                     name, args = "invalid_args", {}
+                validated = False
                 if name not in LEGACY_ACTION:
-                    result = {"status": "blocked", "error_code": "unknown_or_invalid_tool"}
-                    img = None
+                    result, img = {"status": "blocked", "error_code": "unknown_or_invalid_tool"}, None
                 elif len(report["tools"]) >= self.limits.max_actions:
-                    result = {"status": "blocked", "error_code": "action_budget"}
-                    img = None
+                    result, img = {"status": "blocked", "error_code": "action_budget"}, None
                     report["status"] = "action_limit"
                 elif name in {"inspect_document", "translate_and_extract"} and count_documents >= self.limits.max_documents:
-                    result = {"status": "blocked", "error_code": "document_budget"}
-                    img = None
+                    result, img = {"status": "blocked", "error_code": "document_budget"}, None
                 else:
-                    self._validate_action(identifier, name, args, len(report["tools"]) + 1)
-                    tool_result, img = tools.execute(name, args)
-                    result = {"status": tool_result.status, "facts": tool_result.facts,
-                              "evidence": tool_result.evidence, "error_code": tool_result.error_code}
-                    if name in {"inspect_document", "translate_and_extract"}:
-                        count_documents += 1
-                    # Preserve only short source-backed excerpts, never model-generated
-                    # source claims or raw image bytes, in the audit summary.
-                    for evidence in tool_result.evidence[:8]:
-                        if isinstance(evidence,dict) and isinstance(evidence.get('source_url'),str):
-                            report['research_evidence'].append({
-                                'source_url':evidence['source_url'],
-                                'excerpt':(evidence.get('excerpt') or evidence.get('original_excerpt') or '')[:500],
-                                'location':evidence.get('location') or evidence.get('locator')})
-                    report["tools"].append({"name": name, "status": tool_result.status,
-                                            "evidence_count": len(tool_result.evidence),
-                                            "actual_model_tool_call": True})
+                    try:
+                        args = self._validate_tool_arguments(name, args)
+                        self._validate_action(identifier, name, args, len(report["tools"]) + 1)
+                        validated = True
+                        tool_result, img = tools.execute(name, args)
+                        result = {"status": tool_result.status, "facts": tool_result.facts,
+                                  "evidence": tool_result.evidence, "error_code": tool_result.error_code}
+                        if name in {"inspect_document", "translate_and_extract"}:
+                            count_documents += 1
+                        # Source quotes go into the evidence queue, never into the action trace.
+                        for evidence in tool_result.evidence[:8]:
+                            if isinstance(evidence, dict) and isinstance(evidence.get("source_url"), str):
+                                report["research_evidence"].append({
+                                    "source_url": evidence["source_url"],
+                                    "excerpt": (evidence.get("excerpt") or evidence.get("original_excerpt") or "")[:500],
+                                    "location": evidence.get("location") or evidence.get("locator")})
+                    except (ValueError, TypeError, KeyError) as exc:
+                        result, img = {"status": "blocked", "error_code": type(exc).__name__}, None
+                    except Exception:
+                        # Do not leak private exception messages or permit uncontrolled loops.
+                        result, img = {"status": "failed", "error_code": "tool_execution_error"}, None
+                    if validated:
+                        report["tools"].append({"name": name, "status": result["status"],
+                                                "evidence_count": len(result.get("evidence") or []),
+                                                "actual_model_tool_call": True})
+                # Record even rejected requests; never include untrusted document text.
+                report["trace"].append({
+                    "step": len(report["trace"]) + 1,
+                    "action": name[:80] if isinstance(name, str) else "invalid_tool",
+                    "validated_arguments": {key: value[:256] for key, value in args.items()
+                                             if validated and isinstance(key, str)
+                                             and key in {"document_url", "image_id"}
+                                             and isinstance(value, str)},
+                    "arguments_validated": validated,
+                    "outcome": result["status"],
+                    "error_code": result.get("error_code"),
+                    "remaining_action_budget": max(0, self.limits.max_actions - len(report["tools"])),
+                    "consecutive_failures_before": consecutive_failures,
+                })
+                if result["status"] in {"blocked", "failed"} and report["status"] != "action_limit":
+                    consecutive_failures += 1
+                elif result["status"] in {"success", "partial"}:
+                    consecutive_failures = 0
+                report["trace"][-1]["consecutive_failures_after"] = consecutive_failures
+                if (consecutive_failures >= self.limits.max_consecutive_failures
+                        and report["status"] == "running"):
+                    report["status"] = "repeated_tool_failure"
                 messages.append({"role": "tool", "tool_call_id": tool_call_id,
                                  "content": json.dumps(result, ensure_ascii=False, default=str)[:26000]})
                 if img:
@@ -220,11 +274,12 @@ class BoundedOrchestrator:
                     messages.append({"role": "user", "content": [
                         {"type": "text", "text": "Read this approved official tender image. Return original excerpt and uncertainty; do not infer missing email characters."}, img]})
                 self._checkpoint(checkpoint, report)
-            if report["status"] == "action_limit":
+            if report["status"] in {"action_limit", "repeated_tool_failure"}:
                 break
         if report["status"] == "running":
             report["status"] = "completion_limit"
         report["elapsed_seconds"] = round(time.monotonic() - start, 3)
+        report["stopping_reason"] = report["status"]
         report["validated_central_decision"] = (tender.get("assessment") or {}).get("decision")
         # Re-use the existing independent central validator. Validation is on the
         # ORIGINAL record; model suggestions stay in a separate review queue.
