@@ -109,7 +109,7 @@ def test_real_tool_call_roundtrip_and_checkpoint(tmp_path):
 def test_text_saying_tool_name_is_not_native_tool_call(tmp_path):
     model=FakeModel([{'content':'I will call inspect_tender now.'}])
     report=BoundedOrchestrator(model).run(tender(),FREE_MODELS[0])
-    assert report['status']=='completed' and not report['tools']
+    assert report['status']=='invalid_final_output' and not report['tools']
 
 
 def test_action_limit_fails_closed():
