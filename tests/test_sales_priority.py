@@ -1,0 +1,80 @@
+"""Commercial visibility regressions; controlled source-shaped examples."""
+from datetime import datetime,timezone
+from integration.sales_priority import scope_match,annotate_row,published_submission
+NOW=datetime(2026,12,12,21,30,tzinfo=timezone.utc)
+def test_real_report_subject_examples():
+    assert scope_match("Rekonduktoring SUTT 150 KV Batu Besar – Nongsa")['level']=='direct'
+    assert scope_match("Pengadaan dan Pemasangan Isolator Antifog 120 kN dan 210 kN")['level']=='direct'
+    assert scope_match("61--CONDITIONER,POWER LINE")['level']=='out_of_scope'
+    assert scope_match("ON THE CANALS 2027 INCLUSIVE RECREATIONAL EXPERIENCES")['level']=='out_of_scope'
+    assert scope_match("ADQUISICION DE SISTEMAS FOTOVOLTAICOS")['level']=='out_of_scope'
+    assert scope_match("CONSTRUÇÃO E INSTALAÇÃO DE REDES DE DISTRIBUIÇÃO DE ENERGIA ELÉTRICA")['level']=='adjacent'
+    d="CFE-0001-CAAAT-0201-2026 Dispositivos Antiaves para Líneas de Transmisión Fecha de publicación en Micrositio"
+    s=scope_match("COMISION FEDERAL DE ELECTRICIDAD - REF:582461",d)
+    assert s['level']=='adjacent' and s['subject']=='Dispositivos Antiaves para Líneas de Transmisión'
+    assert scope_match("Saratoga-Vasona 230 kV Line Reconductoring",planned=True)['level']=='direct'
+def test_unknown_deadline_and_plan_never_become_active():
+    row=annotate_row({'record_type':'tender','title_original':'Rekonduktoring SUTT 150 KV','central_decision':'pending_verification'},now=NOW)
+    assert row['sales_status']=='deadline_review' and row['contact_optional']
+    p=annotate_row({'record_type':'planned_project','title_original':'Línea 500 kV Lavalle – Chumbicha'},now=NOW)
+    assert p['sales_status']=='planned_relevant'
+def test_published_mexican_date_not_confused_with_current_status_or_multiple_contests():
+    label='Límite para presentación de ofertas: 23/12/2026, 12:30'
+    raw={'source_tender_id':'5803985','deadline_text':'2026-12-23T12:30:00',
+         'description_original':label,'raw_payload':{'verified_detail':{'codNota':5803985},
+         'discovered_contest_ids':['CFE-0001-CAAAT-0201-2026'],'deadline_label_original':label,
+         'detail_checked_at':NOW.isoformat()}}
+    assert published_submission(raw,'mx_sidof',NOW)
+    raw['raw_payload']['discovered_contest_ids'].append('CFE-0001-CAAAT-0202-2026')
+    assert not published_submission(raw,'mx_sidof',NOW)
+def test_no_source_no_promotion_even_with_future_date():
+    r=annotate_row({'record_type':'tender','title_original':'Construction of overhead transmission line',
+                    'central_decision':'pending_verification','deadline_display_date':'2027-01-01'},now=NOW)
+    assert r['sales_status']=='deadline_review'
+
+def test_native_pncp_current_contactless_window_promotes_and_expiry_is_checked():
+    from integration.sales_priority import native_current_window
+    from integration.effective_routing import current_projection
+    from tests.test_commercial_fundamentals import dayone
+    from copy import deepcopy
+    title='Construção de linha aérea de transmissão 230 kV'
+    identifier='01974088000105-1-148/2026'
+    url='https://pncp.gov.br/api/consulta/v1/orgaos/01974088000105/compras/2026/148'
+    record=dayone()
+    record['source'].update(source_id='br_pncp',source_url='https://pncp.gov.br/api/consulta/v1/contratacoes/publicacao',tender_url=url,official_url_verified=False,retrieved_at=NOW.isoformat())
+    record['project'].update(country_code='BR',country_name_ru='Бразилия',title=title,description=None,buyer_name=None,scale='unknown')
+    record['procurement'].update(tender_number=identifier,deadline_date=None,deadline_time=None,deadline_timezone=None,status='unknown',status_checked_at=NOW.isoformat())
+    record['assessment'].update(decision='pending_verification',commercial_relevance='potential',project_categories=[],missing_fields=['contacts.email','procurement.deadline_date','procurement.status','project.scale'])
+    record['contacts']=[];record['evidence']=[]
+    source={'numeroControlePNCP':identifier,'objetoCompra':title,'situacaoCompraId':1,
+            'tipoInstrumentoConvocatorioId':1,'dataAberturaProposta':'2026-12-11T09:00:00',
+            'dataEncerramentoProposta':'2026-12-22T10:00:00'}
+    raw={'source_tender_id':identifier,'tender_url':url,'title_original':title,'description_original':None,
+         'deadline_text':source['dataEncerramentoProposta'],'fetched_at':NOW.isoformat(),'raw_payload':{'source_record':source}}
+    assert native_current_window(record,raw,NOW)['reason']=='source_native_current_window'
+    routed,meta=current_projection(record,None,now=NOW,raw=raw)
+    assert routed['assessment']['decision']=='active' and not routed['contacts']
+    assert meta['proof']['scope'].startswith('Current source-native')
+    assert record['assessment']['decision']=='pending_verification'
+    blocked,meta=current_projection(record,{'bad':'snapshot'},now=NOW,raw=raw)
+    assert blocked['assessment']['decision']!='active'
+    blocked,meta=current_projection(record,None,now=datetime(2026,12,23,tzinfo=timezone.utc),raw=raw)
+    assert blocked['assessment']['decision']!='active'
+    source['situacaoCompraId']=2
+    assert native_current_window(record,raw,NOW) is None
+
+def test_native_sam_rejects_sources_sought_small_business_or_unknown_zone():
+    from integration.sales_priority import native_current_window
+    identifier='a'*32;url='https://sam.gov/opp/'+identifier+'/view'
+    title='Construction of overhead transmission lines'
+    src={'noticeId':identifier,'title':title,'active':'Yes','type':'Solicitation',
+         'responseDeadLine':'2026-12-23T15:00:00Z'}
+    record={'source':{'source_id':'us_sam','tender_url':url,'source_url':'https://api.sam.gov/opportunities/v2/search'},
+            'project':{'title':title,'description':None,'country_code':'US'},'procurement':{'status':'unknown'}}
+    raw={'source_tender_id':identifier,'title_original':title,'description_original':None,'tender_url':url,
+         'deadline_text':src['responseDeadLine'],'fetched_at':NOW.isoformat(),'raw_payload':{'source_record':src}}
+    assert native_current_window(record,raw,NOW)
+    src['type']='Sources Sought';assert native_current_window(record,raw,NOW) is None
+    src['type']='Solicitation';src['typeOfSetAside']='SBA';assert native_current_window(record,raw,NOW) is None
+    src.pop('typeOfSetAside');src['responseDeadLine']=raw['deadline_text']='2026-12-23T15:00:00'
+    assert native_current_window(record,raw,NOW) is None

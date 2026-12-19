@@ -109,7 +109,7 @@ def test_real_tool_call_roundtrip_and_checkpoint(tmp_path):
 def test_text_saying_tool_name_is_not_native_tool_call(tmp_path):
     model=FakeModel([{'content':'I will call inspect_tender now.'}])
     report=BoundedOrchestrator(model).run(tender(),FREE_MODELS[0])
-    assert report['status']=='invalid_final_output' and not report['tools']
+    assert report['status']=='invalid_final_json' and not report['tools']
 
 
 def test_action_limit_fails_closed():
@@ -130,7 +130,8 @@ def test_usage_missing_fails_closed():
 def test_no_auto_active_when_model_proposes_it():
     fake=FakeModel([{'content':json.dumps({'status':'active','title':'fake'})}])
     res=BoundedOrchestrator(fake).run(tender(),FREE_MODELS[0])
-    assert res['facts_model_proposed']['status']=='active'
+    assert res['facts_model_proposed'] is None
+    assert res['status']=='invalid_final_json'
     assert res['validated_central_decision']=='pending_verification'
 
 
@@ -162,3 +163,31 @@ def test_model_claim_not_promoted_to_verified_without_original_evidence():
     assert res['proposed_evidence_review']=={
       'submitted':1,'matched_existing_evidence':0,'accepted_as_new_facts':0}
     assert res['validated_central_decision']=='pending_verification'
+
+def test_truncated_final_recovery_uses_no_tools_and_keeps_budget():
+    class FreeFinal(FakeModel):
+        supports_finalization=True
+        def __init__(self):self.calls=[]
+        def complete(self,model,messages,**kwargs):
+            self.calls.append(kwargs)
+            if len(self.calls)==1:
+                return Completion(model,answer_tool('inspect_tender'),'tool_calls',{'prompt_tokens':60,'completion_tokens':30,'total_tokens':90},0.,.1,'a')
+            if len(self.calls)==2:
+                return Completion(model,{'content':'{"contact_email":'},'length',{'prompt_tokens':60,'completion_tokens':30,'total_tokens':90},0.,.1,'b')
+            assert kwargs['tools'] is None
+            assert kwargs['max_tokens']>=1600
+            return Completion(model,{'content':'{"contact_email":null,"deadline":null,"deadline_time":null,"timezone":null,"evidence":[]}'},'stop',{'prompt_tokens':60,'completion_tokens':30,'total_tokens':90},0.,.1,'c')
+    client=FreeFinal()
+    x=BoundedOrchestrator(client,limits=AgentLimits(max_completions=4)).run(tender(),FREE_MODELS[0])
+    assert x['result_state']=='complete' and len(client.calls)==3
+    assert x['executed_tool_calls']==1 and x['usage']['total_tokens']==270
+
+def test_invalid_unscoped_proposal_rejected():
+    from agent.orchestrator import parse_final
+    assert parse_final('{"contact_email":"fake@example.org","evidence":[]}') is None
+    assert parse_final('{"status":"active"}') is None
+
+def test_token_preflight_includes_multimodal_allowance():
+    x=OpenRouterClient.estimate_input_tokens([{'role':'user','content':'test'}])
+    y=OpenRouterClient.estimate_input_tokens([{'role':'user','content':[{'type':'image_url','image_url':{'url':'data:image/png;base64,'+'A'*100000}}]}])
+    assert y>x+7000 and y<20000
