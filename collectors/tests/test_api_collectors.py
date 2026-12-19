@@ -91,8 +91,9 @@ def test_wrong_api_top_level_does_not_crash(adapter,body):
 def test_html_procurement_keeps_generic_email_unconfirmed():
  from collectors.argentina.energia_tenders import page,parse
  url='https://www.argentina.gob.ar/economia/energia/licitacion-amba-i'
- body='<main><h1>Licitación AMBA I</h1>transmisión eléctrica<a href="mailto:office@example.test">Contacto</a><a href="/official.pdf">Circular</a></main>'
+ body='<header><h1>Government website</h1></header><main><h1>Licitación AMBA I</h1>transmisión eléctrica<a href="mailto:office@example.test">Contacto</a><a href="/official.pdf">Circular</a></main>'
  r=parse(load('ar_energia_tenders'),page(body,url).rows[0],utc())
+ assert r['title_original']=='Licitación AMBA I'
  assert r['contact_hints'][0]['email']=='office@example.test' and r['raw_payload']['contacts'][0]['contact_type']=='generic_corporate'
  assert r['documents'][0]['url']=='https://www.argentina.gob.ar/official.pdf'
 

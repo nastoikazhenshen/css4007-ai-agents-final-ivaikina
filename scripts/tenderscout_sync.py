@@ -37,7 +37,7 @@ COUNTRY_SOURCES={
     'TH':['th_egp','th_mea'],
     'MX':['mx_sidof'],
     'AR':['ar_contratar','ar_energia_tenders'],
-    'US':['us_sam','us_nypa','us_okanogan'],
+    'US':['us_sam','us_grda','us_nypa','us_okanogan'],
 }
 PLANNING={'US':'us_caiso_plan','TR':'tr_sbb_plan','AR':'ar_energia_plan'}
 # Already implemented and permission-approved World Bank planning adapters.
@@ -268,7 +268,11 @@ def collect(args):
                 target.mkdir(parents=True,exist_ok=True)
                 cmd=[sys.executable,'collectors/indonesia/indonesia.py',
                      '--output',str(target),'--state-dir',str(output/'ID'/'indonesia_state'),
-                     '--bank-pages',str(min(15,scope_pages or 15)),'--ocr']
+                     '--bank-pages',str(min(15,scope_pages or 15))]
+                if automatic:
+                    cmd+=['--document-limit',str(args.document_limit)]
+                else:
+                    cmd.append('--ocr')
             else:
                 # PNCP open-proposal endpoint uses a FUTURE submission window.
                 # Publication-window sources use the historical end=today.
@@ -292,7 +296,11 @@ def collect(args):
                      '--request-interval','1']
                 if scope_pages and source!='us_sam':
                     regional=getattr(args,'priority_max_pages',None) if source in {'br_pncp','pe_oece','ar_contratar','ar_energia_tenders'} else None
-                    pages=40 if automatic and source=='th_egp' else regional or scope_pages
+                    pages=regional or scope_pages
+                    if automatic and source=='th_egp':
+                        pages=40
+                    if automatic and source=='us_grda':
+                        pages=min(pages,3)
                     cmd+=['--max-pages',str(pages)]
                 if source=='br_pncp':
                     cmd+=['--modalities','4','6','5','7','8','--source-time-budget',str(max(5,args.timeout_seconds-45)),
@@ -342,15 +350,23 @@ def collect(args):
                 if sam_batch and entry['fresh_report'] and proc.returncode==0:
                     try:finish_sam_batch(output,sam_batch,json.loads((run_path.parent/'report.json').read_text()))
                     except (OSError,ValueError):pass
-                if id_reports:
-                    for name,path in id_reports.items():
-                        detail,why=fresh_report(path,id_digests[name],launched)
-                        if detail and (detail.get('source_id')!=name or detail.get('country_code')!='ID'):detail=None;why='source_identity_mismatch'
-                        health_entries.append({'source_id':name,'country':'ID','status':entry['status'],'fresh_report':detail is not None,'report_error':why,'run_status':(detail or {}).get('run_status'),'coverage_complete':(detail or {}).get('coverage',{}).get('verified_complete'),'metrics':(detail or {}).get('metrics'),'run_id':(detail or {}).get('run_id')})
-                else:health_entries.append(entry)
             except subprocess.TimeoutExpired:
-                failed={'source_id':source,'country':country,'status':'timeout','checked_at':datetime.now(timezone.utc).isoformat(),'fresh_report':False}
-                limits.append(failed);health_entries.append(failed)
+                entry={'source_id':source,'country':country,'status':'timeout','checked_at':datetime.now(timezone.utc).isoformat(),'fresh_report':False}
+                limits.append(entry)
+            if id_reports:
+                for name,path in id_reports.items():
+                    data,why=fresh_report(path,id_digests[name],launched)
+                    if data and (data.get('source_id')!=name or data.get('country_code')!='ID'):
+                        data,why=None,'source_identity_mismatch'
+                    detail=data or {}
+                    health_entries.append({
+                        'source_id':name,'country':'ID','status':'completed' if data else entry['status'],
+                        'fresh_report':data is not None,'report_error':why,'run_status':detail.get('run_status'),
+                        'coverage_complete':detail.get('coverage',{}).get('verified_complete'),
+                        'metrics':detail.get('metrics'),'run_id':detail.get('run_id'),'source_errors':detail.get('errors',[]),
+                    })
+            else:
+                health_entries.append(entry)
         if args.include_plans:
             # Independent future-project feeds; never merge their output into
             # tender Active status. Disabled/restricted sources still fail closed.

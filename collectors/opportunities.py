@@ -15,7 +15,7 @@ from collectors.common.discovery import remember,export as export_discovery
 from integration.collector_validation import validate_run
 from integration.candidate_store import CandidateInbox
 from integration.pipeline import process_run
-MODULES={'br_compras':'collectors.brazil.compras','br_pncp':'collectors.brazil.pncp','us_nypa':'collectors.usa.nypa','us_okanogan':'collectors.usa.okanogan','tr_tredas':'collectors.turkey.tredas','ar_contratar':'collectors.argentina.contratar','th_mea':'collectors.thailand.mea','th_egp':'collectors.thailand.egp','mx_sidof':'collectors.mexico.sidof'}
+MODULES={'br_compras':'collectors.brazil.compras','br_pncp':'collectors.brazil.pncp','us_nypa':'collectors.usa.nypa','us_okanogan':'collectors.usa.okanogan','us_grda':'collectors.usa.grda','tr_tredas':'collectors.turkey.tredas','ar_contratar':'collectors.argentina.contratar','th_mea':'collectors.thailand.mea','th_egp':'collectors.thailand.egp','mx_sidof':'collectors.mexico.sidof'}
 
 def execute(source,options,*,client=None,state=None):
     cfg=load(source);out=Path(options.get('output','var/opportunities'));out.mkdir(parents=True,exist_ok=True);own=state is None;state=state or CollectorState(out/'state');started=utc();own_client=client is None;client=client or httpx.Client(transport=CurlTransport() if options.get('transport')=='curl' else None,trust_env=options.get('transport')!='curl',timeout=45,follow_redirects=False)
@@ -124,6 +124,11 @@ def execute(source,options,*,client=None,state=None):
                 source_pause=e
                 errors.append(dict(error_code=e.code,message='detail: '+str(e),retryable=e.retryable))
         r['raw_payload']['verification']=decide(r,source)
+    if source=='us_grda' and options.get('start') and options.get('end'):
+        records={
+            key:record for key,record in records.items()
+            if not record['published_on'] or options['start']<=record['published_on']<=options['end']
+        }
     # Give uncertain scopes the first document, then share the remaining budget round-robin.
     # A strong headline must not consume all documents before ambiguous projects are inspected.
     budget=0 if source_pause else options.get('document_limit',0);used=0

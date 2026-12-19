@@ -184,7 +184,7 @@ def to_tender(run: dict, t: dict, *, now: datetime | None = None) -> dict:
     mapped_evidence = []
     for ev in evidence_raw:
         loc = (ev.get("locator") or "").lower()
-        if "penawaran" in loc:
+        if "penawaran" in loc or (src == "us_grda" and loc == "grda official notice / bid submission deadline"):
             field = "procurement.deadline_date"
         elif "pendaftaran" in loc:
             field = "procurement.registration_deadline"

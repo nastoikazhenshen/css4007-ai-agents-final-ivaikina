@@ -12,7 +12,7 @@ from collectors.brazil import pncp
 from collectors.thailand import egp, mea
 from collectors.argentina import contratar
 from collectors.turkey import tredas
-from collectors.usa import okanogan
+from collectors.usa import grda, okanogan
 from collectors.opportunities import execute
 
 NOW=datetime(2026,11,22,12,tzinfo=timezone.utc)
@@ -27,7 +27,8 @@ def purchase():
  'Aquisição canoa havaiana','Rede de distribuição de água potável',
  'Rede de distribuição de gás natural','Sistema de bombeamento do poço tubular com instalações elétricas e rede de distribuição',
  'Underground cable line construction','จ้างก่อสร้างท่อร้อยสายไฟฟ้าใต้ดิน สายส่ง 115 kV',
- 'Building internal wiring repair','Vegetation clearance and right of way mowing'])
+ 'Building internal wiring repair','Vegetation clearance and right of way mowing',
+ 'Enerji Nakil Hattı Boyunca Bitki Örtüsü Temizliği ve Ağaç Budama Hizmet Alımı'])
 def test_unrelated_or_underground_not_promoted(title):assert assess(title)['verdict']=='excluded'
 
 @pytest.mark.parametrize('title',[
@@ -40,8 +41,40 @@ def test_target_without_min_voltage_volume_or_contact(title):assert assess(title
 
 @pytest.mark.parametrize('title',[
  'Manutenção preventiva e corretiva de rede de distribuição de energia elétrica',
- 'Sistema de microgeração fotovoltaica com conexão na rede elétrica'])
+ 'Sistema de microgeração fotovoltaica com conexão na rede elétrica',
+ 'Llamado a licitación del sistema argentino de transmisión eléctrica'])
 def test_uncertain_scope_stays_for_documents(title):assert assess(title)['verdict']=='needs_documents'
+
+
+def test_grda_public_archive_collects_a_bid_deadline_not_a_question_cutoff(tmp_path):
+    url=grda.ARCHIVE+'synthetic-line-notice/'
+    older=grda.ARCHIVE+'older-synthetic-line-notice/'
+    archive=(
+        '<main><h1>Archives: Bids</h1><article><h2>'
+        f'<a href="{url}">Synthetic Transmission Line EPC</a>'
+        '</h2><p>Open bid notice.</p></article>'
+        f'<article><h2><a href="{older}">Older Transmission Line EPC</a></h2></article></main>'
+    )
+    detail=(
+        '<main><h1>Synthetic Transmission Line EPC</h1><p class="the-date">Dec 14, 2026</p>'
+        '<p>The Bid Submission Deadline is January 18, 2027, at 2:00pm Central Time.</p>'
+        '<p>The Question Submission Deadline is January 14, 2027, at 2:00pm Central Time.</p></main>'
+    )
+    old_detail='<main><h1>Older Transmission Line EPC</h1><p class="the-date">Sep 1, 2026</p></main>'
+    def handle(request):
+        pages={'https://grda.com/robots.txt':'User-agent: *\nAllow: /', grda.ARCHIVE:archive,url:detail,older:old_detail}
+        return httpx.Response(200,text=pages[str(request.url)])
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        run,_=execute('us_grda',dict(output=tmp_path,request_interval=0,
+                                   start='2026-10-20',end='2026-12-20'),client=client)
+    assert run['metrics']['records_seen']==2
+    assert run['metrics']['records_emitted']==1
+    record=run['tenders'][0]
+    assert record['published_on']=='2026-12-14'
+    assert record['deadline_text']=='2027-01-18T14:00:00-06:00'
+    assert record['raw_payload']['bid_deadline_at_utc']=='2027-01-18T20:00:00+00:00'
+    assert record['raw_payload']['verification']['state']=='pending_verification'
 
 def test_current_pncp_purchase_requires_source_detail_but_not_email():
     r=purchase();assert not r['contact_hints'];assert decide(r,'br_pncp',now=NOW)['state']=='open_verified'

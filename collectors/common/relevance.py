@@ -23,7 +23,7 @@ LINE=re.compile(r'\b(?:overhead|aerial)\s+(?:(?:power|electric(?:al)?|transmissi
 INSULATOR=re.compile(r'\b(?:insulators?|isoladores?|aisladores?|izolator\w*)\b|ลูกถ้วย')
 ELECTRIC=re.compile(r'\b(?:electri\w*|eletric\w*|enerji|kv|kilovolt|substation\w*|subestac\w*|transmission|poste\w*|conductors?|condutor(?:es)?|glass|vidrio|vidro|suspension|suspensao|porcelana|porselen|cap.and.pin)\b|ไฟฟ้า')
 FITTING=re.compile(r'\b(?:line hardware|line fittings|ferragens?|herrajes|crossarms?|cruzetas?|armatures?|steel.core|acsr|aaac|guy wire|parallel groove clamp|compression connector)\b|สายอลูมิเนียมแกนเหล็ก|สายอลูมิเนียม|สายอะลูมิเนียม')
-WEAK=re.compile(r'\b(?:electrification|eletrificacao|electrificacion|substation\w*|subestac\w*|transmission and distribution|(?:electric(?:al|ity)?|eletric[ao]?)\s+(?:network|transmission)|rede\s+eletrica)\b|\bgardu\b')
+WEAK=re.compile(r'\b(?:electrification|eletrificacao|electrificacion|substation\w*|subestac\w*|transmission and distribution|(?:electric(?:al|ity)?|eletric[ao]?)\s+(?:network|transmission)|rede\s+eletrica|(?:transmision|transporte)\s+electric[ao])\b|\bgardu\b')
 NON_GRID=re.compile(r'\b(?:overhead\s+(?:scanner|projector|cost|expense)|scanners?\s+(?:planetarios?|overhead)|canoa\s+havaiana|porta\s+de\s+vidro|door\s+hardware|playground|banheiros?\s+quimicos?|palco|gaming\s+grid|dental|odontolog\w*|impressoras?|printers?|photocopiers?)\b')
 BUILDING=re.compile(r'\b(?:lavanderia|hospital|escola|edificios?|building|pisos?|internal wiring|instalacoes\s+internas)\b')
 UNDERGROUND=re.compile(r'\b(?:underground|subterrane\w*|cable\s+connection|submarine|submarin\w*)\b|ใต้ดิน')
@@ -83,7 +83,7 @@ def assess(title,description=None):
         return result('relevant','Named electrical conductor connector; application and product compatibility require specifications')
     # A line reference in a pure patrol/vegetation service is not a construction opportunity.
     # Mixed contracts with explicit component supply/reconstruction remain retained for review.
-    if re.search(r'\b(?:ground patrol|pemangkasan pohon|pembersihan tapak tower|vegetation management|tree trimming)\b',t):
+    if re.search(r'\b(?:ground patrol|pemangkasan pohon|pembersihan tapak tower|vegetation management|tree trimming|bitki ortusu temizligi|agac budama)\b',t):
         if ins or fitting or re.search(r'\b(?:reconduct\w*|reconstruct\w*|rebuild|rekonduktoring|penggantian|replacement)\b',body):
             return result('needs_documents','Patrol/vegetation package also mentions line-component or reconstruction work; verify bill of materials')
         return result('excluded','Explicit patrol/vegetation service; no line construction or component supply established')

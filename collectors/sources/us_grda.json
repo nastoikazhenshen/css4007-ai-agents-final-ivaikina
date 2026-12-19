@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0.0",
+  "source_id": "us_grda",
+  "country_code": "US",
+  "name": "Grand River Dam Authority public bid notices",
+  "official_homepage": "https://grda.com/",
+  "approved_hosts": ["grda.com"],
+  "connector_type": "public_html",
+  "automation_permission": "confirmed_permitted",
+  "permission_evidence_url": "https://grda.com/robots.txt",
+  "authentication": "none",
+  "enabled": true,
+  "poll_interval_minutes": 120,
+  "endpoints": [
+    {"purpose": "listing", "url": "https://grda.com/bids/"}
+  ],
+  "notes": "Read-only public agency Bid Opportunities archive, advertised for publication through RSS. Respect robots.txt on the archive and detail pages. The third-party bidding application is outside connector scope."
+}
