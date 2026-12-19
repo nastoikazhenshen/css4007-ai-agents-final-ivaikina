@@ -22,7 +22,7 @@ export type Summary = {
   countries: Record<string, { tenders: number; projects: number }>; notice: string;
 }
 export type Source = { code: string; name: string; sources: string[]; planning?: string; planning_extra?: string;
-  latest: Array<{source_id:string;run_status?:string;status?:string;checked_at?:string;metrics?:{records_seen?:number;records_emitted?:number;future_project_candidates?:number};errors?:unknown[]} | null> }
+  latest: Array<{source_id:string;run_status?:string;status?:string;checked_at?:string;metrics?:{records_seen?:number;records_emitted?:number;future_project_candidates?:number};errors?:unknown[];report_error?:string} | null> }
 export type Run = {run_id:string;source_id:string;country?:string;status:string;seen_at:string;
   metrics?:Record<string,number>;coverage?:Record<string,unknown>;errors?:unknown[] }
 export type DocumentProgress={state:string;target?:'en'|'ru';document?:number;page?:number;pages_total?:number;total_documents?:number;ocr_pages?:number}
@@ -91,6 +91,10 @@ export const STATUS: Record<string,string> = {
   planned_review:'План · уточнить профиль',
   active:'Active · подтверждено',
   pending_verification:'Pending · проверка',
+  skipped:'Пропущен',
+  sam_key_missing:'Ключ SAM.gov не найден в локальном .env',
+  automatic_sam_batch_already_attempted_today:'Автоматическая проверка SAM.gov уже запускалась сегодня по UTC',
+  sam_cursor_unavailable:'Не удалось прочитать состояние поиска SAM.gov',
   empty_scope:'Профильных проектов в источнике нет', unavailable:'Источник недоступен', blocked_or_failed:'Источник недоступен',
   partial:'Частично', success:'Завершено', running:'Выполняется', queued:'В очереди', failed:'Ошибка', timeout:'Лимит времени', interrupted:'Прервано'
 }

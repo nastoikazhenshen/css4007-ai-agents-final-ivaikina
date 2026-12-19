@@ -10,6 +10,11 @@ AUTO = {"countries": COUNTRIES, "max_pages": 15, "priority_max_pages": 20,
         "sam_max_pages": 1, "pncp_forward_days": 90}
 
 
+def automatic_profile(country=None):
+    """The same bounded defaults for a full run and a single-country retry."""
+    return {**AUTO, "countries": (country,) if country else COUNTRIES}
+
+
 def write_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

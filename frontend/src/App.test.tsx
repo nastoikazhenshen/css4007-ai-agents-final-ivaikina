@@ -189,6 +189,28 @@ test('dashboard starts automatic collection of all eight countries directly',asy
 })
 
 
+test('dashboard retries only the selected country with managed collection defaults',async()=>{
+  const responses=fakeApi()
+  const posts:unknown[]=[]
+  const defaultFetch=responses.getMockImplementation()!
+  responses.mockImplementation(async (url:string, options?:RequestInit)=>{
+    if(options?.method==='POST'){
+      posts.push(JSON.parse(String(options.body)))
+      return {ok:true,json:async()=>({id:'th-job',action:'collect',status:'queued',countries:['TH']})}
+    }
+    return defaultFetch(url)
+  })
+  render(<App/>)
+  const start=screen.getByRole('button',{name:'Запустить по стране'}) as HTMLButtonElement
+  expect(start.disabled).toBe(true)
+  fireEvent.change(screen.getByRole('combobox',{name:'Сбор по одной стране'}),{target:{value:'TH'}})
+  fireEvent.click(start)
+  await waitFor(()=>expect(posts).toHaveLength(1))
+  expect(posts[0]).toMatchObject({action:'collect',automatic_collection:true,collection_country:'TH',
+                                 countries:['TH'],authorize_paid:false})
+})
+
+
 test('running collection displays a spinner and actual source progress',async()=>{
   const fetcher=fakeApi()
   fetcher.mockImplementation(async(url:string)=>{

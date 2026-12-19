@@ -195,7 +195,10 @@ def health():
     return {"status": "ok", "database_exists": DB_PATH.is_file(),
             "database": "ready" if DB_PATH.is_file() else "not_initialized",
             "local_only": True, "paid_llm_enabled": False,
-            "keys_configured": {k:bool(os.environ.get(k)) for k in ("SAM_API_KEY","OPENAI_API_KEY","OPENROUTER_API_KEY")}}
+            "keys_configured": {
+                "SAM_API_KEY": bool(os.environ.get("SAM_API_KEY") or os.environ.get("SAM_GOV_API_KEY")),
+                "OPENAI_API_KEY": bool(os.environ.get("OPENAI_API_KEY")),
+                "OPENROUTER_API_KEY": bool(os.environ.get("OPENROUTER_API_KEY"))}}
 
 
 @app.get("/api/v1/dashboard/summary")
@@ -404,17 +407,17 @@ def sources():
             latest[src] = {"source_id": src, "country": country, "status": status,
                            "checked_at": seen, "metrics": payload.get("metrics", {}),
                            "coverage": payload.get("coverage", {}), "errors": payload.get("errors", [])}
-    try:
-        health = json.loads((REPORTS/"source_health.json").read_text(encoding="utf-8"))
-        for source in health.get("sources", []):
-            previous = latest.get(source["source_id"]) or {}
-            stamp = source.get("checked_at") or ""
-            if source.get("record_type") == "planned_project" or stamp >= (previous.get("checked_at") or ""):
-                latest[source["source_id"]] = {"source_id":source["source_id"],
-                    "checked_at":stamp, "status":source.get("run_status") or source.get("status"),
-                    "metrics":source.get("metrics") or {},"errors":source.get("source_errors") or []}
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
+    from integration.source_health import read_source_health
+    attempts = read_source_health(REPORTS/"latest_source_health.json") or read_source_health(REPORTS/"source_health.json")
+    for source in attempts:
+        source_id = source["source_id"]
+        previous = latest.get(source_id) or {}
+        stamp = source.get("checked_at") or ""
+        if source.get("record_type") == "planned_project" or stamp >= (previous.get("checked_at") or ""):
+            latest[source_id] = {"source_id":source_id, "checked_at":stamp,
+                "status":source.get("run_status") or source.get("status"),
+                "metrics":source.get("metrics") or {}, "errors":source.get("source_errors") or [],
+                "report_error":source.get("report_error")}
     return {"countries": [
         {"code": c, "name": COUNTRIES[c], "sources": COUNTRY_SOURCES[c],
          "planning": PLANNING.get(c), "planning_extra": PLANNING_EXTRA.get(c),
@@ -471,6 +474,7 @@ class JobRequest(BaseModel):
     refresh_card: bool = False
     countries: list[Literal["ID", "TH", "TR", "US", "MX", "BR", "AR", "PE"]] = Field(default_factory=lambda: ["BR"])
     automatic_collection: bool = False
+    collection_country: Literal["ID", "TH", "TR", "US", "MX", "BR", "AR", "PE"] | None = None
     max_pages: int = Field(2, ge=1, le=20)
     lookback_days: int = Field(30, ge=1, le=365)
     include_plans: bool = True
@@ -509,8 +513,11 @@ def _run_job(job, req):
                  "--db",str(DB_PATH),"--capture-root",str(CAPTURES),"--output",str(REPORTS),"--backup-dir",str(BACKUPS),
                  "--enrich-limit",str(req.enrich_limit if req.action=="offline_ai" else 0),"--llm-limit","0"]
             if req.action=="collect":
-                if req.automatic_collection:cmd+=["--automatic","--progress-file",str(report)]
-                else:cmd+=["--progress-file",str(report)]
+                cmd+=["--progress-file",str(report)]
+                if req.automatic_collection:
+                    cmd.append("--automatic")
+                    if req.collection_country:
+                        cmd+=["--automatic-country",req.collection_country]
                 cmd+=["--countries",*req.countries,"--scope","bounded","--max-pages",str(req.max_pages),
                        "--priority-max-pages",str(req.max_pages),"--lookback-days",str(req.lookback_days),
                        "--timeout-seconds","150","--document-limit","2","--item-limit","4",
@@ -571,6 +578,8 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
         if not req.document_digest:raise HTTPException(422,"Выберите подготовленный PDF")
         _bound_bundle(req.record_id,req.document_digest)
     if req.automatic_collection and req.action!="collect":raise HTTPException(422,"Automatic collection is only for collection jobs")
+    if req.collection_country and not req.automatic_collection:
+        raise HTTPException(422, "Country selection requires automatic collection")
     if not req.countries or len(req.countries)!=len(set(req.countries)):
         raise HTTPException(422, "Выберите страны без повторений")
     if not LOCK.acquire(blocking=False):
@@ -589,8 +598,9 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
             LOCK.release()
             raise
     if req.automatic_collection:
-        from integration.collection_policy import AUTO
-        req=req.model_copy(update={k:list(v) if k=="countries" else v for k,v in AUTO.items() if k in JobRequest.model_fields})
+        from integration.collection_policy import automatic_profile
+        profile = automatic_profile(req.collection_country)
+        req=req.model_copy(update={k:list(v) if k=="countries" else v for k,v in profile.items() if k in JobRequest.model_fields})
     job = {"id": uuid.uuid4().hex, "action": req.action, "countries": req.countries if req.action == "collect" else [],
            "status": "queued", "created_at": datetime.now(timezone.utc).isoformat(),
            "paid_llm_enabled": paid, "record_id": req.record_id, "revision_hash":detail.get("revision_hash") if detail else None, "refresh_card":req.refresh_card,"max_pages": req.max_pages,

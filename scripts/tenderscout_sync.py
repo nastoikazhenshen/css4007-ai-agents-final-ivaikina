@@ -25,7 +25,7 @@ from typing import Iterable
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from integration.unified_registry import UnifiedRegistry
-from integration.source_health import report_digest,fresh_report,summarize as summarize_health
+from integration.source_health import report_digest,fresh_report,summarize as summarize_health,save_source_health
 
 # Independent country connectors; do not replace their pagination, access or
 # source-specific extraction semantics. BR and US include multiple sources.
@@ -226,10 +226,12 @@ def collect(args):
     output.mkdir(parents=True,exist_ok=True)
     today=date.today()
     limits=[];health_entries=[]
-    from integration.collection_policy import AUTO, reserve_sam_batch, finish_sam_batch, write_json
+    from integration.collection_policy import automatic_profile, reserve_sam_batch, finish_sam_batch, write_json
     automatic=getattr(args,'automatic',False)
     if automatic:
-        for field,value in AUTO.items():setattr(args,field,list(value) if field=='countries' else value)
+        profile = automatic_profile(getattr(args, 'automatic_country', None))
+        for field, value in profile.items():
+            setattr(args, field, list(value) if field == 'countries' else value)
         args.scope='bounded'
         args.supplemental_sources=True
     supplemental={'BR':'br_world_bank','AR':'ar_world_bank','MX':'mx_world_bank','TR':'tr_world_bank','TH':'th_world_bank'}
@@ -252,7 +254,8 @@ def collect(args):
             if automatic and source=='us_sam':
                 sam_batch=reserve_sam_batch(output,key_available=bool(os.environ.get('SAM_API_KEY') or os.environ.get('SAM_GOV_API_KEY')))
                 if not sam_batch['allowed']:
-                    skipped={'source_id':source,'country':country,'status':'skipped','fresh_report':False,'report_error':sam_batch['reason']}
+                    skipped={'source_id':source,'country':country,'status':'skipped','fresh_report':False,
+                             'checked_at':datetime.now(timezone.utc).isoformat(),'report_error':sam_batch['reason']}
                     limits.append(skipped);health_entries.append(skipped);continue
                 args.sam_scope_start=sam_batch['start'];args.sam_scope_count=sam_batch['count']
             if source=='indonesia':
@@ -344,6 +347,7 @@ def collect(args):
                     res=subprocess.run(cmd,cwd=ROOT,timeout=args.timeout_seconds,
                                        capture_output=True,text=True)
                     item={'source_id':plan,'country':country,'record_type':'planned_project',
+                          'checked_at':datetime.now(timezone.utc).isoformat(),
                           'status':'completed' if res.returncode==0 else 'planner_error'}
                     data, reason = fresh_report(plan_report, previous_digest, launched)
                     if data and data.get('source_id') == plan:
@@ -355,7 +359,8 @@ def collect(args):
                         item.update(fresh_report=False, report_error=reason or 'source_identity_mismatch')
                     limits.append(item);health_entries.append(item)
                 except subprocess.TimeoutExpired:
-                    item={'source_id':plan,'country':country,'record_type':'planned_project','status':'timeout'}
+                    item={'source_id':plan,'country':country,'record_type':'planned_project','status':'timeout',
+                          'checked_at':datetime.now(timezone.utc).isoformat()}
                     limits.append(item);health_entries.append(item)
     progress(stage='ingesting')
     # Use the same SQLite path every time; never reset on failed fetches.
@@ -365,7 +370,7 @@ def collect(args):
     result['live_sources']=limits
     result['source_health']=summarize_health(health_entries)
     Path(args.output).mkdir(parents=True,exist_ok=True)
-    (Path(args.output)/'source_health.json').write_text(json.dumps(result['source_health'],ensure_ascii=False,indent=2)+'\n')
+    save_source_health(args.output, result['source_health'])
     (Path(args.output)/'live_sources.json').write_text(json.dumps(limits,indent=2)+'\n')
     progress(stage='finished')
     return result
@@ -398,7 +403,9 @@ def main():
                        help='At most N agent candidates; opt-in and free-only')
         if name=='collect':
             a.add_argument('--countries',nargs='+',choices=sorted(COUNTRY_SOURCES),default=list(COUNTRY_SOURCES))
-            a.add_argument('--automatic',action='store_true',help='All eight countries, backend-managed bounded discovery profile')
+            a.add_argument('--automatic',action='store_true',help='Backend-managed bounded discovery profile')
+            a.add_argument('--automatic-country',choices=sorted(COUNTRY_SOURCES),
+                           help='Limit the automatic profile to one country')
             a.add_argument('--progress-file',type=Path)
             a.add_argument('--scope',choices=['bounded','full'],default='bounded')
             a.add_argument('--max-pages',type=int,default=2)
@@ -419,6 +426,8 @@ def main():
     if args.free_model and not args.free_model.endswith(':free'):
         p.error('Only explicitly allowed free-model IDs')
     if args.command=='collect':
+        if args.automatic_country and not args.automatic:
+            p.error('--automatic-country requires --automatic')
         if args.priority_max_pages is not None and not 1<=args.priority_max_pages<=20:p.error('priority-max-pages must be 1..20')
         if not 0<=args.sam_scope_start<=100 or not 1<=args.sam_scope_count<=5:p.error('Invalid SAM scope start/count')
         if args.lookback_days<1 or args.max_pages<1 or args.timeout_seconds<30 or not 1<=args.pncp_forward_days<=365:

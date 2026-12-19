@@ -7,3 +7,6 @@
 .table tbody tr.row-viewed { background: #edf3f3; }
 .table tbody tr.deadline-elapsed { background: #fff0ee; }
 .table tbody tr.deadline-elapsed:hover { background: #ffe8e4; }
+
+.country-collection { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 16px; }
+.country-collection .field { flex: 0 1 220px; }

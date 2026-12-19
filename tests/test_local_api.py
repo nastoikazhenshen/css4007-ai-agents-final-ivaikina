@@ -293,6 +293,45 @@ def test_automatic_collection_resolves_all_countries_on_server(live_client,monke
     assert response.json()['sam_scope_start'] is None
 
 
+def test_single_country_job_reaches_collector_with_automatic_profile(live_client, monkeypatch):
+    from subprocess import CompletedProcess
+
+    client, _, _, _ = live_client
+    ran = []
+    def run(argv, **kwargs):
+        ran.append(argv)
+        return CompletedProcess(argv, 0)
+    monkeypatch.setattr(module.subprocess, 'run', run)
+
+    job = client.post('/api/v1/jobs', json={'action':'collect','automatic_collection':True,
+                                         'collection_country':'TH','countries':['BR','ID']})
+    assert job.status_code == 202
+    assert job.json()['countries'] == ['TH']
+    argv, = ran
+    assert argv[argv.index('--countries')+1:argv.index('--scope')] == ['TH']
+    assert argv[argv.index('--automatic-country')+1] == 'TH'
+    assert '--automatic' in argv and '--include-plans' in argv and '--authorize-paid' not in argv
+
+
+def test_sam_attempt_survives_a_later_run_for_another_country(live_client, monkeypatch, tmp_path):
+    from integration.source_health import save_source_health, summarize
+
+    client, _, _, _ = live_client
+    monkeypatch.setattr(module, 'REPORTS', tmp_path)
+    monkeypatch.delenv('SAM_API_KEY', raising=False)
+    monkeypatch.setenv('SAM_GOV_API_KEY', 'test-only')
+    save_source_health(tmp_path, summarize([{'source_id':'us_sam','country':'US','status':'skipped',
+        'report_error':'automatic_sam_batch_already_attempted_today','checked_at':NOW.isoformat()}]))
+    save_source_health(tmp_path, summarize([{'source_id':'th_mea','country':'TH','status':'timeout',
+        'checked_at':NOW.isoformat()}]))
+    countries = client.get('/api/v1/sources').json()['countries']
+    usa = next(country for country in countries if country['code'] == 'US')
+    sam = next(row for row in usa['latest'] if row and row['source_id'] == 'us_sam')
+    assert sam['report_error'] == 'automatic_sam_batch_already_attempted_today'
+    assert sam['status'] == 'skipped'
+    assert client.get('/api/v1/health').json()['keys_configured']['SAM_API_KEY'] is True
+
+
 def test_saved_document_schedule_updates_list_and_is_bound_to_source_revision(live_client):
     client, rid, database, _ = live_client
     before = client.get('/api/v1/tenders/'+rid).json()

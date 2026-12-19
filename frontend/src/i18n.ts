@@ -1,6 +1,16 @@
 export type Language = 'en' | 'ru'
 const KEY = 'tenderscout.language'
 const dictionary: Record<string,string> = {
+  "Сбор по одной стране": "Single-country collection",
+  "Выберите страну": "Select a country",
+  "Запустить по стране": "Collect selected country",
+  "Ключ SAM.gov доступен": "SAM.gov API key is available",
+  "Ключ SAM.gov не найден в локальном .env": "SAM.gov API key is missing from the local .env",
+  "Пропущен": "Skipped",
+  "Кандидаты": "Candidates",
+  "Автоматическая проверка SAM.gov уже запускалась сегодня по UTC": "Automatic SAM.gov collection has already run today in UTC",
+  "Не удалось прочитать состояние поиска SAM.gov": "Unable to read the SAM.gov search position",
+  "SAM.gov ограничил запросы (HTTP 429)": "SAM.gov throttled requests (HTTP 429)",
   "Профильных проектов в источнике нет": "No matching projects in this source",
   "Источник недоступен": "Source unavailable",
   "Проверено записей": "Records checked",
