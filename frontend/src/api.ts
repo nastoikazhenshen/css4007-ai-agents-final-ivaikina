@@ -26,7 +26,7 @@ export type Source = { code: string; name: string; sources: string[]; planning?:
 export type Run = {run_id:string;source_id:string;country?:string;status:string;seen_at:string;
   metrics?:Record<string,number>;coverage?:Record<string,unknown>;errors?:unknown[] }
 export type DocumentProgress={state:string;target?:'en'|'ru';document?:number;page?:number;pages_total?:number;total_documents?:number;ocr_pages?:number}
-export type Job = {stage?:string;document_progress?:DocumentProgress;revision_hash?:string;id:string;action:"collect"|"offline_ai"|"research_free"|"research_paid"|"prepare_document"|"translate_document_paid"|"card_free"|"card_paid";record_id?:string;countries:string[];status:string;
+export type Job = {collection_progress?:{source?:string;country?:string;finished:number;total:number};stage?:string;document_progress?:DocumentProgress;revision_hash?:string;id:string;action:"collect"|"offline_ai"|"research_free"|"research_paid"|"prepare_document"|"translate_document_paid"|"card_free"|"card_paid";record_id?:string;countries:string[];status:string;
   created_at:string;finished_at?:string;message?:string;returncode?:number}
 export type RecordDetail = {row:RecordRow;canonical:Record<string,unknown>|null;
   evidence:unknown[];research:unknown[];raw?:Record<string,unknown>;revision_hash?:string}

@@ -13,6 +13,7 @@ A successful *bounded* scan never means national coverage. No source access bypa
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import subprocess
 import sys
@@ -224,15 +225,36 @@ def collect(args):
     output=Path(args.capture_root)
     output.mkdir(parents=True,exist_ok=True)
     today=date.today()
+    limits=[];health_entries=[]
+    from integration.collection_policy import AUTO, reserve_sam_batch, finish_sam_batch, write_json
+    automatic=getattr(args,'automatic',False)
+    if automatic:
+        for field,value in AUTO.items():setattr(args,field,list(value) if field=='countries' else value)
+        args.scope='bounded'
+        args.supplemental_sources=True
+    supplemental={'BR':'br_world_bank','AR':'ar_world_bank','MX':'mx_world_bank','TR':'tr_world_bank','TH':'th_world_bank'}
+    total_tasks=sum(len(COUNTRY_SOURCES[c])+(int(c in supplemental) if getattr(args,'supplemental_sources',False) else 0)
+                    +(int(c in PLANNING)+int(c in PLANNING_EXTRA) if args.include_plans else 0) for c in args.countries)
+    def progress(source=None,country=None,stage='collecting'):
+        path=getattr(args,'progress_file',None)
+        if path:write_json(path,{'stage':stage,'collection_progress':{'source':source,'country':country,
+            'finished':len(limits),'total':total_tasks,'recent':[{k:v for k,v in item.items() if k in ('source_id','country','status','metrics','run_status')} for item in limits[-5:]]}})
     start=(today-timedelta(days=args.lookback_days)).isoformat()
     end=today.isoformat()
-    limits=[];health_entries=[]
     scope_pages=(None if args.scope=='full' else args.max_pages)
     for country in args.countries:
         sources=list(COUNTRY_SOURCES[country])
         supplemental={'BR':'br_world_bank','AR':'ar_world_bank','MX':'mx_world_bank','TR':'tr_world_bank','TH':'th_world_bank'}
         if getattr(args,'supplemental_sources',False) and country in supplemental:sources.append(supplemental[country])
         for source in sources:
+            progress(source,country)
+            sam_batch=None
+            if automatic and source=='us_sam':
+                sam_batch=reserve_sam_batch(output,key_available=bool(os.environ.get('SAM_API_KEY') or os.environ.get('SAM_GOV_API_KEY')))
+                if not sam_batch['allowed']:
+                    skipped={'source_id':source,'country':country,'status':'skipped','fresh_report':False,'report_error':sam_batch['reason']}
+                    limits.append(skipped);health_entries.append(skipped);continue
+                args.sam_scope_start=sam_batch['start'];args.sam_scope_count=sam_batch['count']
             if source=='indonesia':
                 target=output/'ID'/'indonesia'
                 target.mkdir(parents=True,exist_ok=True)
@@ -249,7 +271,7 @@ def collect(args):
                      '--start',start,'--end',source_end,'--output',str(output/country),
                      '--document-limit',str(args.document_limit),
                      '--request-interval','1']
-                if scope_pages:
+                if scope_pages and source!='us_sam':
                     regional=getattr(args,'priority_max_pages',None) if source in {'br_pncp','pe_oece','ar_contratar','ar_energia_tenders'} else None
                     cmd+=['--max-pages',str(regional or scope_pages)]
                 if source=='br_pncp':
@@ -267,7 +289,7 @@ def collect(args):
                     # Rotate remaining scopes on later authorized manual batches.
                     cmd+=['--sam-profile','expanded','--sam-scope-start',str(args.sam_scope_start),
                           '--sam-scope-count',str(args.sam_scope_count),'--sam-description-limit','1',
-                          '--sam-description-per-scope','1','--max-pages',str(min(scope_pages or 1,5)),
+                          '--sam-description-per-scope','1','--max-pages',str(getattr(args,'sam_max_pages',None) or min(scope_pages or 1,5)),
                           '--page-size','1000','--source-time-budget',str(max(5,args.timeout_seconds-30)),
                           '--resume']
                 if source=='pe_oece':
@@ -293,6 +315,9 @@ def collect(args):
                     entry['report_error']=reason or 'source_identity_mismatch'
                     if source=='indonesia':entry['report_error']='aggregate_connector_reports_require_separate_health_review'
                 limits.append(entry)
+                if sam_batch and entry['fresh_report'] and proc.returncode==0:
+                    try:finish_sam_batch(output,sam_batch,json.loads((run_path.parent/'report.json').read_text()))
+                    except (OSError,ValueError):pass
                 if id_reports:
                     for name,path in id_reports.items():
                         detail,why=fresh_report(path,id_digests[name],launched)
@@ -308,6 +333,7 @@ def collect(args):
             plans=([PLANNING[country]] if country in PLANNING else [])
             if country in PLANNING_EXTRA:plans.append(PLANNING_EXTRA[country])
             for plan in plans:
+                progress(plan,country)
                 cmd=[sys.executable,'-m','collectors.planning.run','--source',plan,
                      '--output',str(output/'plans')]
                 if scope_pages:cmd+=['--max-pages',str(scope_pages)]
@@ -320,6 +346,7 @@ def collect(args):
                 except subprocess.TimeoutExpired:
                     item={'source_id':plan,'country':country,'record_type':'planned_project','status':'timeout'}
                     limits.append(item);health_entries.append(item)
+    progress(stage='ingesting')
     # Use the same SQLite path every time; never reset on failed fetches.
     args.run_dir=list(args.run_dir or [])+[output]
     if args.include_plans:args.plan_dir=list(args.plan_dir or [])+[output/'plans']
@@ -329,6 +356,7 @@ def collect(args):
     Path(args.output).mkdir(parents=True,exist_ok=True)
     (Path(args.output)/'source_health.json').write_text(json.dumps(result['source_health'],ensure_ascii=False,indent=2)+'\n')
     (Path(args.output)/'live_sources.json').write_text(json.dumps(limits,indent=2)+'\n')
+    progress(stage='finished')
     return result
 
 
@@ -358,7 +386,9 @@ def main():
         a.add_argument('--llm-limit',type=int,default=0,
                        help='At most N agent candidates; opt-in and free-only')
         if name=='collect':
-            a.add_argument('--countries',nargs='+',choices=sorted(COUNTRY_SOURCES),required=True)
+            a.add_argument('--countries',nargs='+',choices=sorted(COUNTRY_SOURCES),default=list(COUNTRY_SOURCES))
+            a.add_argument('--automatic',action='store_true',help='All eight countries, backend-managed bounded discovery profile')
+            a.add_argument('--progress-file',type=Path)
             a.add_argument('--scope',choices=['bounded','full'],default='bounded')
             a.add_argument('--max-pages',type=int,default=2)
             a.add_argument('--priority-max-pages',type=int,default=None,help='Optional bounded depth for PNCP, OECE and Argentina')

@@ -454,7 +454,8 @@ class JobRequest(BaseModel):
     authorize_paid: bool = False
     refresh_card: bool = False
     countries: list[Literal["ID", "TH", "TR", "US", "MX", "BR", "AR", "PE"]] = Field(default_factory=lambda: ["BR"])
-    max_pages: int = Field(2, ge=1, le=5)
+    automatic_collection: bool = False
+    max_pages: int = Field(2, ge=1, le=20)
     lookback_days: int = Field(30, ge=1, le=365)
     include_plans: bool = True
     enrich_limit: int = Field(2, ge=1, le=5)
@@ -492,6 +493,8 @@ def _run_job(job, req):
                  "--db",str(DB_PATH),"--capture-root",str(CAPTURES),"--output",str(REPORTS),"--backup-dir",str(BACKUPS),
                  "--enrich-limit",str(req.enrich_limit if req.action=="offline_ai" else 0),"--llm-limit","0"]
             if req.action=="collect":
+                if req.automatic_collection:cmd+=["--automatic","--progress-file",str(report)]
+                else:cmd+=["--progress-file",str(report)]
                 cmd+=["--countries",*req.countries,"--scope","bounded","--max-pages",str(req.max_pages),
                        "--priority-max-pages",str(req.max_pages),"--lookback-days",str(req.lookback_days),
                        "--timeout-seconds","150","--document-limit","2","--item-limit","4",
@@ -500,7 +503,7 @@ def _run_job(job, req):
             else:cmd+=["--run-dir",str(CAPTURES),"--plan-dir",str(CAPTURES/"plans")]
         job["status"]="running";_save_job(job)
         result=subprocess.run(cmd,cwd=ROOT,text=True,capture_output=True,
-                              timeout=7200 if req.action=="collect" else 1500 if operator else 300,check=False)
+                              timeout=(10800 if req.automatic_collection else 7200) if req.action=="collect" else 1500 if operator else 300,check=False)
         job["returncode"]=result.returncode
         job["status"]="success" if result.returncode==0 else "failed"
         job["message"]="Смотрите историю источников; завершение процесса не означает полного охвата."
@@ -551,6 +554,7 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
     if req.action=="translate_document_paid":
         if not req.document_digest:raise HTTPException(422,"Выберите подготовленный PDF")
         _bound_bundle(req.record_id,req.document_digest)
+    if req.automatic_collection and req.action!="collect":raise HTTPException(422,"Automatic collection is only for collection jobs")
     if not req.countries or len(req.countries)!=len(set(req.countries)):
         raise HTTPException(422, "Выберите страны без повторений")
     if not LOCK.acquire(blocking=False):
@@ -565,10 +569,14 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
         except Exception:
             LOCK.release()
             raise
+    if req.automatic_collection:
+        from integration.collection_policy import AUTO
+        req=req.model_copy(update={k:list(v) if k=="countries" else v for k,v in AUTO.items() if k in JobRequest.model_fields})
     job = {"id": uuid.uuid4().hex, "action": req.action, "countries": req.countries if req.action == "collect" else [],
            "status": "queued", "created_at": datetime.now(timezone.utc).isoformat(),
            "paid_llm_enabled": paid, "record_id": req.record_id, "revision_hash":detail.get("revision_hash") if detail else None, "refresh_card":req.refresh_card,"max_pages": req.max_pages,
-           "sam_scope_start": req.sam_scope_start, "sam_scope_count": req.sam_scope_count}
+           "sam_scope_start": None if req.automatic_collection else req.sam_scope_start, "sam_scope_count": req.sam_scope_count,
+           "automatic_collection":req.automatic_collection}
     JOBS[job["id"]] = job
     try:
         _save_job(job)
@@ -596,6 +604,7 @@ def jobs():
                         live=json.loads(progress.read_text(encoding="utf-8"))
                         obj["stage"]=live.get("stage")
                         obj["document_progress"]=live.get("document_progress")
+                        obj["collection_progress"]=live.get("collection_progress")
                     except (ValueError,OSError):pass
                 elif isinstance(obj.get("result"),dict):obj["document_progress"]=obj["result"].get("document_progress")
                 rows.append(obj)

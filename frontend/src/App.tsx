@@ -95,7 +95,8 @@ export default function App() {
   const [error,setError] = useState('')
   const [refresh,setRefresh] = useState(0)
   const [selectedCountries,setSelectedCountries] = useState<string[]>(Object.keys(COUNTRIES))
-  const [maxPages,setMaxPages] = useState(2)
+  const [maxPages,setMaxPages] = useState(5)
+  const [manualCollection,setManualCollection]=useState(false)
   const [withPlans,setWithPlans] = useState(true)
   const [samScopeStart,setSamScopeStart] = useState(0)
   const [samScopeCount,setSamScopeCount] = useState(3)
@@ -183,14 +184,14 @@ export default function App() {
       setDocumentText(text)
     }catch(e){setError(e instanceof Error?e.message:'Текст пока не готов')}
   }
-  const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,automatic=false,refreshCard=false,target:Language=language) => {
+  const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,automatic=false,refreshCard=false,target:Language=language,manual=false) => {
     const paid=action==='research_paid'||action==='translate_document_paid'||action==='card_paid'
     if(paid&&automatic&&!autoPaid)return
     if(paid&&!automatic&&!window.confirm(t('Разрешить платный OpenAI для этой операции? Общий отдельный локальный лимит — $1 на анализ и перевод, без сброса.')))return
     setSubmitting(true)
     try {
       const job=await api<Job>('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action,countries:selectedCountries,max_pages:maxPages,lookback_days:30,
+        body:JSON.stringify({action,automatic_collection:action==='collect'&&!manual,countries:action==='collect'&&!manual?Object.keys(COUNTRIES):selectedCountries,max_pages:maxPages,lookback_days:30,
                              include_plans:withPlans,enrich_limit:2,
                              sam_scope_start:samScopeStart,sam_scope_count:samScopeCount,
                              record_id:recordId,document_digest:digest,target,authorize_paid:paid,is_project:isProject,refresh_card:refreshCard})})
@@ -336,11 +337,11 @@ export default function App() {
           <div className="button-row" aria-label="Language"><button className={'btn small '+(language==='en'?'primary':'')} onClick={()=>{setLanguage('en');changeLanguage('en');if(chosenDoc&&selected)void selectDocument(selected.result.row.record_id,chosenDoc,'en')}} aria-pressed={language==='en'}>EN</button><button className={'btn small '+(language==='ru'?'primary':'')} onClick={()=>{setLanguage('ru');changeLanguage('ru');if(chosenDoc&&selected)void selectDocument(selected.result.row.record_id,chosenDoc,'ru')}} aria-pressed={language==='ru'}>RU</button></div></div></header>
       <main className="main">
         <Title name={pageTitle.title} description={pageTitle.desc}>
-          {view==='dashboard' && <button className="btn primary" onClick={()=>navigate('agent')}><Play size={15}/> {t("Запустить сбор")}</button>}
+          {view==='dashboard' && <button className="btn primary" disabled={submitting||jobActive} onClick={()=>void startJob('collect')}><Play size={15}/> {t("Запустить сбор")}</button>}
           {(view==='tenders'||view==='plans') && <button className="btn" onClick={()=>window.open('/api/v1/exports/leads.csv?kind='+(view==='plans'?'plans':'tenders'),'_blank','noopener')}><ArrowDownToLine size={16}/> {t("Скачать CSV")}</button>}
         </Title>
         {error && <div className="error" role="alert"><CircleAlert size={15} style={{verticalAlign:'middle'}}/> {t(error)}</div>}
-        {jobActive&&!selected&&<div className="note" role="status"><Loader2 size={15}/> {t("Локальная задача выполняется. Результаты обновляются автоматически.")}</div>}
+        {jobActive&&!selected&&<div className="note" role="status"><Loader2 size={15}/> {t("Локальная задача выполняется. Результаты обновляются автоматически.")} {jobs[0]?.collection_progress&&<span> · {jobs[0].collection_progress.finished}/{jobs[0].collection_progress.total} · {jobs[0].collection_progress.country||''} {jobs[0].collection_progress.source||jobs[0].stage}</span>}</div>}
         {jobs[0]&&!jobActive&&!selected&&<div className="note">{t("Последний запуск:")} {tag(jobs[0].status)} {t(jobs[0].message||'')}</div>}
         {missingDb && <div className="note">{t("SQLite ещё не создана в локальном каталоге. После запуска")} <code>scripts.tenderscout_sync</code> {t("и обновления страницы появятся реальные сохранённые записи. Интерфейс не подставляет демонстрационные тендеры.")}</div>}
 
@@ -408,12 +409,16 @@ export default function App() {
         </>}
 
         {view==='agent' && <div className="job-panel">
-          <div className="panel"><div className="panel-title"><div><h2>{t("Ручной онлайн-сбор")}</h2><p>{t("Только разрешённые существующие сборщики")}</p></div><Radar size={18} color="#009b8a"/></div>
-            <div className="check-grid">{Object.entries(COUNTRIES).map(([code,name])=><label className="check" key={code}>
+          <div className="panel"><div className="panel-title"><div><h2>{language==='en'?'Automatic collection':'Автоматический сбор'}</h2><p>{language==='en'?'All eight countries · bounded deep discovery':'Все восемь стран · расширенный поиск'}</p></div><Radar size={18} color="#009b8a"/></div>
+            <p className="quiet">{language==='en'?'15 pages per standard source, up to 20 for priority sources. 60-day lookback, future projects and automatic daily SAM query batches. No paid AI calls.':'15 страниц на обычный источник, до 20 на приоритетный. Поиск за 60 дней, будущие проекты и автоматические дневные пакеты SAM. Без платных AI-вызовов.'}</p>
+            <button className="btn primary" disabled={submitting||jobActive} onClick={()=>void startJob('collect')}><Play size={15}/> {t("Запустить сбор")}</button>
+            <div className="note">{language==='en'?'Actual coverage depends on access, time limits, and quotas. A repeated automatic run on the same UTC day skips SAM.':'Фактический охват зависит от доступа, времени и квот. Повторный автоматический запуск в те же сутки UTC пропускает SAM.'}</div>
+            <button className="btn small" onClick={()=>setManualCollection(v=>!v)}>{language==='en'?'Advanced settings':'Расширенные настройки'}</button>
+            {manualCollection&&<><div className="check-grid">{Object.entries(COUNTRIES).map(([code,name])=><label className="check" key={code}>
               <input type="checkbox" checked={selectedCountries.includes(code)} onChange={e=>
                 setSelectedCountries(old=>e.target.checked?[...old,code]:old.filter(v=>v!==code))}/>{t(name)}</label>)}</div>
-            <div className="actions-settings"><label>{t("Страниц на источник")}<input type="number" min="1" max="5" value={maxPages}
-              onChange={e=>setMaxPages(Math.min(5,Math.max(1,Number(e.target.value)||1)))}/></label>
+            <div className="actions-settings"><label>{t("Страниц на источник")}<input type="number" min="1" max="20" value={maxPages}
+              onChange={e=>setMaxPages(Math.min(20,Math.max(1,Number(e.target.value)||1)))}/></label>
               <label>{t("Первый SAM-запрос")}<input type="number" min="0" max="100" value={samScopeStart}
                 onChange={e=>setSamScopeStart(Math.min(100,Math.max(0,Number(e.target.value)||0)))}/></label>
               <label>{t("Число SAM-запросов")}<input type="number" min="1" max="5" value={samScopeCount}
@@ -421,8 +426,8 @@ export default function App() {
               <label className="check" style={{marginTop:18}}><input type="checkbox" checked={withPlans}
                 onChange={e=>setWithPlans(e.target.checked)}/> {t("Включить проекты")}</label></div>
             <button className="btn primary" disabled={submitting||jobActive||selectedCountries.length===0}
-              onClick={()=>startJob('collect')}><Play size={15}/> {t("Запустить поиск")}</button>
-            <div className="note">{t("SAM.gov использует ключ только на backend и ограниченную квоту. Меняйте первый SAM-запрос (0, 3, 6 и т.д.) для постепенного покрытия всех тематических запросов. Каждый запуск не гарантирует национальное покрытие. Платные LLM-вызовы отключены.")}</div>
+              onClick={()=>startJob('collect',undefined,undefined,false,false,false,language,true)}><Play size={15}/> {t("Запустить поиск")}</button>
+            <div className="note">{t("SAM.gov использует ключ только на backend и ограниченную квоту. Меняйте первый SAM-запрос (0, 3, 6 и т.д.) для постепенного покрытия всех тематических запросов. Каждый запуск не гарантирует национальное покрытие. Платные LLM-вызовы отключены.")}</div></>}
           </div>
           <div className="panel"><div className="panel-title"><div><h2>{t("AI Tools и обработка")}</h2><p>{t("Нативная оркестрация и независимая проверка")}</p></div><Sparkles size={19} color="#009b8a"/></div>
             <p className="quiet" style={{lineHeight:1.9}}>{t("Существующий TenderTools исследует локально доступные данные, проверяет контакты, сроки и релевантность, сохраняя результаты как отдельные research-записи. Предложения AI не меняют Active автоматически.")}</p>

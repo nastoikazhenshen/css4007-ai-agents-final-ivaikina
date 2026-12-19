@@ -165,3 +165,23 @@ test('English is the default and RU selection persists without invoking AI', asy
   expect(screen.getByRole('button',{name:'Тендеры'})).toBeTruthy()
   expect(fetcher.mock.calls.every(call=>!(call as unknown as [string,RequestInit?])[1]?.method)).toBeTruthy()
 })
+
+
+test('dashboard starts automatic collection of all eight countries directly',async()=>{
+  const fetcher=fakeApi()
+  const posts:unknown[]=[]
+  fetcher.mockImplementation(async (url:string,options?:RequestInit)=>{
+    if(options?.method==='POST'){
+      posts.push(JSON.parse(String(options.body)))
+      return {ok:true,json:async()=>({id:'job',action:'collect',status:'queued',countries:[],created_at:'2026-12-19'})}
+    }
+    const path=String(url)
+    const result=path.includes('/dashboard/summary')?summary:path.includes('/sources')?{countries:[]}:
+      path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:false}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Запустить сбор'}))
+  await waitFor(()=>expect(posts).toHaveLength(1))
+  expect(posts[0]).toMatchObject({action:'collect',automatic_collection:true,authorize_paid:false,countries:expect.arrayContaining(['ID','TH','TR','US','MX','BR','AR','PE'])})
+})

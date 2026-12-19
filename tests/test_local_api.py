@@ -271,3 +271,18 @@ def test_document_filter_precedes_pagination(monkeypatch):
     assert len(p1["items"]) == 25 and len(p2["items"]) == 5
     assert all(row["docs_count"] > 0 for row in p1["items"] + p2["items"])
     assert not ({r["record_id"] for r in p1["items"]} & {r["record_id"] for r in p2["items"]})
+
+
+def test_automatic_collection_resolves_all_countries_on_server(live_client,monkeypatch):
+    client,_,_,_=live_client
+    captured={}
+    def fake_run(job,req):
+        captured.update(req.model_dump())
+        module.LOCK.release()
+    monkeypatch.setattr(module,'_run_job',fake_run)
+    response=client.post('/api/v1/jobs',json={'action':'collect','automatic_collection':True,'countries':['BR'],'max_pages':1,'include_plans':False})
+    assert response.status_code==202
+    assert set(captured['countries'])==set(module.COUNTRIES)
+    assert captured['max_pages']==15 and captured['lookback_days']==60
+    assert captured['include_plans'] is True and captured['authorize_paid'] is False
+    assert response.json()['sam_scope_start'] is None
