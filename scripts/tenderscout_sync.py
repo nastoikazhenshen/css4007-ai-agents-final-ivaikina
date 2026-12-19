@@ -93,6 +93,10 @@ def ingest(args, *, existing=None):
         for file in find_plans((args.plan_file or [])+(args.plan_dir or [])):
             try:result['plans'].append({'file':str(file),'result':db.ingest_plan_file(file)})
             except Exception as exc:result['errors'].append(f'plan:{file}: {type(exc).__name__}: {str(exc)[:250]}')
+        egat_projects=getattr(args,'egat_projects',None)
+        if egat_projects is not None:
+            counts=Counter(db.ingest_plan(project) for project in egat_projects)
+            result['plans'].append({'file':str(args.egat_plan_html),'result':dict(counts)})
         capture_root=getattr(args,'capture_root',None)
         result['enrichment']=enrich(db, limit=args.enrich_limit, network=args.allow_network,capture_root=capture_root)
         result['llm']=run_free_llm(db, model=args.free_model, limit=args.llm_limit, network=getattr(args,'allow_network',False), paid=getattr(args,'paid_luna',False), budget_path=getattr(args,'paid_budget_db',None),capture_root=capture_root)
@@ -410,6 +414,9 @@ def main():
         a.add_argument('--paid-budget-db',default='var/tenderscout/paid_budget.sqlite3')
         a.add_argument('--llm-limit',type=int,default=0,
                        help='At most N agent candidates; opt-in and free-only')
+        if name=='ingest':
+            a.add_argument('--egat-plan-html',type=Path,
+                           help='Import a saved HTML copy of the official EGAT transmission plan')
         if name=='collect':
             a.add_argument('--countries',nargs='+',choices=sorted(COUNTRY_SOURCES),default=list(COUNTRY_SOURCES))
             a.add_argument('--automatic',action='store_true',help='Backend-managed bounded discovery profile')
@@ -447,7 +454,17 @@ def main():
         if args.lookback_days<1 or args.max_pages<1 or args.timeout_seconds<30 or not 1<=args.pncp_forward_days<=365:
             p.error('lookback days/max-pages positive; timeout>=30')
         result=collect(args)
-    else:result=ingest(args)
+    else:
+        if args.egat_plan_html is not None:
+            from collectors.common.config import load
+            from collectors.thailand.egat import parse
+            config=load('th_egat_plan')
+            official_url=config['endpoints'][0]['url']
+            try:
+                args.egat_projects=parse(config,args.egat_plan_html.read_bytes(),official_url)
+            except (OSError, ValueError) as exc:
+                p.error(str(exc))
+        result=ingest(args)
     print(json.dumps({'db':args.db,'summary':result['snapshot'],
                       'source_runs':result['source_run_count'],
                       'inbox_rows':result['candidate_inbox_count'],

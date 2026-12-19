@@ -28,13 +28,26 @@ def test_prepared_parsers_with_synthetic_examples():
  from collectors.mexico import cenace
  from collectors.brazil import ons
  root=Path(__file__).resolve().parents[1]/'fixtures'
- assert len(egat.parse(load('th_egat_plan'),(root/'egat_tables.html').read_bytes(),'https://www.egat.co.th/home/en/projects-transmission/'))>0
+ projects=egat.parse(load('th_egat_plan'),(root/'egat_tables.html').read_bytes(),'https://www.egat.co.th/home/en/projects-transmission/')
+ assert len(projects)==1
+ assert projects[0]['planned_completion_text']=='2030'
+ assert projects[0]['source_status_text']=='Transmission projects under consideration for approval'
+ assert projects[0]['bid_deadline_at_utc'] is None
+ validate(projects[0])
  assert len(cenace.parse(load('mx_cenace_plan'),[(root/'cenace_page_125.txt').read_text()],'https://www.cenace.gob.mx/plan.pdf'))>0
  assert len(ons.parse(load('br_ons_plan'),(root/'ons_summary.html').read_bytes(),'https://www.ons.org.br/summary'))>0
 
 def test_unverified_plan_sources_are_disabled():
  for id in ['th_egat_plan','mx_cenace_plan','br_ons_plan']:
   cfg=load(id);assert not cfg['enabled'] and cfg['automation_permission']=='not_verified'
+
+def test_egat_error_page_is_not_a_valid_capture():
+    import pytest
+    from collectors.thailand import egat
+
+    with pytest.raises(ValueError, match="table was not found"):
+        egat.parse(load('th_egat_plan'), b"<h1>Server unavailable</h1>",
+                   'https://www.egat.co.th/home/en/projects-transmission/')
 
 def test_world_bank_status_is_retained_on_next_page_and_empty_scope_is_valid():
     from urllib.parse import parse_qs, urlsplit
