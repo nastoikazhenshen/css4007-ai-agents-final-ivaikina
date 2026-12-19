@@ -275,7 +275,7 @@ def collect(args):
                     regional=getattr(args,'priority_max_pages',None) if source in {'br_pncp','pe_oece','ar_contratar','ar_energia_tenders'} else None
                     cmd+=['--max-pages',str(regional or scope_pages)]
                 if source=='br_pncp':
-                    cmd+=['--modalities','4','6','8','--source-time-budget',str(max(5,args.timeout_seconds-45)),
+                    cmd+=['--modalities','4','6','5','7','8','--source-time-budget',str(max(5,args.timeout_seconds-45)),
                           '--item-limit',str(min(args.item_limit,3)),'--item-max-pages','1','--document-list-limit','3','--resume']
                 if source=='br_compras':
                     cmd+=['--modalities','3','5','--source-time-budget',str(max(5,args.timeout_seconds-30)),
@@ -337,11 +337,22 @@ def collect(args):
                 cmd=[sys.executable,'-m','collectors.planning.run','--source',plan,
                      '--output',str(output/'plans')]
                 if scope_pages:cmd+=['--max-pages',str(scope_pages)]
+                plan_report = output/'plans'/plan/'report.json'
+                previous_digest = report_digest(plan_report)
+                launched = datetime.now(timezone.utc)
                 try:
                     res=subprocess.run(cmd,cwd=ROOT,timeout=args.timeout_seconds,
                                        capture_output=True,text=True)
                     item={'source_id':plan,'country':country,'record_type':'planned_project',
                           'status':'completed' if res.returncode==0 else 'planner_error'}
+                    data, reason = fresh_report(plan_report, previous_digest, launched)
+                    if data and data.get('source_id') == plan:
+                        item.update(fresh_report=True, run_status=data.get('run_status'),
+                                    checked_at=data.get('checked_at'),
+                                    metrics={k: data.get(k, 0) for k in ('records_seen','future_project_candidates')},
+                                    source_errors=data.get('errors', []))
+                    else:
+                        item.update(fresh_report=False, report_error=reason or 'source_identity_mismatch')
                     limits.append(item);health_entries.append(item)
                 except subprocess.TimeoutExpired:
                     item={'source_id':plan,'country':country,'record_type':'planned_project','status':'timeout'}

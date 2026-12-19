@@ -3,7 +3,7 @@ import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App from './App'
 
-beforeEach(() => { localStorage.setItem('tenderscout.language','ru') })
+beforeEach(() => { localStorage.setItem('tenderscout.language','ru');sessionStorage.clear() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 
 const summary = {
@@ -81,31 +81,33 @@ test('card displays immediately and remains closable while detail is pending',as
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('opening a tender is free until explicit session opt-in, then starts one job',async()=>{
-  const row={record_id:'tender_auto',record_type:'tender',title_original:'Auto tender',country:'BR'}
+test('opening a previously translated tender starts one paid session job and refreshes the deadline on close',async()=>{
+  const row={record_id:'tender_auto',record_type:'tender',title_original:'Auto tender',country:'BR',card_attempted:true,
+    presentation_ru:{title_ru:'Auto tender',description_ru:'Прежний перевод',summary_ru:'',relevance_ru:''}}
+  let scheduleReady = false
+  const dated = {...row,deadline_display_date:'2025-07-08',deadline_display_elapsed:true,deadline_display_status:'document_date_current_unverified'}
   const confirm=vi.fn(()=>true);vi.stubGlobal('confirm',confirm)
   const posts:unknown[]=[]
   const job={id:'auto-job',record_id:row.record_id,action:'card_paid',status:'running',countries:[]}
   const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
     const path=String(url)
     if(path.endsWith('/jobs')&&init?.method==='POST'){posts.push(JSON.parse(String(init.body)));return {ok:true,json:async()=>job}}
-    const result=path.includes('/dashboard/summary')?summary:path.includes('/sources')?{countries:[]}:path.includes('/runs')?[]:path.includes('/jobs')?(posts.length?[job]:[]):path.includes('/health')?{database_exists:true,keys_configured:{OPENAI_API_KEY:true}}:path.includes('/budget')?{reserved_usd:0,estimated_standard_usd:0,remaining_reserved_budget_usd:1}:path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:path.endsWith('/documents')?{official_documents:[],local_prepared:[]}:path.endsWith('/history')?{observations:[],deadline_reviews:[]}:path.includes('/tenders/tender_auto')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:null
+    const result=path.includes('/dashboard/summary')?summary:path.includes('/sources')?{countries:[]}:path.includes('/runs')?[]:path.includes('/jobs')?(posts.length?[job]:[]):path.includes('/health')?{database_exists:true,keys_configured:{OPENAI_API_KEY:true}}:path.includes('/budget')?{reserved_usd:0,estimated_standard_usd:0,remaining_reserved_budget_usd:1}:path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[scheduleReady?dated:row]}:path.endsWith('/documents')?{official_documents:[],local_prepared:[]}:path.endsWith('/history')?{observations:[],deadline_reviews:[]}:path.includes('/tenders/tender_auto')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:null
     return {ok:true,json:async()=>result}
   })
   vi.stubGlobal('fetch',fetcher)
   render(<App/>)
   fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
   fireEvent.click(await screen.findByRole('button',{name:'Auto tender'}))
-  await screen.findByText('Автоматический платный анализ отключён. Разрешите его в AI-агенте или обновите карточку вручную.')
-  expect(posts).toHaveLength(0)
-  fireEvent.click(screen.getByRole('button',{name:'Закрыть карточку'}))
-  fireEvent.click(screen.getByRole('button',{name:'AI-агент'}))
-  fireEvent.click(screen.getByLabelText('Разрешить автоматический платный анализ'))
-  expect(confirm).toHaveBeenCalledTimes(1)
-  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
-  fireEvent.click(await screen.findByRole('button',{name:'Auto tender'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
-  expect(posts[0]).toMatchObject({action:'card_paid',authorize_paid:true,record_id:'tender_auto'})
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(posts[0]).toMatchObject({action:'card_paid',authorize_paid:true,record_id:'tender_auto',refresh_card:false})
+  scheduleReady = true
+  fireEvent.click(screen.getByRole('button',{name:'Закрыть карточку'}))
+  expect((await screen.findByText('Срок прошёл')).closest('tr')?.classList.contains('deadline-elapsed')).toBe(true)
+  fireEvent.click(await screen.findByRole('button',{name:'Auto tender'}))
+  expect(posts).toHaveLength(1)
+  expect(confirm).toHaveBeenCalledTimes(1)
   expect(screen.queryByText('Проверить AI бесплатно')).toBeNull()
   expect(screen.queryByText('Подготовить OCR')).toBeNull()
 })
@@ -127,7 +129,7 @@ test('long untranslated title is shown only in original mode',async()=>{
 })
 
 test('reopening an attempted card does not post another AI job and refresh is explicit',async()=>{
-  const row={record_id:'tender_reviewed',record_type:'tender',title_original:'Reviewed tender',country:'BR',card_attempted:true,viewed_at:'2026-12-16',presentation_ru:{title_ru:'Проверенная закупка',description_ru:'Описание',summary_ru:'Резюме',relevance_ru:'Требуется проверка'}}
+  const row={record_id:'tender_reviewed',record_type:'tender',title_original:'Reviewed tender',country:'BR',card_attempted:true,card_paid_attempted:true,viewed_at:'2026-12-16',presentation_ru:{title_ru:'Проверенная закупка',description_ru:'Описание',summary_ru:'Резюме',relevance_ru:'Требуется проверка'}}
   const posts:Record<string,unknown>[]=[]
   const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
     const path=String(url)

@@ -1,6 +1,14 @@
 export type Language = 'en' | 'ru'
 const KEY = 'tenderscout.language'
 const dictionary: Record<string,string> = {
+  "Профильных проектов в источнике нет": "No matching projects in this source",
+  "Источник недоступен": "Source unavailable",
+  "Проверено записей": "Records checked",
+  "Подошло": "Matched",
+  "Запускать проверку OpenAI при открытии карточки? Общий лимит на анализ и перевод — $1.": "Start OpenAI verification when you open a card? The shared research and translation limit is $1.",
+  "Автоматическая проверка выключена. Её можно включить в AI-агенте.": "Automatic verification is off. You can enable it in AI Agent.",
+  "Срок прошёл": "Deadline passed",
+  "Дата из документа · актуальность не подтверждена": "Document date · current deadline unconfirmed",
   "Обзор": "Dashboard",
   "Тендеры": "Tenders",
   "Будущие проекты": "Future projects",

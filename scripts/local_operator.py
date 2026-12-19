@@ -296,12 +296,13 @@ def process_card(args,report):
                 from agent.temporal_reasoning import original_documents,deterministic,summarize,analyze as analyze_schedule
                 sources=original_documents(row,canonical,excerpts)+technical_documents
                 schedule=summarize(deterministic(sources))
+                db.store_research(rid,'document_schedule','observed',{'source_revision':rev,**schedule},[])
                 try:
                     if client and not (paid and client.budget.stopped()):
                         schedule=analyze_schedule(client,model,sources)
+                        db.store_research(rid,'document_schedule','observed',{'source_revision':rev,**schedule},[])
                 except Exception as exc:failure('temporal_reasoning',exc)
                 report['document_schedule']=schedule
-                db.store_research(rid,'document_schedule','observed',{'source_revision':rev,**schedule},[])
                 if presentation:
                     presentation['temporal_schedule']=schedule
                     store(db.db,row,rev,presentation)

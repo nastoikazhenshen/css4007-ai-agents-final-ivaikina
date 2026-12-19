@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -229,9 +230,13 @@ def test_auto_card_job_is_idempotent_and_manual_refresh_allowed(live_client,monk
         module._save_job(job)
         module.LOCK.release()
     monkeypatch.setattr(module,'_run_job',fake_run)
+    # A legacy/free attempt is neither a paid job nor proof of completed research.
+    from integration.operator_state import update_state
+    with sqlite3.connect(database) as db:
+        update_state(db, {'record_id':rid, 'record_type':'tender'}, attempt=True)
     payload={'action':'card_paid','authorize_paid':True,'record_id':rid}
     assert c.post('/api/v1/jobs',json=payload).status_code==202
-    assert c.get('/api/v1/tenders/'+rid).json()['row']['card_attempted']
+    assert c.get('/api/v1/tenders/'+rid).json()['row']['card_paid_attempted']
     assert c.post('/api/v1/jobs',json=payload).status_code==409
     assert c.post('/api/v1/jobs',json={**payload,'refresh_card':True}).status_code==202
     assert calls==[False,True]
@@ -286,3 +291,25 @@ def test_automatic_collection_resolves_all_countries_on_server(live_client,monke
     assert captured['max_pages']==15 and captured['lookback_days']==60
     assert captured['include_plans'] is True and captured['authorize_paid'] is False
     assert response.json()['sam_scope_start'] is None
+
+
+def test_saved_document_schedule_updates_list_and_is_bound_to_source_revision(live_client):
+    client, rid, database, _ = live_client
+    before = client.get('/api/v1/tenders/'+rid).json()
+    quote = 'Batas akhir pemasukan dokumen penawaran: 8 Juli 2025, 14:00 WIB.'
+    from agent.temporal_reasoning import deterministic, summarize
+    document = {'url':'https://example.org/notice.pdf','source_sha256':'a'*64,
+                'pages':[{'page':1,'complete':True,'text':quote,'method':'ocr'}]}
+    schedule = summarize(deterministic([document]))
+    with UnifiedRegistry(database) as reg:
+        reg.store_research(rid,'document_schedule','observed',{'source_revision':'older',**schedule},[])
+    stale = client.get('/api/v1/tenders/'+rid).json()['row']
+    assert stale['deadline_display_origin'] != 'document'
+    with UnifiedRegistry(database) as reg:
+        reg.store_research(rid,'document_schedule','observed',{'source_revision':before['revision_hash'],**schedule},[])
+    rows = client.get('/api/v1/tenders',params={'date_from':'2025-07-08','date_to':'2025-07-08'}).json()['items']
+    row = next(row for row in rows if row['record_id'] == rid)
+    assert row['deadline_display_date'] == '2025-07-08'
+    assert row['deadline_display_elapsed'] is True
+    assert row['deadline_display_status'] == 'document_date_current_unverified'
+    assert row['central_decision'] == before['row']['central_decision']

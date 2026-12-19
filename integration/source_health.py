@@ -20,11 +20,14 @@ def fresh_report(path,previous_digest,started_at):
     except (OSError,ValueError,KeyError,TypeError,AttributeError):return None,'invalid_report'
 
 def classify(entry):
-    if entry.get('record_type')=='planned_project':return 'planned_project_source_not_tender_coverage'
     if entry.get('status')=='timeout':return 'timeout'
     if entry.get('status')!='completed':return 'process_error'
     if not entry.get('fresh_report',False):return 'unverified_report'
     state=entry.get('run_status')
+    if entry.get('record_type')=='planned_project':
+        return {'success':'planned_project_source_not_tender_coverage',
+                'empty_scope':'planned_scope_no_matching_projects', 'partial':'partial',
+                'blocked_or_failed':'unavailable'}.get(state, 'unverified_report')
     if state in ('blocked','unavailable','failed'):return state
     if state=='partial' or not entry.get('coverage_complete'):return 'partial'
     if state=='success':return 'declared_scope_complete'

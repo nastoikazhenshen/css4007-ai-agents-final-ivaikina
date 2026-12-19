@@ -3,12 +3,12 @@ export type TechnicalAnalysis={status:string;coverage:{pages_total:number;pages_
 export type PresentationRu={technical_analysis?:TechnicalAnalysis;title_ru:string;description_ru:string;summary_ru:string;relevance_ru:string;agent_attempted?:boolean;agent_status?:string;documents_complete?:boolean}
 export type PresentationEn={title_en:string;description_en:string;summary_en:string;relevance_en:string;technical_analysis?:Omit<TechnicalAnalysis,'findings'>&{findings:Array<Omit<TechnicalAnalysis['findings'][number],'value_ru'>&{value_en:string}>}}
 export type RecordRow = {
-  presentation_ru?:PresentationRu; presentation_en?:PresentationEn; viewed_at?:string; shortlisted?:boolean; card_attempted?:boolean;
+  presentation_ru?:PresentationRu; presentation_en?:PresentationEn; viewed_at?:string; shortlisted?:boolean; card_attempted?:boolean; card_paid_attempted?:boolean;
   record_id: string; record_type: string; country?: string; country_name?: string;
   title_original?: string; buyer?: string; description?: string; source_id?: string;
   official_url?: string; direct_tender_url?: string; pipeline_bucket?: string;
   central_decision?: string; sales_status?: string; sales_reason?: string; commercial_scope?: string; commercial_subject?: string; bid_deadline?: string; deadline_display_date?: string;
-  deadline_display_status?: string; deadline_current_verified?: boolean;
+  deadline_display_status?: string; deadline_display_elapsed?: boolean; deadline_current_verified?: boolean;
   deadline_current_reason?: string; deadline_last_review_at?: string; contact_verified?: boolean;
   contacts?: Array<{ email?: string; name?: string; phone?: string; verified?: boolean }>;
   docs_count?: number; last_seen?: string; source_deadline_original?: string;
@@ -22,7 +22,7 @@ export type Summary = {
   countries: Record<string, { tenders: number; projects: number }>; notice: string;
 }
 export type Source = { code: string; name: string; sources: string[]; planning?: string; planning_extra?: string;
-  latest: Array<{source_id:string;run_status?:string;status?:string;checked_at?:string;errors?:unknown[]} | null> }
+  latest: Array<{source_id:string;run_status?:string;status?:string;checked_at?:string;metrics?:{records_seen?:number;records_emitted?:number;future_project_candidates?:number};errors?:unknown[]} | null> }
 export type Run = {run_id:string;source_id:string;country?:string;status:string;seen_at:string;
   metrics?:Record<string,number>;coverage?:Record<string,unknown>;errors?:unknown[] }
 export type DocumentProgress={state:string;target?:'en'|'ru';document?:number;page?:number;pages_total?:number;total_documents?:number;ocr_pages?:number}
@@ -65,7 +65,7 @@ export function query(params: Record<string, string | number | undefined>): stri
 export function date(value?: string|null) {
   if (!value) return t('Не указана')
   const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat(locale(), { day:'2-digit', month:'short', year:'numeric' }).format(d)
+  return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat(locale(), { day:'2-digit', month:'short', year:'numeric', ...(/^\d{4}-\d{2}-\d{2}$/.test(value)?{timeZone:'UTC'}:{}) }).format(d)
 }
 export const COUNTRIES: Record<string,string> = {
   ID:'Индонезия', TH:'Таиланд', TR:'Турция', US:'США',
@@ -91,5 +91,6 @@ export const STATUS: Record<string,string> = {
   planned_review:'План · уточнить профиль',
   active:'Active · подтверждено',
   pending_verification:'Pending · проверка',
+  empty_scope:'Профильных проектов в источнике нет', unavailable:'Источник недоступен', blocked_or_failed:'Источник недоступен',
   partial:'Частично', success:'Завершено', running:'Выполняется', queued:'В очереди', failed:'Ошибка', timeout:'Лимит времени', interrupted:'Прервано'
 }

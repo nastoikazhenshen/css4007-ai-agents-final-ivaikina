@@ -281,3 +281,14 @@ def test_sidof_explicit_award_notice_goes_to_history():
     r=sidof.parse(load('mx_sidof'),dict(codNota=1,fecha='20-11-2026',titulo='SYNTHETIC publication',codOrgaDos='CFE'),NOW.isoformat())
     sidof.apply_detail(r,dict(cadenaContenido='COMISION FEDERAL DE ELECTRICIDAD AVISO MULTIPLE DE ADJUDICACION DE CONTRATOS. Línea de transmisión. El concursante adjudicado fue Synthetic Supplier.'),sidof.API+'/nota/1',NOW.isoformat())
     assert decide(r,'mx_sidof',now=NOW)['state']=='closed_or_unavailable'
+
+def test_mea_keeps_notice_if_publication_date_is_malformed():
+    from collectors.common.config import load
+    from collectors.thailand import mea
+
+    data = dict(KEY_ID='mea-invalid-publish', SUBJECT='งานก่อสร้างสายส่งอากาศ',
+                DETAIL_DT_TEXT='31 พ.ย. 69', BID_DT_TEXT='๑๘ ธันวาคม ๒๕๖๙')
+    record = mea.parse(load('th_mea'), data, '2026-11-26T00:00:00Z')
+    assert record['published_on'] is None
+    assert record['title_original'] == data['SUBJECT']
+    assert mea.thai_date(data['BID_DT_TEXT']).startswith('2026-12-18')

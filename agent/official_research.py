@@ -38,7 +38,7 @@ OFFER = re.compile(r'\b(?:bids?|submission|offers?|proposal|closing|deadline|ten
     r'propostas?|ofertas?|presentaci[oó]n|apertura|teklif|son\s+tarih|'
     r'ยื่นข้อเสนอ|เสนอราคา|ประกวดราคา)', re.I)
 # Prefer the closest explicit date label. A generic procurement word is not a submission label.
-BID_EXPLICIT = re.compile(r'(?:bid(?:s)?\s+(?:close|deadline|submission)|submission\s+(?:of\s+)?(?:bids?|offers?|proposals?)|bid\s+closing|deadline\s+for\s+(?:bid|offer|proposal)|pemasukan\s+(?:dokumen\s+)?penawaran|batas\s+akhir\s+penawaran|(?:envio|recebimento|encerramento)\s+de\s+propostas?|presentaci[oó]n\s+de\s+ofertas|recepci[oó]n\s+de\s+ofertas|teklif\s+(?:verme\s+)?son\s+tarihi|son\s+teklif\s+(?:verme\s+)?tarih(?:i|\s+ve\s+saati)?|ยื่นข้อเสนอ|ยื่นซอง|เสนอราคา)',re.I)
+BID_EXPLICIT = re.compile(r'(?:bid(?:s)?\s+(?:close|deadline|submission)|submission\s+(?:of\s+)?(?:bids?|offers?|proposals?)|bid\s+closing|deadline\s+for\s+(?:bid|offer|proposal)|pemasukan\s+(?:dokumen\s+)?penawaran|batas\s+akhir\s+penawaran|(?:envio|recebimento|encerramento|entrega)\s+d(?:e|as?)\s+propostas?|(?:presentaci[oó]n|recepci[oó]n|entrega)\s+de\s+(?:las\s+)?(?:ofertas|propuestas)|при[её]м\s+заявок|подач[аи]\s+(?:заявок|предложений)|teklif\s+(?:verme\s+)?son\s+tarihi|son\s+teklif\s+(?:verme\s+)?tarih(?:i|\s+ve\s+saati)?|ยื่นข้อเสนอ|ยื่นซอง|เสนอราคา)',re.I)
 DATE_OTHER = re.compile(r'(?:registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน|opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง|publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ|completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan)',re.I)
 REGISTER = re.compile(r'registration|pendaftaran|inscriç|inscripci[oó]n|kayıt|ลงทะเบียน', re.I)
 DATE_NUM = re.compile(r'(?<!\d)(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?!\d)|(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)')
@@ -56,8 +56,16 @@ MONTHS = {
     'october':10,'oct':10,'oktober':10,'outubro':10,'octubre':10,'ekim':10,'ตุลาคม':10,
     'november':11,'nov':11,'novembro':11,'kasım':11,'พฤศจิกายน':11,
     'december':12,'dec':12,'desember':12,'dezembro':12,'diciembre':12,'aralık':12,'ธันวาคม':12,
+    'января':1,'февраля':2,'марта':3,'апреля':4,'мая':5,'июня':6,
+    'июля':7,'августа':8,'сентября':9,'октября':10,'ноября':11,'декабря':12,
 }
-MONTH_PATTERN = re.compile(r'(\d{1,2})\s+(?:de\s+)?('+'|'.join(sorted(map(re.escape,MONTHS),key=len,reverse=True))+r')\s+(?:de\s+)?(\d{4})',re.I)
+THAI_DIGITS = str.maketrans('๐๑๒๓๔๕๖๗๘๙', '0123456789')
+THAI_MONTHS = {month: number for number, month in enumerate(
+    ('ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'), 1)}
+THAI_DATE = re.compile(r'(\d{1,2})\s*('+'|'.join(map(re.escape, THAI_MONTHS))+r')\s*(\d{4}|\d{2})(?!\d)')
+RANGE_START = re.compile(r'(?:\bfrom\b|\bmulai\b|\bdari\b|\bdesde\b|\bde\b|\ba partir de\b|ตั้งแต่|จาก)\s*[:\-]?\s*$', re.I)
+RANGE_JOIN = re.compile(r'^\s*(?:(?:[01]?\d|2[0-3])[:.]\d{2}\s*(?:น\.\s*)?)?(?:until|through|to|hasta|até|a|sampai(?:\s+dengan)?|hingga|s\.\s*d\.|ถึง|–|—|-)\s*$', re.I)
+MONTH_PATTERN = re.compile(r'(\d{1,2})\s+(?:de\s+)?('+'|'.join(sorted(map(re.escape,MONTHS),key=len,reverse=True))+r')(?:\s*,)?\s+(?:de\s+)?(\d{4})',re.I)
 ZONE_LABELS = {'WIB':'Asia/Jakarta','WITA':'Asia/Makassar','WIT':'Asia/Jayapura',
                'UTC':'UTC','GMT':'UTC','TÜRKIYE SAATI':'Europe/Istanbul',
                'HORÁRIO DE BRASÍLIA':'America/Sao_Paulo','HORA DE LIMA':'America/Lima',
@@ -181,7 +189,7 @@ DATE_TYPES={
     'hearing':re.compile(r'audiencia p[uú]blica|public hearing|audi[eê]ncia p[uú]blica',re.I),
     'registration':re.compile(r'registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน',re.I),
     'opening':re.compile(r'opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง',re.I),
-    'publication':re.compile(r'publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ',re.I),
+    'publication':re.compile(r'publication|published|опубликован[ао]?|публикаци[яи]|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ',re.I),
     'guarantee_document':re.compile(r'ส่งต้นฉบับเอกสาร|ตรวจสอบ\s*ความถูกต้อง|original\s+(?:bid\s+)?guarantee\s+documents?',re.I),
     'completion':re.compile(r'completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan',re.I),
 }
@@ -195,7 +203,8 @@ ZONE_LABELS.update({'BRT':'America/Sao_Paulo','ICT':'Asia/Bangkok',
 def classify_dates_with_evidence(text:str,url:str,*,max_candidates:int=30):
     """Return typed date occurrences with original excerpts, never an Active claim."""
     text=(text or '')[:45000]
-    matches=sorted([(m.start(),m.end(),m) for rx in (DATE_NUM,MONTH_PATTERN) for m in rx.finditer(text)],key=lambda x:x[0])
+    normalized = text.translate(THAI_DIGITS)
+    matches=sorted([(m.start(),m.end(),m) for rx in (DATE_NUM,MONTH_PATTERN,THAI_DATE) for m in rx.finditer(normalized)],key=lambda x:x[0])
     found=[]
     previous_end=0
     for i,(start,end,m) in enumerate(matches):
@@ -205,13 +214,24 @@ def classify_dates_with_evidence(text:str,url:str,*,max_candidates:int=30):
         labels=[(x.end(),'submission') for x in BID_EXPLICIT.finditer(before)]
         for kind,rx in DATE_TYPES.items():labels.extend((x.end(),kind) for x in rx.finditer(before))
         kind=max(labels,key=lambda x:x[0])[1] if labels else 'unknown'
-        # Exclude explicit start dates of a submission period.
-        if kind=='submission' and re.search(r'(?:\bfrom\b|\bmulai\b|\bdesde\b|\ba partir de\b)\s*[:\-]?\s*$',before,re.I):kind='submission_start'
-        if kind=='submission' and EXTENSION.search(before):kind='extended_submission'
+        joins_next = i+1 < len(matches) and RANGE_JOIN.fullmatch(normalized[end:matches[i+1][0]])
+        if kind == 'submission' and (RANGE_START.search(before) or joins_next):
+            kind = 'submission_start'
+        elif kind == 'submission' and EXTENSION.search(before):
+            kind = 'extended_submission'
+        if (kind == 'unknown' and found and found[-1]['date_type'] == 'submission_start'
+                and i and RANGE_JOIN.fullmatch(normalized[matches[i-1][1]:start])):
+            kind = 'submission'
+            left = max(0, matches[i-1][0]-95)
+            before = text[left:start]
         try:
             if m.re is DATE_NUM:
                 if m.group(1):year,month,day=map(int,m.group(1,2,3))
                 else:day,month,year=map(int,m.group(4,5,6))
+            elif m.re is THAI_DATE:
+                day, month, year = int(m[1]), THAI_MONTHS[m[2]], int(m[3])
+                if year < 100:
+                    year += 2500
             else:day=int(m.group(1));month=MONTHS[m.group(2).lower()];year=int(m.group(3))
             if year>=2400:year-=543
             iso=datetime(year,month,day).date().isoformat()
@@ -223,7 +243,7 @@ def classify_dates_with_evidence(text:str,url:str,*,max_candidates:int=30):
         if next_labels:after=after[:min(next_labels)]
         # Thai original quotes often use national digits and a submission window.
         # Normalize only a same-length working copy, never the preserved evidence.
-        clock_area=after[:75].translate(str.maketrans('๐๑๒๓๔๕๖๗๘๙','0123456789'))
+        clock_area=after[:75].translate(THAI_DIGITS)
         clocks=list(CLOCK.finditer(clock_area))
         clock=clocks[0] if clocks else None
         if len(clocks)>1:
@@ -240,7 +260,6 @@ def classify_dates_with_evidence(text:str,url:str,*,max_candidates:int=30):
         else:clock_text=None
         region='unconfirmed'
         context=before+text[start:end]+after
-        upper=context.upper()
         # Prefer only zone after this date, then a zone explicitly in its label.
         for zone_text in (after.upper(),before[max([pos for pos,_ in labels],default=len(before)):].upper()):
             for label,tz in sorted(ZONE_LABELS.items(),key=lambda x:-len(x[0])):

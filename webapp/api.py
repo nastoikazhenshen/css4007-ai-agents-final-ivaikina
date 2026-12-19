@@ -139,7 +139,7 @@ def _filtered(rows, country, status, search, voltage, work, date_from, date_to):
             # Filter lexical values only, never assert that a missing spec is 0 kV.
             if not re.search(r"(?<!\d)" + str(voltage) + r"\s*k\s*v\b", description, re.I):
                 continue
-        date_value = row.get("bid_deadline") or row.get("deadline_display_date")
+        date_value = row.get("deadline_display_date") or row.get("bid_deadline")
         if date_from and (not date_value or date_value < date_from):
             continue
         if date_to and (not date_value or date_value > date_to):
@@ -346,6 +346,11 @@ def tender_documents(record_id: str):
     from agent.document_schedule import extract_schedule
     existing=extract_schedule(schedule_documents)
     cached=(detail["row"].get("presentation_ru") or {}).get("temporal_schedule") or {}
+    for research in reversed(detail["research"]):
+        facts = research.get("facts") or {}
+        if research.get("tool") == "document_schedule" and facts.get("source_revision") == detail["revision_hash"]:
+            cached = facts
+            break
     rows=existing["observations"]+deterministic(original_documents(detail["row"],canonical)+schedule_documents)+cached.get("observations",[])
     schedule={**summarize(rows),"pages_readable":existing["pages_readable"],"pages_total":existing["pages_total"]}
     return {"official_documents": originals, "local_prepared": local,"document_schedule":schedule}
@@ -399,10 +404,21 @@ def sources():
             latest[src] = {"source_id": src, "country": country, "status": status,
                            "checked_at": seen, "metrics": payload.get("metrics", {}),
                            "coverage": payload.get("coverage", {}), "errors": payload.get("errors", [])}
+    try:
+        health = json.loads((REPORTS/"source_health.json").read_text(encoding="utf-8"))
+        for source in health.get("sources", []):
+            previous = latest.get(source["source_id"]) or {}
+            stamp = source.get("checked_at") or ""
+            if source.get("record_type") == "planned_project" or stamp >= (previous.get("checked_at") or ""):
+                latest[source["source_id"]] = {"source_id":source["source_id"],
+                    "checked_at":stamp, "status":source.get("run_status") or source.get("status"),
+                    "metrics":source.get("metrics") or {},"errors":source.get("source_errors") or []}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
     return {"countries": [
         {"code": c, "name": COUNTRIES[c], "sources": COUNTRY_SOURCES[c],
          "planning": PLANNING.get(c), "planning_extra": PLANNING_EXTRA.get(c),
-         "latest": [latest.get(s) for s in COUNTRY_SOURCES[c]]}
+         "latest": [latest.get(s) for s in [*COUNTRY_SOURCES[c], PLANNING.get(c), PLANNING_EXTRA.get(c)] if s]}
         for c in COUNTRIES
     ]}
 
@@ -519,7 +535,7 @@ def _run_job(job, req):
             if health_path.is_file():
                 states=json.loads(health_path.read_text(encoding="utf-8")).get("states") or {}
                 job["source_states"]=states
-                if any(k not in ("declared_scope_complete","planned_project_source_not_tender_coverage") and v for k,v in states.items()):
+                if any(k not in ("declared_scope_complete","planned_project_source_not_tender_coverage","planned_scope_no_matching_projects") and v for k,v in states.items()):
                     job.update(status="partial",message="Сбор сохранён; часть источников недоступна или проверена частично.")
     except subprocess.TimeoutExpired:
         job.update(status="timeout",message="Превышен лимит времени; сохранённые записи не удалены.")
@@ -563,9 +579,12 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
         try:
             detail=_record(req.record_id,project=req.is_project)
             row=detail["row"]
-            if not req.refresh_card and (row.get("card_attempted") or row.get("presentation_ru")):
+            already_attempted = row.get("card_paid_attempted" if paid else "card_attempted")
+            presentation = row.get("presentation_ru") or {}
+            finished = presentation.get("agent_status") == "completed" and presentation.get("documents_complete")
+            if not req.refresh_card and (already_attempted or finished):
                 raise HTTPException(409,"Карточка уже обработана. Для повторной проверки нажмите Обновить карточку.")
-            with sqlite3.connect(DB_PATH,timeout=10) as db:update_state(db,row,viewed=True,attempt=True)
+            with sqlite3.connect(DB_PATH,timeout=10) as db:update_state(db,row,viewed=True,attempt=True,paid=paid)
         except Exception:
             LOCK.release()
             raise

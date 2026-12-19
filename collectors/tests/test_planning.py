@@ -35,3 +35,11 @@ def test_prepared_parsers_with_synthetic_examples():
 def test_unverified_plan_sources_are_disabled():
  for id in ['th_egat_plan','mx_cenace_plan','br_ons_plan']:
   cfg=load(id);assert not cfg['enabled'] and cfg['automation_permission']=='not_verified'
+
+def test_world_bank_status_is_retained_on_next_page_and_empty_scope_is_valid():
+    from urllib.parse import parse_qs, urlsplit
+
+    url = world_bank.listing('TH', size=1, status='Pipeline')
+    result = world_bank.page({'total':'2','projects':{'P1':{'id':'P1'}}}, url)
+    assert parse_qs(urlsplit(result.next_url).query)['status_exact'] == ['Pipeline']
+    assert world_bank.page({'total':'0'}, url).next_url is None

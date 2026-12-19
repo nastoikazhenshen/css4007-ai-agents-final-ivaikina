@@ -86,7 +86,7 @@ export default function App() {
   const [pageLoading,setPageLoading] = useState(false)
   const [detailWarning,setDetailWarning] = useState('')
   const detailRequest=useRef(0)
-  const closeDetail=()=>{detailRequest.current++;setSelected(null);setDetailLoading(false);setDetailWarning('')}
+  const closeDetail=()=>{detailRequest.current++;setSelected(null);setDetailLoading(false);setDetailWarning('');reload()}
   const [selected,setSelected] = useState<Detail | null>(null)
   const [detailLoading,setDetailLoading] = useState(false)
   const [chosenDoc,setChosenDoc] = useState('')
@@ -105,7 +105,11 @@ export default function App() {
   const [keys,setKeys] = useState<Record<string,boolean>>({})
   const [showOriginal,setShowOriginal]=useState(false)
   // Consent is deliberately session-only: a new browser session starts unpaid.
-  const [autoPaid,setAutoPaid]=useState(false)
+  const [autoPaid,setAutoPaid]=useState(()=>sessionStorage.getItem('tenderscout.card-autostart')==='allowed')
+  const setCardAutoStart=(allowed:boolean)=>{
+    sessionStorage.setItem('tenderscout.card-autostart',allowed?'allowed':'declined')
+    setAutoPaid(allowed)
+  }
   const attemptedCards=useRef(new Set<string>())
   const [cardNotice,setCardNotice]=useState("")
 
@@ -147,7 +151,7 @@ export default function App() {
     if(!["tender","planned_project"].includes(row.record_type))return
     const token=detailRequest.current
     try{
-      const state=await api<Pick<RecordRow,"viewed_at"|"shortlisted"|"card_attempted">>('/records/'+encodeURIComponent(row.record_id)+'/operator-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({is_project:project,viewed:true,shortlisted})})
+      const state=await api<Pick<RecordRow,"viewed_at"|"shortlisted"|"card_attempted"|"card_paid_attempted">>('/records/'+encodeURIComponent(row.record_id)+'/operator-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({is_project:project,viewed:true,shortlisted})})
       if(!state)return
       setPage(old=>old?{...old,items:old.items.filter(x=>!(view==="shortlist"&&x.record_id===row.record_id&&shortlisted===false)).map(x=>x.record_id===row.record_id?{...x,...state}:x)}:old)
       if(token===detailRequest.current)setSelected(old=>old&&old.result.row.record_id===row.record_id?{...old,result:{...old.result,row:{...old.result.row,...state}}}:old)
@@ -205,21 +209,27 @@ export default function App() {
   const selectedRevision=selected?.result.revision_hash
   useEffect(()=>{
     if(!selected||detailLoading||submitting||!selectedRevision)return
-    if(!autoPaid){setCardNotice('Автоматический платный анализ отключён. Разрешите его в AI-агенте или обновите карточку вручную.');return}
     const r=selected.result.row
     if(!["tender","planned_project"].includes(r.record_type))return
-    if(r.card_attempted||r.presentation_ru)return
-    if(jobs.some(j=>j.record_id===r.record_id&&(j.action==='card_paid'||j.action==='card_free')&&j.revision_hash===selectedRevision))return
+    if(r.card_paid_attempted||(r.presentation_ru?.agent_status==='completed'&&r.presentation_ru.documents_complete))return
+    if(jobs.some(j=>j.record_id===r.record_id&&j.action==='card_paid'&&j.revision_hash===selectedRevision&&['queued','running','success'].includes(j.status)))return
     if(jobActive){setCardNotice("Ожидание завершения текущей задачи…");return}
     if(!keys.OPENAI_API_KEY){setCardNotice("OpenAI: проверьте локальный API-ключ.");return}
     if(!budget)return
     if(budget.stop_reason||budget.remaining_reserved_budget_usd<=0){setCardNotice("Лимит AI исчерпан или сработала защита бюджета. Сохранённые данные доступны.");return}
+    if(!autoPaid){
+      const firstOpen = sessionStorage.getItem('tenderscout.card-autostart')===null
+      const allowed = firstOpen&&window.confirm(t('Запускать проверку OpenAI при открытии карточки? Общий лимит на анализ и перевод — $1.'))
+      if(firstOpen)setCardAutoStart(allowed)
+      if(!allowed)setCardNotice('Автоматическая проверка выключена. Её можно включить в AI-агенте.')
+      return
+    }
     const key=r.record_id+":"+selectedRevision
     if(attemptedCards.current.has(key))return
     attemptedCards.current.add(key)
     setCardNotice("AI автоматически готовит русский перевод, проверку и документы.")
     void startJob("card_paid",r.record_id,undefined,r.record_type==="planned_project",true)
-  },[autoPaid,selectedId,selectedRevision,detailLoading,jobActive,submitting,keys,budget,selected?.result.row.card_attempted,selected?.result.row.presentation_ru])
+  },[autoPaid,selectedId,selectedRevision,detailLoading,jobActive,submitting,keys,budget,selected?.result.row.card_paid_attempted,selected?.result.row.presentation_ru?.agent_status,selected?.result.row.presentation_ru?.documents_complete,jobs])
   const lastCardJob=jobs.find(j=>j.record_id===selectedId&&(!j.revision_hash||j.revision_hash===selectedRevision)&&(j.action==="card_free"||j.action==="card_paid"))
   const cardRunning=!!lastCardJob&&['queued','running'].includes(lastCardJob.status)
   const progress=lastCardJob?.document_progress
@@ -272,12 +282,14 @@ export default function App() {
       : <div className="table-wrap"><table className="table"><thead><tr>
           <th>{t("Проект / предмет закупки")}</th><th>{t("Страна")}</th><th>{t("Источник")}</th>
           <th>{_isPlan?t('Этап'):t('Срок подачи / этап')}</th><th>{t("Статус")}</th><th>{t("Контакты")}</th><th></th>
-        </tr></thead><tbody>{rows.map(row=><tr key={row.record_id} style={row.viewed_at?{backgroundColor:'#edf3f3'}:undefined}>
+        </tr></thead><tbody>{rows.map(row=><tr key={row.record_id} className={row.deadline_display_elapsed?'deadline-elapsed':row.viewed_at?'row-viewed':undefined}>
           <td className="title-cell"><button className="link-title" onClick={()=>openDetail(row)}>
             {displayCard(row,language)?.title_ru||row.title_original||t('Без названия')}</button><div className="tiny">{displayCard(row,language)?.summary_ru?.slice(0,110)|| (row.commercial_subject&&row.commercial_subject!==row.title_original?row.commercial_subject:row.buyer||row.description?.slice(0,75)||t('Заказчик не указан'))}</div></td>
           <td>{t(COUNTRIES[row.country||'']||row.country||'—')}</td>
           <td><span className="pill">{row.source_id||'—'}</span></td>
-          <td className="numeric">{['planned_project','reported_plan','quarantine_plan'].includes(row.record_type) ? (row.planned_completion_text||t('Закупка не объявлена')) : date(row.bid_deadline||row.deadline_display_date)}{row.record_type==='tender'&&row.deadline_display_time&&<div className="tiny">{row.deadline_display_time} {row.deadline_display_timezone||t('зона не указана')}</div>}</td>
+          <td className="numeric">{['planned_project','reported_plan','quarantine_plan'].includes(row.record_type) ? (row.planned_completion_text||t('Закупка не объявлена')) : date(row.deadline_display_date||row.bid_deadline)}{row.record_type==='tender'&&row.deadline_display_time&&<div className="tiny">{row.deadline_display_time} {row.deadline_display_timezone||t('зона не указана')}</div>}
+            {row.deadline_display_elapsed&&<div className="pill red">{t('Срок прошёл')}</div>}
+            {row.deadline_display_status==='document_date_current_unverified'&&<div className="tiny">{t('Дата из документа · актуальность не подтверждена')}</div>}</td>
           <td>{tag(row.sales_status||row.pipeline_bucket,row.central_decision)}{row.shortlisted&&<div className="tiny">{t("Отобрана")}</div>}{row.viewed_at&&<div className="tiny">{t("Просмотрена")}</div>}</td>
           <td>{row.contact_verified?<span className="pill green"><CheckCircle2 size={12}/> {t("Проверен")}</span>
             :<span className="quiet">{t("Не подтверждён")}</span>}</td>
@@ -403,7 +415,9 @@ export default function App() {
               {s.planning&&<span>{s.planning} {t("· планирование")}</span>}
               {s.planning_extra&&<span>{s.planning_extra} {t("· проекты WB")}</span>}</div>
             <div className="quiet">{s.latest.some(x=>x)?t('Есть сохранённые наблюдения'):t('Ещё нет записанных запусков')}</div>
-            {s.latest.filter(x=>x).map(x=><div className="split-item" key={x!.source_id}><span className="tiny">{x!.source_id} · {date(x!.checked_at)}</span>
+            {s.latest.filter(x=>x).map(x=><div className="split-item" key={x!.source_id}><span className="tiny">{x!.source_id} · {date(x!.checked_at)}
+                {x!.metrics?.records_seen!==undefined&&<><br/>{t('Проверено записей')}: {x!.metrics.records_seen} · {t('Подошло')}: {x!.metrics.future_project_candidates??x!.metrics.records_emitted??'—'}</>}
+              </span>
               {tag(x!.run_status||x!.status)}</div>)}
           </article>)}</div>
         </>}
@@ -434,7 +448,7 @@ export default function App() {
             <div className="split-list">{['inspect_tender','inspect_document','extract_image_text','translate_and_extract',
             'verify_status_and_deadline','search_official_contact','assess_commercial_relevance','browse_official_source'].map(name=>
               <div className="split-item" key={name}><span className="title">{name}</span><span className="pill green">{t("Подключён в backend")}</span></div>)}</div>
-            <label className="check"><input type="checkbox" checked={autoPaid} onChange={e=>{if(!e.target.checked){setAutoPaid(false);return}if(window.confirm(t('Разрешить автоматический платный анализ в этой сессии? Общий локальный лимит $1 не сбрасывается.')))setAutoPaid(true)}}/> {t("Разрешить автоматический платный анализ")}</label>
+            <label className="check"><input type="checkbox" checked={autoPaid} onChange={e=>{if(!e.target.checked){setCardAutoStart(false);return}if(window.confirm(t('Разрешить автоматический платный анализ в этой сессии? Общий локальный лимит $1 не сбрасывается.')))setCardAutoStart(true)}}/> {t("Разрешить автоматический платный анализ")}</label>
             <div className="note">{t("Автоматический анализ включается только с согласия пользователя. Повторный просмотр готовой карточки не запускает AI.")}</div>
 <div className="note">{t("Общий локальный резерв:")} {"$"+(budget?.reserved_usd||0).toFixed(4)} {t("/ $1.0000. Оценка токенов:")} {"$"+(budget?.estimated_standard_usd||0).toFixed(6)}{t(". Новый запуск не сбрасывает лимит.")} {budget?.stop_reason&&t("Платный режим остановлен защитой бюджета.")}</div>
 <div className="footer-note">{t("Ключи только в локальном .env: SAM")} {keys.SAM_API_KEY?"✓":"—"}, OpenAI {keys.OPENAI_API_KEY?"✓":"—"}{t(". Автоматический анализ ограничен общим резервом $1.")}</div>
@@ -487,7 +501,7 @@ export default function App() {
               <div><div className="meta-label">{t("Заказчик")}</div><div className="meta-value">{selected.result.row.buyer||t('Не указан')}</div></div>
               <div><div className="meta-label">{t("Срок подачи")}</div><div className="meta-value">
                 {selected.result.row.record_type==='planned_project'?t('Закупка не опубликована'):
-                  date(selected.result.row.bid_deadline||selected.result.row.deadline_display_date||selected.docs?.document_schedule?.candidate?.deadline_date_proposed)}{!selected.result.row.bid_deadline&&!selected.result.row.deadline_display_date&&selected.docs?.document_schedule?.candidate&&<div className="tiny">{t("Из документа · требует проверки актуальности")}</div>}</div></div>
+                  date(selected.result.row.deadline_display_date||selected.result.row.bid_deadline||selected.docs?.document_schedule?.candidate?.deadline_date_proposed)}{!selected.result.row.bid_deadline&&!selected.result.row.deadline_display_date&&selected.docs?.document_schedule?.candidate&&<div className="tiny">{t("Из документа · требует проверки актуальности")}</div>}</div></div>
               {selected.docs?.document_schedule?.next_event&&<div><div className="meta-label">{t("Ближайший известный этап")}</div><div className="meta-value">{date(selected.docs.document_schedule.next_event.deadline_date_proposed)} {selected.docs.document_schedule.next_event.deadline_time_proposed||''}</div><div className="tiny">{t("Не обязательно срок подачи предложений")}</div></div>}
               <div><div className="meta-label">{t("Официальный источник")}</div><div className="meta-value">
                 {selected.result.row.official_url?<a href={selected.result.row.official_url} target="_blank" rel="noreferrer">

@@ -10,24 +10,30 @@ from collectors.common.runtime import SourceError, utc
 HOME='https://procurement.mea.or.th'
 SEARCH=HOME+'/Procurement/Search'
 MONTHS={'ม.ค.':1,'ก.พ.':2,'มี.ค.':3,'เม.ย.':4,'พ.ค.':5,'มิ.ย.':6,'ก.ค.':7,'ส.ค.':8,'ก.ย.':9,'ต.ค.':10,'พ.ย.':11,'ธ.ค.':12}
+MONTHS.update({month: number for number, month in enumerate(
+    ('มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน',
+     'กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'), 1)})
+THAI_DATE = re.compile(r'(\d{1,2})\s+('+'|'.join(map(re.escape, MONTHS))+r')\s+(\d{4}|\d{2})(?!\d)')
 def thai_date(value,clock=None):
     value=str(value).translate(str.maketrans('๐๑๒๓๔๕๖๗๘๙','0123456789'))
-    m=re.search(r'(\d{1,2})\s+('+'|'.join(re.escape(k) for k in MONTHS)+r')\s+(\d{2,4})',value)
+    m=THAI_DATE.search(value)
     if not m:return None
     year=int(m[3]);year=year+2500 if year<100 else year;year=year-543 if year>=2400 else year
-    hh,mm=map(int,(clock or '00:00').split(':'))
-    return datetime(year,MONTHS[m[2]],int(m[1]),hh,mm,tzinfo=timezone(timedelta(hours=7))).isoformat()
+    try:
+        hh,mm=map(int,(clock or '00:00').split(':'))
+        return datetime(year,MONTHS[m[2]],int(m[1]),hh,mm,tzinfo=timezone(timedelta(hours=7))).isoformat()
+    except (ValueError, TypeError):
+        return None
 
 def submission_schedule(value):
     """Explicit bid schedule field only: one date and a clear closing clock."""
     value=str(value or '').translate(str.maketrans('๐๑๒๓๔๕๖๗๘๙','0123456789'))
-    dates=list(re.finditer(r'(\d{1,2})\s+('+'|'.join(re.escape(k) for k in MONTHS)+r')\s+(\d{2,4})',value))
+    dates=list(THAI_DATE.finditer(value))
     if len(dates)!=1:return None
     clocks=list(re.finditer(r'(?<!\d)\d{1,2}:\d{2}(?!\d)',value))
     if len(clocks) not in (1,2):return None
     if len(clocks)==2 and not re.fullmatch(r'\s*(?:น\.?\s*)?(?:ถึง|-|–|—)\s*',value[clocks[0].end():clocks[1].start()]):return None
-    try:return thai_date(dates[0].group(0),clocks[-1].group(0))
-    except ValueError:return None
+    return thai_date(dates[0].group(0),clocks[-1].group(0))
 
 def listing(options,partition):return SEARCH+'?'+urlencode(dict(start=0,length=min(options.get('page_size',100),100),draw=1))
 def loader(fetch,url):
