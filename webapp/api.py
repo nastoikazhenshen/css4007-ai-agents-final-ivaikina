@@ -30,6 +30,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from integration.unified_registry import UnifiedRegistry
 from agent.card_presentation import cache_rows
+from agent.document_workbench import bundle_original
 from integration.operator_state import attach_state,update_state
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -328,11 +329,11 @@ def tender_documents(record_id: str):
             refs=json.loads((bundle/"source_refs.json").read_text(encoding="utf-8"))
             url=next((_safe_url(x.get("document_url")) for x in refs.get("links",[]) if isinstance(x,dict) and x.get("record_id")==record_id and _safe_url(x.get("document_url"))),None)
             if url:
-                original=bundle/"original.pdf"
-                import hashlib
-                if original.is_file() and not original.is_symlink() and original.stat().st_size<=20_000_000 and hashlib.sha256(original.read_bytes()).hexdigest()==bundle.name:
+                try:
+                    bundle_original(bundle)
                     schedule_documents.append({**info,"url":url})
-        local.append({"sha256": bundle.name, "pages": info.get("pages_total"),
+                except (OSError,ValueError,TypeError):pass
+        local.append({"sha256": bundle.name, "format":info.get("source_format","pdf"), "pages": info.get("pages_total"),
                       "extraction_complete": info.get("extraction_complete"),
                       "languages": info.get("ocr_langs"), "issues": info.get("issues", []),
                       "ocr_pages":sum(p.get("method")=="ocr" for p in info.get("pages",[])),
@@ -363,12 +364,11 @@ def _bound_bundle(record_id, digest):
 @app.get("/api/v1/tenders/{record_id}/documents/{digest}/original")
 def original(record_id: str, digest: str):
     bundle = _bound_bundle(record_id, digest)
-    file = bundle / "original.pdf"
-    if not file.is_file() or file.is_symlink():
-        raise HTTPException(404, "Оригинал не найден")
-    import hashlib
-    if file.stat().st_size>20_000_000 or hashlib.sha256(file.read_bytes()).hexdigest()!=digest:raise HTTPException(409,"Хэш оригинала не совпадает")
-    return FileResponse(file, media_type="application/pdf", headers={"Cache-Control": "no-store"})
+    try:file=bundle_original(bundle)
+    except (OSError,ValueError,TypeError):raise HTTPException(409,"Хэш оригинала не совпадает")
+    headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}
+    if file.suffix==".pdf":return FileResponse(file,media_type="application/pdf",headers=headers)
+    return FileResponse(file,media_type="application/octet-stream",filename=file.name,headers=headers)
 
 
 @app.get("/api/v1/tenders/{record_id}/documents/{digest}/text")
@@ -377,6 +377,8 @@ def document_text(record_id: str, digest: str, target: Literal["original", "ru",
     path = bundle / ("extracted.json" if target == "original" else f"translated_{target}.json")
     if not path.is_file() or path.is_symlink():
         raise HTTPException(404, "Текст пока не подготовлен")
+    try:bundle_original(bundle)
+    except (OSError,ValueError,TypeError):raise HTTPException(409,"Хэш оригинала не совпадает")
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("source_sha256") != digest:
         raise HTTPException(409, "Хэш оригинала не совпадает")

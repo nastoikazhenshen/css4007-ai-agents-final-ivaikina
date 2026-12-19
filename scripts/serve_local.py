@@ -15,6 +15,8 @@ def load_local_keys(path):
     if not os.environ.get('SAM_API_KEY') and os.environ.get('SAM_GOV_API_KEY'):
         os.environ['SAM_API_KEY']=os.environ['SAM_GOV_API_KEY']
 def main():
+    os.environ['LANGSMITH_TRACING']='false'
+    os.environ['LANGCHAIN_TRACING_V2']='false'
     load_local_keys(ROOT/'.env')
     import uvicorn
     uvicorn.run('webapp.api:app',host='127.0.0.1',port=8000,workers=1)

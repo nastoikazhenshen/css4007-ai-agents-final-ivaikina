@@ -138,7 +138,13 @@ def extract(path,*,max_members=100,max_member_bytes=32_000_000,max_total_bytes=1
                         pdf(body,'ZIP member: '+member)
                     elif not office(body,'ZIP member: '+member):issues.append(dict(locator=member,reason='missing_office_structure'))
         except (zipfile.BadZipFile,RuntimeError,NotImplementedError) as e:issues.append(dict(locator='ZIP',reason='invalid_or_unsupported_archive',error=type(e).__name__))
-    else:issues.append(dict(locator=path.name,reason='unsupported_document_format'))
+    else:
+        from collectors.common.document_formats import document_kind,extract_other
+        if path.stat().st_size>max_total_bytes:return dict(parts=[],issues=[dict(locator=path.name,reason='byte_budget')],complete=False)
+        kind=document_kind(path.read_bytes(),path.suffix.lower().lstrip('.'))
+        if kind in ('doc','xls','html'):
+            return extract_other(path,kind,max_text_chars=max_text_chars,max_rows=max_rows,max_columns=max_columns,max_cells=max_cells)
+        issues.append(dict(locator=path.name,reason='unsupported_document_format'))
     return dict(parts=parts,issues=issues,complete=not issues)
 
 

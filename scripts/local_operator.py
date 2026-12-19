@@ -1,5 +1,8 @@
 """Local bounded operations over the existing registry, agent and workbench."""
 import argparse,json,os,re,hashlib
+# Local research must not send private traces to external observability services.
+os.environ['LANGSMITH_TRACING']='false'
+os.environ['LANGCHAIN_TRACING_V2']='false'
 from pathlib import Path
 from integration.unified_registry import UnifiedRegistry
 from integration.sales_priority import SALES_RANK
@@ -12,7 +15,7 @@ from agent.research_graph import run_research_graph
 from agent.card_presentation import cache_rows,revision,store,generate,storage_id,CardOutputError,parse_json_object,localize_english,localization_hash
 from agent.openrouter_client import ProviderError,ModelUnavailable,MissingKey
 from agent.tools_impl import TenderTools
-from agent.document_workbench import prepare_pdf,store_tender_binding,translate_bundle,OpenAIPageTranslator
+from agent.document_workbench import prepare_pdf,prepare_document,bundle_original,store_tender_binding,translate_bundle,OpenAIPageTranslator
 
 LANGS={'ID':'ind','TH':'tha','TR':'tur','US':'eng','MX':'spa','BR':'por','AR':'spa','PE':'spa'}
 
@@ -84,10 +87,8 @@ def prepare_documents(args,report):
         row=next((x for x in db.inventory(record_ids=(args.record_id,)) if x['record_id']==args.record_id and x['record_type']=='tender'),None)
         if not row:raise ValueError('unknown_tender')
         for url,path in list(verified_local_documents(db,args.record_id,args.captures).items())[:3]:
-            with path.open('rb') as fh:
-                if fh.read(4)!=b'%PDF':continue
             lang=LANGS[row['country']]
-            data,bundle=prepare_pdf(path,args.documents,ocr_langs=lang if lang=='eng' else lang+'+eng',max_pages=40)
+            data,bundle=prepare_document(path,args.documents,ocr_langs=lang if lang=='eng' else lang+'+eng',max_pages=40)
             store_tender_binding(bundle,args.record_id,url)
             report['records'].append({'sha256':data['source_sha256'],'pages_total':data['pages_total'],'pages_processed':data['pages_processed'],'complete':data['extraction_complete']})
             save(args.out,report)
@@ -101,7 +102,7 @@ class LocalTranslator(OpenAIPageTranslator):
 def translate_document(args,report):
     if not re.fullmatch(r'[0-9a-f]{64}',args.digest or ''):raise ValueError('invalid_document_id')
     bundle=Path(args.documents).resolve()/args.digest
-    refs=bundle/'source_refs.json';original=bundle/'original.pdf'
+    refs=bundle/'source_refs.json';original=bundle_original(bundle)
     if bundle.is_symlink() or refs.is_symlink() or original.is_symlink() or not refs.is_file() or not original.is_file():raise ValueError('invalid_document_binding')
     links=json.loads(refs.read_text(encoding='utf-8')).get('links',[])
     if not any(x.get('record_id')==args.record_id for x in links if isinstance(x,dict)):raise ValueError('unbound_document')
@@ -181,7 +182,9 @@ def process_card(args,report):
             errors.append({'stage':stage,'reason':safe_failure(exc)})
             report['stage_errors']=errors
             save(args.out,report)
-        def fetch_pdfs(urls):
+        def fetch_documents(urls):
+            from collectors.common.document_formats import document_kind
+            from urllib.parse import urlsplit
             from agent.official_research import SourcePolicy,OfficialReader
             policy=SourcePolicy.load((canonical.get('source') or {}).get('source_id') or canonical.get('source_id',''))
             reader=OfficialReader(policy,max_requests=2,max_bytes=8_000_000)
@@ -191,8 +194,10 @@ def process_card(args,report):
                     if not url or url in docs or not policy.permitted(url):continue
                     try:
                         blob=reader.get(url)
-                        if not blob['content'].startswith(b'%PDF'):continue
-                        path=Path(args.captures)/'operator_pdf'/blob['sha256']/'original.pdf'
+                        kind=document_kind(blob['content'],Path(urlsplit(url).path).suffix.lower().lstrip('.'))
+                        if kind=='unsupported':
+                            failure('document_download',ValueError('unsupported_document_format'));continue
+                        path=Path(args.captures)/'operator_documents'/blob['sha256']/('original.'+kind)
                         path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(blob['content'])
                         docs[url]=path
                     except Exception as exc:failure('document_download',exc)
@@ -214,11 +219,11 @@ def process_card(args,report):
                 canonical=db.get_enriched(rid)
             except Exception as exc:failure('official_source',exc)
             stage('document_download')
-            try:fetch_pdfs([d.get('url') for d in canonical.get('documents') or []])
+            try:fetch_documents([d.get('url') for d in canonical.get('documents') or []])
             except Exception as exc:failure('document_download',exc)
         else:
             # A plan may itself be a PDF; no procurement deadline is inferred.
-            try:fetch_pdfs([canonical.get('official_plan_url')])
+            try:fetch_documents([canonical.get('official_plan_url')])
             except Exception as exc:failure('document_download',exc)
         try:
             stage('provider')
@@ -252,7 +257,7 @@ def process_card(args,report):
                     browser_urls=run.get('browser_discovered_documents') or []
                     if browser_urls:
                         stage('document_download')
-                        try:fetch_pdfs(browser_urls)
+                        try:fetch_documents(browser_urls)
                         except Exception as exc:failure('document_download',exc)
                     excerpts=run.get('research_evidence') or []
                     review=db.review_ai_facts(rid,run.get('facts_model_proposed'),tool_evidence=excerpts,model=model) if is_tender else {}
@@ -276,13 +281,11 @@ def process_card(args,report):
             doc_progress('waiting' if docs else 'unavailable' if expected else 'none',total_documents=expected)
             for number,(url,path) in enumerate(list(docs.items())[:2],1):
                 try:
-                    with path.open('rb') as fh:
-                        if fh.read(4)!=b'%PDF':complete=False;continue
                     lang=LANGS[row['country']]
                     def page_progress(state,page,total):
                         doc_progress(state,document=number,page=page,pages_total=total,total_documents=len(docs))
                     doc_progress('extracting',document=number,total_documents=len(docs))
-                    data,bundle=prepare_pdf(path,args.documents,ocr_langs=lang if lang=='eng' else lang+'+eng',max_pages=40,progress=page_progress)
+                    data,bundle=prepare_document(path,args.documents,ocr_langs=lang if lang=='eng' else lang+'+eng',max_pages=40,progress=page_progress)
                     if is_tender:store_tender_binding(bundle,rid,url)
                     technical_documents.append({**data,'url':url})
                     prepared.append((number,data,bundle))

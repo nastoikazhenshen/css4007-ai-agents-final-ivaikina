@@ -30,13 +30,13 @@ export type Job = {stage?:string;document_progress?:DocumentProgress;revision_ha
   created_at:string;finished_at?:string;message?:string;returncode?:number}
 export type RecordDetail = {row:RecordRow;canonical:Record<string,unknown>|null;
   evidence:unknown[];research:unknown[];raw?:Record<string,unknown>;revision_hash?:string}
-export type DocumentInfo = {sha256:string;pages:number;extraction_complete:boolean;
+export type DocumentInfo = {sha256:string;format?:string;pages:number;extraction_complete:boolean;
   languages?:string;issues:unknown[];translation_ru:boolean;translation_en:boolean;ocr_pages?:number;ocr_pages_complete?:number;translation_status?:string;translation_status_en?:string}
 export type DocumentDate={deadline_date_proposed:string|null;deadline_time_proposed?:string;calendar_days?:number;calculated?:boolean;anchor_date?:string;timezone_proposed:string;date_type:string;source_url:string;original_excerpt:string;page:number;method?:string;sha256:string}
 export type DocumentSchedule={observations:DocumentDate[];candidate?:DocumentDate|null;conflicting:boolean;pages_readable:number;pages_total:number;next_event?:DocumentDate|null}
 export type Documents = {document_schedule?:DocumentSchedule;official_documents:Array<{title:string;url?:string;kind?:string;access?:string}>;
   local_prepared:DocumentInfo[]}
-export type DocumentText = {data:{pages:Array<{page:number;text?:string;translation?:string;original?:string;
+export type DocumentText = {data:{pages:Array<{page:number;locator?:string;text?:string;translation?:string;original?:string;
   method?:string;status?:string;needs_review?:boolean}>;status?:string;quality_warnings?:unknown[]};
   machine_translation_unverified:boolean}
 

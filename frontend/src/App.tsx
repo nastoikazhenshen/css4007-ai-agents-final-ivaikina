@@ -520,7 +520,7 @@ export default function App() {
                 <span className="quiet">{t("Ссылка не подтверждена")}</span>}</div></div>)}
             {(selected.docs?.local_prepared||[]).map(d=><div key={d.sha256}>
               <div className="doc-row"><FileCheck2 size={19} color="#078c81"/><div className="grow">
-                <div className="meta-value">{t("Локальный PDF ·")} {d.pages||0} {t("стр. ·")} {d.languages||t('язык не указан')}</div>
+                <div className="meta-value">{(language==="en"?"Local ":"Локальный ")+(d.format||"pdf").toUpperCase()} · {d.pages||0} {d.format&&d.format!=="pdf"?(language==="en"?"sections ·":"разделов ·"):t("стр. ·")} {d.languages||t('язык не указан')}</div>
                 <span className="quiet">{d.extraction_complete?t('Текст извлечён'):t('Извлечение текста не завершено')} · {d.ocr_pages?`OCR ${d.ocr_pages_complete||0}/${d.ocr_pages} стр.`:d.ocr_pages===0?t('OCR не требовался'):t('Метод не указан')} · {(language==='en'?d.translation_status_en:d.translation_status)==='completed_unverified'?t('Перевод готов'):(language==='en'?d.translation_en:d.translation_ru)?t('Перевод частичный'):t('Перевод не готов')}</span></div>
                 <button className="btn small" onClick={()=>selectDocument(selected.result.row.record_id,d.sha256,language)}>
                   {t('Читать')} <ChevronRight size={13}/></button></div>
@@ -533,10 +533,11 @@ export default function App() {
                 </div>
                 {documentLanguage!=='original'&&!(documentLanguage==='en'?d.translation_en:d.translation_ru)&&<button className="btn small" disabled={submitting||jobActive||!keys.OPENAI_API_KEY} onClick={()=>void startJob('translate_document_paid',selected.result.row.record_id,d.sha256,false,false,false,documentLanguage)}>{language==='en'?'Prepare translation':'Подготовить перевод'}</button>}
                 <div className="note">{t("Машинный перевод не является источником официальных фактов. Сверяйте с PDF.")}</div>
-                <div className="reader">{documentLanguage==='original'&&<iframe title={t("Оригинальный документ")}
+                <div className="reader">{documentLanguage==='original'&&(!d.format||d.format==='pdf')&&<iframe title={t("Оригинальный документ")}
                   src={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+d.sha256+'/original'} />}
+                  {documentLanguage==='original'&&d.format&&d.format!=='pdf'&&<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+d.sha256+'/original'} download>{language==='en'?'Download original file':'Скачать оригинал'}</a>}
                   <div className="reader-text">{documentText?documentText.data.pages.map((p,i)=>
-                    <div key={i}><h4>{t("Страница")} {p.page} · {p.status||p.method||t('текст')}</h4>
+                    <div key={i}><h4>{p.locator||t("Страница")+" "+p.page} · {p.status||p.method||t('текст')}</h4>
                       <p>{(documentLanguage==='original'?p.text:p.translation)||t('Перевод страницы ещё не подготовлен.')}</p></div>)
                     :<p>{documentLanguage==='ru'?t('Русский перевод ещё не готов. Выберите оригинал, если он нужен до завершения обработки.'):t('Текст загружается или пока не подготовлен.')}</p>}</div></div>
               </>}

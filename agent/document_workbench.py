@@ -153,6 +153,91 @@ def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
     return result,bundle
 
 
+def bundle_original(bundle, *, verify=True):
+    """Resolve only an allowlisted fixed original filename, never an arbitrary path."""
+    bundle=Path(bundle)
+    meta=read_json(bundle/"extracted.json")
+    name=meta.get("original_file","original.pdf")
+    if not isinstance(name,str) or not re.fullmatch(r"original\.(pdf|docx|doc|xlsx|xls|html|png|jpg|zip)",name):
+        raise ValueError("unsupported_original_filename")
+    path=bundle/name
+    if path.is_symlink() or not path.is_file() or path.stat().st_size>20_000_000:
+        raise ValueError("original_unavailable")
+    if verify and sha(path.read_bytes())!=bundle.name:
+        raise ValueError("source_hash_mismatch")
+    return path
+
+
+def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None):
+    """Uniform immutable bundle for PDF, Office, HTML, image and safe ZIP text."""
+    from collectors.common.document_formats import document_kind
+    from collectors.common.document_text import extract,text_sections
+    source=Path(source)
+    if not source.is_file() or source.is_symlink() or source.stat().st_size>20_000_000:
+        raise ValueError("document_unavailable_or_byte_budget")
+    body=source.read_bytes()
+    kind=document_kind(body,source.suffix.lower().lstrip("."))
+    if kind=="pdf":
+        return prepare_pdf(source,root,ocr_langs=ocr_langs,max_pages=max_pages,progress=progress)
+    if kind=="unsupported":raise ValueError("unsupported_document_format")
+    if not re.fullmatch(r"[a-z]{3}(?:\+[a-z]{3}){0,8}",ocr_langs):raise ValueError("invalid_ocr_languages")
+    digest=sha(body);bundle=Path(root)/digest;bundle.mkdir(parents=True,exist_ok=True,mode=0o700)
+    original=bundle/("original."+kind)
+    if original.is_symlink():raise ValueError("unsafe_original")
+    if not original.exists():
+        with tempfile.NamedTemporaryFile(dir=bundle,delete=False) as f:
+            os.chmod(f.name,0o600);f.write(body);tmp=f.name
+        os.replace(tmp,original)
+    elif sha(original.read_bytes())!=digest:raise ValueError("source_hash_mismatch")
+    cached=bundle/"extracted.json"
+    if cached.is_file():
+        old=read_json(cached)
+        if old.get("source_sha256")==digest and old.get("ocr_langs")==ocr_langs and old.get("extraction_complete") is True:
+            if progress:progress("cached",old.get("pages_processed",0),old.get("pages_total",0))
+            return old,bundle
+    pages=[];issues=[]
+    if kind in ("png","jpg"):
+        from PIL import Image
+        import io
+        if progress:progress("ocr",1,1)
+        try:
+            with Image.open(io.BytesIO(body)) as im:
+                if im.width*im.height>8_000_000:raise ValueError("ocr_pixel_budget")
+                im.verify()
+            # Same local OCR path used by PDF; no model or network.
+            with Image.open(io.BytesIO(body)) as im:
+                output=io.BytesIO();im.convert("RGB").save(output,format="PNG")
+            class Pixels:
+                def tobytes(self,fmt):return output.getvalue()
+            text,reason=_ocr(Pixels(),ocr_langs,20)
+            if reason or not (text or "").strip():issues.append({"reason":reason or "ocr_no_text"})
+            if len(text or "")>12000:issues.append({"reason":"page_text_budget"})
+            pages.append({"page":1,"locator":"Original image","text":(text or "")[:12000],
+                          "method":"ocr","complete":not issues,"needs_review":True})
+        except Exception as exc:issues.append({"reason":"image_extraction_failed","error_type":type(exc).__name__})
+        total=1
+    else:
+        result=extract(original,max_pages=max_pages,max_total_bytes=20_000_000,max_member_bytes=8_000_000,max_text_chars=200000)
+        issues.extend(result.get("issues",[]))
+        parts=[s for p in result.get("parts",[]) for s in text_sections(p)]
+        total=len(parts)
+        if total>max_pages:issues.append({"reason":"section_budget"})
+        for i,part in enumerate(parts[:max_pages],1):
+            if progress:progress("extracting",i,total)
+            text=part.get("text") or ""
+            complete=bool(text.strip()) and len(text)<=50000 and not part.get("needs_ocr")
+            if not complete:issues.append({"reason":"section_incomplete","locator":part.get("locator")})
+            pages.append({"page":i,"locator":part.get("locator"),"text":text[:50000],
+                          "method":"embedded_text","complete":complete,"needs_review":not complete})
+    result={"version":VERSION,"source_sha256":digest,"source_format":kind,
+            "original_filename":source.name,"original_file":original.name,
+            "ocr_langs":ocr_langs,"pages_total":total,"pages_processed":len(pages),
+            "extraction_complete":bool(pages) and len(pages)==total and not issues and all(p["complete"] for p in pages),
+            "pages":pages,"issues":issues,"official_evidence":False}
+    atomic_json(cached,result)
+    return result,bundle
+
+
 def split_text(text,maximum=2200):
     if not 300<=maximum<=5000:
         raise ValueError("chunk_budget_invalid")
@@ -233,8 +318,9 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
     if extracted.get("version")!=VERSION:
         raise ValueError("unrecognized_extraction_version")
     source=extracted.get("source_sha256")
-    if not isinstance(source,str) or not re.fullmatch(r"[0-9a-f]{64}",source) or sha((bundle/"original.pdf").read_bytes())!=source:
+    if not isinstance(source,str) or not re.fullmatch(r"[0-9a-f]{64}",source) or bundle.name!=source:
         raise ValueError("source_hash_mismatch")
+    bundle_original(bundle)
     model=translator.model
     if not isinstance(model,str) or not re.fullmatch(r"[A-Za-z0-9_.-]{2,80}",model):
         raise ValueError("unsafe_model_identifier")
@@ -305,6 +391,9 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
                               "original":pending["text"],"translation":None,
                               "method":pending["method"],"needs_review":True})
             break
+    locators={p["page"]:p.get("locator") for p in extracted["pages"]}
+    for p in pages:
+        if locators.get(p["page"]):p["locator"]=locators[p["page"]]
     all_done=(extracted["extraction_complete"] and len(pages)==extracted["pages_total"]
               and all(p["status"]=="translated" for p in pages))
     result={"version":VERSION,"source_sha256":source,"model":model,"target":target,
@@ -348,8 +437,10 @@ a{color:#0756a8}small{color:#566}@media(max-width:900px){main{grid-template-colu
 @media print{iframe,details,header a{display:none}main{display:block}article{max-height:none}section{break-inside:avoid}body{background:#fff}}</style></head><body>'''
     document+='<header><h1>'+title+'</h1><p><strong>Not an official document. Translation and OCR require human review. / Неофициальный перевод; проверьте по оригиналу.</strong></p>'
     document+='<p>Status: '+html.escape(result["status"])+' · Source SHA-256: '+html.escape(result["source_sha256"])+'</p>'
-    document+='<p><a href="original.pdf">Open original PDF / Открыть оригинал</a> · Print → Save as PDF / Печать → Сохранить PDF</p></header>'
-    document+='<main><iframe src="original.pdf" title="Original PDF"></iframe><article>'+"".join(blocks)+'</article></main></body></html>'
+    name=bundle_original(bundle).name
+    document+='<p><a href="'+name+'" download>Original file / Оригинал</a></p></header>'
+    preview='<iframe src="original.pdf" title="Original PDF"></iframe>' if name=="original.pdf" else ''
+    document+='<main>'+preview+'<article>'+"".join(blocks)+'</article></main></body></html>'
     path=bundle/f"translated_{result['target']}.html"
     with tempfile.NamedTemporaryFile("w",encoding="utf-8",dir=bundle,delete=False) as f:
         os.chmod(f.name,0o600);f.write(document);tmp=f.name
@@ -369,8 +460,7 @@ def store_tender_binding(bundle,record_id,official_document_url):
     if url.scheme!="https" or not url.hostname or url.username or url.password:
         raise ValueError("invalid_official_document_url")
     bundle=Path(bundle)
-    if not (bundle/"original.pdf").is_file():
-        raise ValueError("document_not_prepared")
+    bundle_original(bundle)
     path=bundle/"source_refs.json"
     old=read_json(path) if path.is_file() else {"links":[]}
     links=old["links"]
