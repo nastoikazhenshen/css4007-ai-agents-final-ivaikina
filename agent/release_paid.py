@@ -12,7 +12,7 @@ class ReleasePaidProvider(OpenAIProvider):
             raise ValueError("explicit_paid_authorization_required")
         budget = Budget(budget_path, limit="1.00")
         super().__init__(budget, enabled=True, **kwargs)
-        with budget.db:
+        with budget.lock, budget.db:
             budget.db.execute("""CREATE TABLE IF NOT EXISTS release_paid_audit
                 (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)""")
 
@@ -23,7 +23,7 @@ class ReleasePaidProvider(OpenAIProvider):
         finally:
             # A failed billable request still consumes its reservation. A crash
             # between reservation and audit is visible as an unmatched reservation.
-            with self.budget.db:
+            with self.budget.lock, self.budget.db:
                 for entry in self.ledger[before:]:
                     self.budget.db.execute("INSERT INTO release_paid_audit(payload) VALUES (?)",
                                            (json.dumps(entry, allow_nan=False),))
@@ -69,6 +69,7 @@ def safe_model_trace(entry):
         "calls": [{k:c.get(k) for k in ("model","usage","elapsed_seconds","cost_reported_usd",
                                       "finish_reason","native_tool_call_count")} for c in agent.get("calls",[])],
         "evidence_count": len(agent.get("research_evidence",[])),
+        "graph_trace": (agent.get("graph") or {}).get("trace", []),
         "verified_facts_accepted": review.get("accepted",0),
         "verified_facts_rejected": len(review.get("rejected",[])),
         "review_hash": review.get("review_hash")}

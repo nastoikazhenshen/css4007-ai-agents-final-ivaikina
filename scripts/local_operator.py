@@ -8,6 +8,7 @@ from agent.release_paid import ReleasePaidProvider,paid_snapshot,safe_model_trac
 from agent.openai_provider import MODEL
 from agent.openrouter_client import FREE_MODELS,OpenRouterClient
 from agent.orchestrator import BoundedOrchestrator,AgentLimits
+from agent.research_graph import run_research_graph
 from agent.card_presentation import cache_rows,revision,store,generate,storage_id,CardOutputError,parse_json_object
 from agent.openrouter_client import ProviderError,ModelUnavailable,MissingKey
 from agent.tools_impl import TenderTools
@@ -52,7 +53,7 @@ def research(args,report):
                     docs=verified_local_documents(db,rid,args.captures)
                     images=verified_local_contact_images(db,rid,args.captures)
                     agent=BoundedOrchestrator(client,limits=AgentLimits(max_actions=8,max_completions=9,max_tokens=32000,max_seconds=180,max_documents=3,max_cost_usd=1 if paid else 0))
-                    run=agent.run(tender,model,enable_network=True,documents=docs,root=args.captures,contact_images=images,
+                    run=run_research_graph(agent,tender,model,checkpoint_db=Path(args.reports)/'graph_checkpoints.sqlite3',enable_network=True,documents=docs,root=args.captures,contact_images=images,
                         research_goal='Prioritize official tender identity, overhead lines/insulators/fittings scope and current submission date. Contacts are optional. Use approved documents and OCR if needed; never invent facts.')
                     review=db.review_ai_facts(rid,run.get('facts_model_proposed'),tool_evidence=run.get('research_evidence') or [],model=model)
                     trace=safe_model_trace({'record_id':rid,'country':row['country'],'agent':run,'review':review})
@@ -247,7 +248,7 @@ def process_card(args,report):
                 try:
                     images=verified_local_contact_images(db,rid,args.captures) if is_tender else {}
                     agent=BoundedOrchestrator(client,limits=AgentLimits(max_actions=7 if is_tender else 5,max_completions=8 if is_tender else 6,max_tokens=28000 if is_tender else 20000,max_seconds=95 if is_tender else 70,max_documents=3 if is_tender else 1,max_cost_usd=1 if paid else 0))
-                    run=agent.run(canonical,model,enable_network=True,enable_browser=True,documents=docs,root=args.captures,contact_images=images,research_goal='If official metadata or documents are insufficient, use browse_official_source on the official page once, then inspect linked documents. Use inspect_tender and assess_commercial_relevance; inspect available technical documents and verify actual deadlines for tenders. Identify explicit or potential demand for industrial insulators and line fittings. Future projects are not open tenders. Contact is optional. Preserve original evidence; never invent facts.')
+                    run=run_research_graph(agent,canonical,model,checkpoint_db=Path(args.reports)/'graph_checkpoints.sqlite3',enable_network=True,enable_browser=True,documents=docs,root=args.captures,contact_images=images,research_goal='If official metadata or documents are insufficient, use browse_official_source on the official page once, then inspect linked documents. Use inspect_tender and assess_commercial_relevance; inspect available technical documents and verify actual deadlines for tenders. Identify explicit or potential demand for industrial insulators and line fittings. Future projects are not open tenders. Contact is optional. Preserve original evidence; never invent facts.')
                     browser_urls=run.get('browser_discovered_documents') or []
                     if browser_urls:
                         stage('document_download')

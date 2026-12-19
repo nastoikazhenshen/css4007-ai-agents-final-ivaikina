@@ -1,7 +1,7 @@
 """Opt-in Responses API adapter for the existing BoundedOrchestrator.
 No automatic retries, paid fallback, external tools or stored responses.
 """
-import os,json,time,sqlite3,urllib.request,urllib.error
+import os,json,time,sqlite3,urllib.request,urllib.error,threading
 from decimal import Decimal
 from pathlib import Path
 from .openrouter_client import Completion, MissingKey, ModelUnavailable, ProviderError
@@ -35,18 +35,20 @@ class Budget:
         self.limit=Decimal(str(limit))
         if not self.limit.is_finite() or not 0<self.limit<=1:raise ValueError('Budget must be within $1')
         Path(path).parent.mkdir(parents=True,exist_ok=True)
-        self.db=sqlite3.connect(path,timeout=20)
+        self.lock=threading.RLock()
+        self.db=sqlite3.connect(path,timeout=20,check_same_thread=False)
         self.db.execute('CREATE TABLE IF NOT EXISTS paid_reservations(id INTEGER PRIMARY KEY, micros INTEGER NOT NULL)')
         self.db.execute('CREATE TABLE IF NOT EXISTS paid_budget_stop(reason TEXT NOT NULL)')
         self.db.commit()
     def halt(self,reason):
-        with self.db:self.db.execute('INSERT INTO paid_budget_stop VALUES (?)',(reason,))
+        with self.lock, self.db:self.db.execute('INSERT INTO paid_budget_stop VALUES (?)',(reason,))
     def stopped(self):
-        return self.db.execute('SELECT reason FROM paid_budget_stop LIMIT 1').fetchone()
+        with self.lock:
+            return self.db.execute('SELECT reason FROM paid_budget_stop LIMIT 1').fetchone()
     def reserve(self,amount):
         if not amount.is_finite() or amount<=0:raise ValueError('Reservation must be positive and finite')
         micros=int((amount*1000000).to_integral_value(rounding='ROUND_CEILING'))
-        with self.db:
+        with self.lock, self.db:
             self.db.execute('BEGIN IMMEDIATE')
             if self.stopped():raise ProviderError('paid_budget_stopped')
             spent=self.db.execute('SELECT COALESCE(SUM(micros),0) FROM paid_reservations').fetchone()[0]

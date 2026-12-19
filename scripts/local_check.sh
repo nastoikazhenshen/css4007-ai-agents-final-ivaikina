@@ -6,6 +6,10 @@ PYTHON="${PYTHON:-.venv/bin/python}"
 # Never load .env for deterministic checks. Remove inherited credentials.
 unset OPENAI_API_KEY OPENROUTER_API_KEY SAM_API_KEY SAM_GOV_API_KEY GOOGLE_APPLICATION_CREDENTIALS GOOGLE_SHEETS_SPREADSHEET_ID
 export PYTHONNOUSERSITE=1
+export LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false
+unset LANGSMITH_API_KEY LANGCHAIN_API_KEY
+npm test
+REQUIRED_WEEK=17 npm run validate
 mkdir -p var
 work="$(mktemp -d "$PWD/var/local-check.XXXXXX")"
 echo "HEAD: $(git rev-parse HEAD)"
@@ -22,4 +26,5 @@ with sqlite3.connect(sys.argv[1]) as db:
     assert db.execute("SELECT count(*) FROM candidate_inbox").fetchone()[0] == 67
 print("SQLite integrity OK; 67 saved candidates.")
 PY
+(cd frontend && npm run build && npm test)
 echo "Local deterministic checks passed: $work"

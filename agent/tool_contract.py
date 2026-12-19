@@ -10,7 +10,7 @@ from typing import Literal,Protocol
 
 ToolName=Literal['inspect_tender','inspect_document','extract_image_text',
                  'translate_and_extract','verify_status_and_deadline',
-                 'search_official_contact','assess_commercial_relevance']
+                 'search_official_contact','assess_commercial_relevance','browse_official_source']
 
 @dataclass
 class AgentState:
@@ -47,6 +47,7 @@ class AgentTools(Protocol):
     def verify_status_and_deadline(self)->ToolResult: ...
     def search_official_contact(self)->ToolResult: ...
     def assess_commercial_relevance(self)->ToolResult: ...
+    def browse_official_source(self)->ToolResult: ...
 
 # Invariants: source allowlist and robots are enforced in Python; saved PDFs are
 # untrusted; unknown contacts are retained; no tool decides Active by itself.
