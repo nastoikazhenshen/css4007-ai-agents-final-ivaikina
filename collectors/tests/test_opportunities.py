@@ -243,6 +243,41 @@ def test_sidof_all_editions_and_hidden_cfe_scope():
     assert r['published_on']=='2026-11-20' and r['deadline_text'] is None
 
 
+def test_sidof_uses_mexico_publication_date_before_mexico_midnight():
+    from collectors.mexico import sidof
+    # Already 20 December in Almaty, still 19 December in Mexico City.
+    assert sidof.publication_day(datetime(2026,12,19,19,tzinfo=timezone.utc)).isoformat() == '2026-12-19'
+
+
+def test_sidof_researches_a_recent_notice_before_an_old_date_can_consume_its_budget(tmp_path):
+    requested_editions = []
+
+    def reply(request):
+        path = request.url.path
+        if path == '/robots.txt':
+            return httpx.Response(404)
+        if path.endswith('/nota/7'):
+            return httpx.Response(200, json={'messageCode':200,'Nota':{'codNota':7,
+                'cadenaContenido':'<p>Construcción línea aérea. CFE-0004-EXAMPLE-2026.</p>'}})
+        edition = path.rsplit('/',1)[-1]
+        requested_editions.append(edition)
+        row = dict(codNota=7,fecha=edition,titulo='Synthetic invitation',codOrgaDos='CFE')
+        return httpx.Response(200, json=dict(messageCode=200,
+            NotasMatutinas=[row] if edition=='17-12-2026' else [],
+            NotasVespertinas=[],NotasExtraordinarias=[]))
+
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        run, report = execute('mx_sidof',dict(start='2026-11-01',end='2026-12-19',
+                                             max_pages=3,request_interval=0,output=str(tmp_path)),client=client)
+
+    assert requested_editions == ['19-12-2026','18-12-2026','17-12-2026']
+    assert report['planned_partitions'] > report['attempted_partitions'] == 3
+    assert run['run_status'] == 'partial' and not run['coverage']['verified_complete']
+    assert json.loads(run['coverage']['next_cursor'])[0].endswith('/16-12-2026')
+    assert run['tenders'][0]['source_tender_id'] == '7'
+    assert run['tenders'][0]['raw_payload']['verification']['state'] == 'pending_verification'
+
+
 def test_sidof_publication_contact_does_not_create_current_status(tmp_path):
     from collectors.mexico import sidof
     row=dict(codNota=1,fecha='20-11-2026',titulo='Synthetic invitation',codOrgaDos='CFE')

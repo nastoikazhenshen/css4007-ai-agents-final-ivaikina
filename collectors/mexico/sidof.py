@@ -2,6 +2,7 @@
 import re
 import hashlib
 from datetime import date,datetime,timedelta
+from zoneinfo import ZoneInfo
 from lxml import html
 from collectors.common.pagination import Page
 from collectors.common.records import notice,text,EMAIL,evidenced_contacts
@@ -17,9 +18,18 @@ def _issuer(value):
         return value if value and value.casefold() != 'null' else None
     return None
 
+def publication_day(now=None):
+    zone = ZoneInfo('America/Mexico_City')
+    return (now.astimezone(zone) if now is not None else datetime.now(zone)).date()
+
+
 def partitions(options):
-    day=date.fromisoformat(options['start']);end=date.fromisoformat(options['end'])
-    while day<=end:yield day.isoformat();day+=timedelta(days=1)
+    start, day = date.fromisoformat(options['start']), date.fromisoformat(options['end'])
+    while day >= start:
+        yield day.isoformat()
+        day -= timedelta(days=1)
+
+
 def listing(options,partition):return API+'/'+date.fromisoformat(partition).strftime('%d-%m-%Y')
 def page(obj,url):
     if not isinstance(obj,dict) or obj.get('messageCode')!=200:raise SourceError('SIDOF daily service failed/invalid envelope','parse_error')

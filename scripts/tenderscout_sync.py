@@ -270,9 +270,15 @@ def collect(args):
                 # Publication-window sources use the historical end=today.
                 # Using end=today for PNCP silently hides tenders whose bid
                 # submission deadlines are in the future.
+                source_start=start
                 source_end=(today+timedelta(days=args.pncp_forward_days)).isoformat() if source=='br_pncp' else end
+                if source=='mx_sidof':
+                    from collectors.mexico.sidof import publication_day
+                    edition_day=publication_day()
+                    source_start=(edition_day-timedelta(days=args.lookback_days)).isoformat()
+                    source_end=edition_day.isoformat()
                 cmd=[sys.executable,'-m','collectors.run','--source',source,
-                     '--start',start,'--end',source_end,'--output',str(output/country),
+                     '--start',source_start,'--end',source_end,'--output',str(output/country),
                      '--document-limit',str(args.document_limit),
                      '--request-interval','1']
                 if scope_pages and source!='us_sam':
@@ -285,6 +291,8 @@ def collect(args):
                     cmd+=['--modalities','3','5','--source-time-budget',str(max(5,args.timeout_seconds-30)),
                           '--item-limit',str(min(args.item_limit,4)), '--item-max-pages','1',
                           '--document-list-limit','3','--resume']
+                if source=='mx_sidof':
+                    cmd+=['--source-time-budget',str(max(5,args.timeout_seconds-30))]
                 if source.endswith('_world_bank'):
                     cmd+=['--world-bank-current','--page-size','100','--resume','--source-time-budget',str(max(5,args.timeout_seconds-30))]
                 if source=='us_sam':

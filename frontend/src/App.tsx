@@ -386,7 +386,11 @@ export default function App() {
                 }
               }}>
                 <label className="field"><span>{t("Сбор по одной стране")}</span>
-                  <select value={collectionCountry} onChange={event=>setCollectionCountry(event.target.value)}>
+                  <select value={collectionCountry} onChange={event=>{
+                    const country=event.target.value
+                    setCollectionCountry(country)
+                    setCollectionLookback(country==='MX'?6:null)
+                  }}>
                     <option value="">{t("Выберите страну")}</option>
                     {Object.entries(COUNTRIES).map(([code,name])=><option key={code} value={code}>{t(name)}</option>)}
                   </select>

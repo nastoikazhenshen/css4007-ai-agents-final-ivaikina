@@ -33,7 +33,10 @@ def execute(source,options,*,client=None,state=None):
     elif source=='br_pncp':partitions=options.get('modalities') or [4,6]
     elif hasattr(adapter,'partitions'):partitions=list(adapter.partitions(options))
     else:partitions=[None]
-    for partition in partitions:
+    # SIDOF supplies one complete gazette day per page. Apply the page budget
+    # across days so a bounded run can still read the newest matching notices.
+    page_limit = options.get('max_pages') if source == 'mx_sidof' else None
+    for partition in partitions[:page_limit]:
         pager=None
         try:
             if source=='br_compras':
@@ -112,7 +115,9 @@ def execute(source,options,*,client=None,state=None):
             elif hasattr(adapter,'enrich'):adapter.enrich(fetch,r)
         except SourceError as e:
             r['raw_payload']['detail_error']=dict(code=e.code,reason=str(e))
-            if e.code=='timeout' and source in {'br_compras','br_pncp'}:source_pause=e;errors.append(dict(error_code=e.code,message='detail: '+str(e),retryable=e.retryable))
+            if e.code=='timeout' and source in {'br_compras','br_pncp','mx_sidof'}:
+                source_pause=e
+                errors.append(dict(error_code=e.code,message='detail: '+str(e),retryable=e.retryable))
         r['raw_payload']['verification']=decide(r,source)
     # Give uncertain scopes the first document, then share the remaining budget round-robin.
     # A strong headline must not consume all documents before ambiguous projects are inspected.
@@ -176,8 +181,34 @@ def execute(source,options,*,client=None,state=None):
         if 'verification' not in r['raw_payload']:r['raw_payload']['verification']=decide(r,source)
         discovery_key=remember(state,cfg,r)
         if discovery_key:discovery_keys.add(discovery_key)
-    counts=collections.Counter(r['raw_payload']['verification']['state'] for r in tenders);complete=bool(scopes) and all(s['complete'] for s in scopes) and not errors
-    run=dict(schema_version='1.0.0',run_id='active-'+uuid.uuid4().hex,source_id=source,country_code=cfg['country_code'],started_at=started,finished_at=utc(),run_status='success' if complete and tenders else 'empty_unverified' if complete else 'partial' if tenders else 'blocked' if errors and errors[0]['error_code'] in {'http_403','captcha','auth_required'} else 'unavailable',coverage=dict(verified_complete=complete,reason='Declared live query scope only; not full country coverage',date_from=None if source=='br_pncp' else options.get('start'),date_to=options.get('end'),next_cursor=json.dumps([s['next_url'] for s in scopes if s['next_url']]) if any(s['next_url'] for s in scopes) else None),metrics=dict(pages_requested=sum(s['requests'] for s in scopes),pages_received=sum(s['pages'] for s in scopes),records_seen=sum(s['received'] for s in scopes),records_emitted=len(tenders),errors_count=len(errors)),http_observations=fetch.observations,errors=errors,tenders=tenders)
+    counts=collections.Counter(r['raw_payload']['verification']['state'] for r in tenders)
+    complete=bool(scopes) and len(scopes)==len(partitions) and all(s['complete'] for s in scopes) and not errors
+    next_urls=[s['next_url'] for s in scopes if s['next_url']]
+    if source=='mx_sidof' and len(scopes)<len(partitions):
+        next_urls.append(adapter.listing(options,partitions[len(scopes)]))
+    partial_editions=source=='mx_sidof' and any(s['pages'] for s in scopes)
+    if complete:
+        run_status='success' if tenders else 'empty_unverified'
+    elif tenders or partial_editions:
+        run_status='partial'
+    elif errors and errors[0]['error_code'] in {'http_403','captcha','auth_required'}:
+        run_status='blocked'
+    else:
+        run_status='unavailable'
+    coverage_reason = ('Bounded scan of the newest SIDOF editions; older dates remain'
+                       if page_limit is not None and len(scopes) == page_limit < len(partitions)
+                       else 'Declared live query scope only; not full country coverage')
+    run=dict(
+        schema_version='1.0.0',run_id='active-'+uuid.uuid4().hex,source_id=source,
+        country_code=cfg['country_code'],started_at=started,finished_at=utc(),run_status=run_status,
+        coverage=dict(verified_complete=complete,reason=coverage_reason,
+                      date_from=None if source=='br_pncp' else options.get('start'),
+                      date_to=options.get('end'),next_cursor=json.dumps(next_urls) if next_urls else None),
+        metrics=dict(pages_requested=sum(s['requests'] for s in scopes),
+                     pages_received=sum(s['pages'] for s in scopes),
+                     records_seen=sum(s['received'] for s in scopes),
+                     records_emitted=len(tenders),errors_count=len(errors)),
+        http_observations=fetch.observations,errors=errors,tenders=tenders)
     schema(run,'collector_run.schema.json');validate_run(run);changes=state.merge_records(source,tenders);state.source_run(source,started,run)
     inbox=CandidateInbox(out/'central_inbox.sqlite');central_error=None
     try:central=process_run(run,inbox=inbox)

@@ -189,26 +189,29 @@ test('dashboard starts automatic collection of all eight countries directly',asy
 })
 
 
-test('dashboard retries only the selected country with managed collection defaults',async()=>{
+test.each([['TH','2',2],['MX',null,6]] as const)(
+  'dashboard retries only %s with its selected or default publication period',async(country,period,days)=>{
   const responses=fakeApi()
   const posts:unknown[]=[]
   const defaultFetch=responses.getMockImplementation()!
   responses.mockImplementation(async (url:string, options?:RequestInit)=>{
     if(options?.method==='POST'){
       posts.push(JSON.parse(String(options.body)))
-      return {ok:true,json:async()=>({id:'th-job',action:'collect',status:'queued',countries:['TH']})}
+      return {ok:true,json:async()=>({id:'country-job',action:'collect',status:'queued',countries:[country]})}
     }
     return defaultFetch(url)
   })
   render(<App/>)
   const start=screen.getByRole('button',{name:'Запустить по стране'}) as HTMLButtonElement
   expect(start.disabled).toBe(true)
-  fireEvent.change(screen.getByRole('combobox',{name:'Сбор по одной стране'}),{target:{value:'TH'}})
-  fireEvent.change(screen.getByRole('combobox',{name:'Период публикации'}),{target:{value:'2'}})
+  fireEvent.change(screen.getByRole('combobox',{name:'Сбор по одной стране'}),{target:{value:country}})
+  const range=screen.getByRole('combobox',{name:'Период публикации'}) as HTMLSelectElement
+  if(period)fireEvent.change(range,{target:{value:period}})
+  expect(range.value).toBe(String(days))
   fireEvent.click(start)
   await waitFor(()=>expect(posts).toHaveLength(1))
-  expect(posts[0]).toMatchObject({action:'collect',automatic_collection:true,collection_country:'TH',collection_lookback_days:2,
-                                 countries:['TH'],authorize_paid:false})
+  expect(posts[0]).toMatchObject({action:'collect',automatic_collection:true,collection_country:country,collection_lookback_days:days,
+                                 countries:[country],authorize_paid:false})
 })
 
 
