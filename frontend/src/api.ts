@@ -1,0 +1,93 @@
+export type TechnicalAnalysis={status:string;coverage:{pages_total:number;pages_readable:number;passages_analyzed:number;limited_coverage:boolean};findings:Array<{category:string;value_ru:string;quote:string;url:string;page:number;method?:string}>;catalog_match:string}
+export type PresentationRu={technical_analysis?:TechnicalAnalysis;title_ru:string;description_ru:string;summary_ru:string;relevance_ru:string;agent_attempted?:boolean;agent_status?:string;documents_complete?:boolean}
+export type RecordRow = {
+  presentation_ru?:PresentationRu; viewed_at?:string; shortlisted?:boolean; card_attempted?:boolean;
+  record_id: string; record_type: string; country?: string; country_name?: string;
+  title_original?: string; buyer?: string; description?: string; source_id?: string;
+  official_url?: string; direct_tender_url?: string; pipeline_bucket?: string;
+  central_decision?: string; sales_status?: string; sales_reason?: string; commercial_scope?: string; commercial_subject?: string; bid_deadline?: string; deadline_display_date?: string;
+  deadline_display_status?: string; deadline_current_verified?: boolean;
+  deadline_current_reason?: string; deadline_last_review_at?: string; contact_verified?: boolean;
+  contacts?: Array<{ email?: string; name?: string; phone?: string; verified?: boolean }>;
+  docs_count?: number; last_seen?: string; source_deadline_original?: string;
+  planned_completion_text?: string; deadline_display_time?: string; deadline_display_timezone?: string;
+}
+export type Page = { total: number; page: number; page_size: number; items: RecordRow[] }
+export type Summary = {
+  tenders: number; planned_projects: number; active: number; pending: number;
+  future_deadline_candidates: number; published_opportunities?: number; planned_relevant?: number; with_verified_contact: number; source_runs: number;
+  last_observed?: string; buckets: Record<string, number>;
+  countries: Record<string, { tenders: number; projects: number }>; notice: string;
+}
+export type Source = { code: string; name: string; sources: string[]; planning?: string; planning_extra?: string;
+  latest: Array<{source_id:string;run_status?:string;status?:string;checked_at?:string;errors?:unknown[]} | null> }
+export type Run = {run_id:string;source_id:string;country?:string;status:string;seen_at:string;
+  metrics?:Record<string,number>;coverage?:Record<string,unknown>;errors?:unknown[] }
+export type DocumentProgress={state:string;document?:number;page?:number;pages_total?:number;total_documents?:number;ocr_pages?:number}
+export type Job = {stage?:string;document_progress?:DocumentProgress;revision_hash?:string;id:string;action:"collect"|"offline_ai"|"research_free"|"research_paid"|"prepare_document"|"translate_document_paid"|"card_free"|"card_paid";record_id?:string;countries:string[];status:string;
+  created_at:string;finished_at?:string;message?:string;returncode?:number}
+export type RecordDetail = {row:RecordRow;canonical:Record<string,unknown>|null;
+  evidence:unknown[];research:unknown[];raw?:Record<string,unknown>;revision_hash?:string}
+export type DocumentInfo = {sha256:string;pages:number;extraction_complete:boolean;
+  languages?:string;issues:unknown[];translation_ru:boolean;translation_en:boolean;ocr_pages?:number;ocr_pages_complete?:number;translation_status?:string}
+export type DocumentDate={deadline_date_proposed:string|null;deadline_time_proposed?:string;calendar_days?:number;calculated?:boolean;anchor_date?:string;timezone_proposed:string;date_type:string;source_url:string;original_excerpt:string;page:number;method?:string;sha256:string}
+export type DocumentSchedule={observations:DocumentDate[];candidate?:DocumentDate|null;conflicting:boolean;pages_readable:number;pages_total:number;next_event?:DocumentDate|null}
+export type Documents = {document_schedule?:DocumentSchedule;official_documents:Array<{title:string;url?:string;kind?:string;access?:string}>;
+  local_prepared:DocumentInfo[]}
+export type DocumentText = {data:{pages:Array<{page:number;text?:string;translation?:string;original?:string;
+  method?:string;status?:string;needs_review?:boolean}>;status?:string;quality_warnings?:unknown[]};
+  machine_translation_unverified:boolean}
+
+export async function api<T>(path:string,init?:RequestInit):Promise<T>{
+  const controller=new AbortController()
+  const timer=window.setTimeout(()=>controller.abort(),30000)
+  try{
+    const response=await fetch('/api/v1'+path,{...init,headers:{'Accept':'application/json',...init?.headers},signal:controller.signal})
+    if(!response.ok){
+      const body=await response.json().catch(()=>({detail:'Сервер недоступен'})) as {detail?:unknown}
+      throw new Error(typeof body.detail==='string'?body.detail:'Ошибка запроса: '+response.status)
+    }
+    return await response.json() as T
+  }catch(e){
+    if(controller.signal.aborted)throw new Error('Локальный сервер не ответил за 30 секунд. Повторите запрос.')
+    throw e
+  }finally{window.clearTimeout(timer)}
+}
+export function query(params: Record<string, string | number | undefined>): string {
+  const values = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && String(value) !== '') values.set(key, String(value))
+  })
+  return '?' + values.toString()
+}
+export function date(value?: string|null) {
+  if (!value) return 'Не указана'
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat('ru-RU', { day:'2-digit', month:'short', year:'numeric' }).format(d)
+}
+export const COUNTRIES: Record<string,string> = {
+  ID:'Индонезия', TH:'Таиланд', TR:'Турция', US:'США',
+  MX:'Мексика', BR:'Бразилия', AR:'Аргентина', PE:'Перу'
+}
+export const STATUS: Record<string,string> = {
+  future_bid_evidenced:'Будущий срок · документы',
+  future_bid_source_verified:'Будущий срок · источник',
+  future_bid_unverified:'Срок требует проверки',
+  today_time_unverified:'Сегодня · уточнить время',
+  deadline_unknown:'Срок неизвестен',
+  past_deadline_review:'Срок прошёл · проверить',
+  history:'История',
+  excluded:'Исключён',
+  reported_only_requires_refresh:'Из отчёта · обновить',
+  quarantine_requires_review:'Проверить данные',
+  planned_project:'Подтверждённый источник',
+  planned_project_unverified:'Из отчёта · перепроверить',
+  published_opportunity:'Опубликован · будущий срок',
+  deadline_review:'Подходит · уточнить срок',
+  scope_review:'Проверка предмета закупки',
+  planned_relevant:'План · профильный проект',
+  planned_review:'План · уточнить профиль',
+  active:'Active · подтверждено',
+  pending_verification:'Pending · проверка',
+  partial:'Частично', success:'Завершено', running:'Выполняется', queued:'В очереди', failed:'Ошибка', timeout:'Лимит времени', interrupted:'Прервано'
+}

@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { afterEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import App from './App'
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+const summary = {
+  tenders:0, planned_projects:0, active:0, pending:0, future_deadline_candidates:0,
+  with_verified_contact:0, source_runs:0, last_observed:null,
+  buckets:{}, countries:{}, notice:'Нет подтверждённых актуальных тендеров.'
+}
+function fakeApi() {
+  const fetcher = vi.fn(async (url:string):Promise<{ok:boolean;json:()=>Promise<unknown>}> => {
+    const path=String(url)
+    const result=path.includes('/dashboard/summary')?summary:
+      path.includes('/sources')?{countries:[]}:
+      path.includes('/runs')?[]:path.includes('/jobs')?[]:
+      path.includes('/health')?{database_exists:false}:
+      path.includes('/tenders')?{page:1,page_size:25,total:0,items:[]}:
+      path.includes('/planned-projects')?{page:1,page_size:25,total:0,items:[]}:null
+    return {ok:true,json:async()=>result}
+  })
+  vi.stubGlobal('fetch',fetcher)
+  return fetcher
+}
+
+test('dashboard shows persisted zero counts rather than imaginary tenders', async () => {
+  fakeApi()
+  render(<App/>)
+  expect(screen.getByText('Панель управления')).toBeTruthy()
+  await waitFor(()=>expect(screen.getByText('Нет подтверждённых актуальных тендеров.')).toBeTruthy())
+  expect(screen.getByText('Нет локальной базы')).toBeTruthy()
+  expect(screen.getAllByText('Будущие проекты').length).toBeGreaterThan(0)
+})
+
+test('tender explorer renders no fake records and supports country filters', async () => {
+  const fetcher = fakeApi()
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  expect(await screen.findByText('По выбранным условиям записей нет')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Страна'),{target:{value:'BR'}})
+  await waitFor(()=>expect(fetcher).toHaveBeenCalledWith(
+    expect.stringContaining('country=BR'),expect.anything()))
+})
+
+test('pagination requests page two and returns to page one',async()=>{
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(url:string)=>{
+    const path=String(url)
+    const n=Number(new URLSearchParams(path.split('?')[1]).get('page')||1)
+    const result=path.includes('/tenders?')?{page:n,page_size:25,total:26,items:[{record_id:'tender_'+n,record_type:'tender',title_original:'Page record '+n,country:'BR'}]}:
+      path.includes('/dashboard/summary')?summary:path.includes('/sources')?{countries:[]}:path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  expect(await screen.findByText('Page record 1')).toBeTruthy()
+  await waitFor(()=>expect((screen.getByRole('button',{name:'Вперёд'}) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(screen.getByRole('button',{name:'Вперёд'}))
+  expect(await screen.findByText('Page record 2')).toBeTruthy()
+  await waitFor(()=>expect((screen.getByRole('button',{name:'Назад'}) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(screen.getByRole('button',{name:'Назад'}))
+  expect(await screen.findByText('Page record 1')).toBeTruthy()
+})
+test('card displays immediately and remains closable while detail is pending',async()=>{
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(url:string)=>{
+    const path=String(url)
+    if(path.includes('/tenders/tender_1'))return await new Promise<never>(()=>{})
+    const result=path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[{record_id:'tender_1',record_type:'tender',title_original:'Immediate card',country:'BR'}]}:
+      path.includes('/dashboard/summary')?summary:path.includes('/sources')?{countries:[]}:path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Immediate card'}))
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:'Закрыть карточку'}))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('opening a tender starts one paid card job without confirmation',async()=>{
+  const row={record_id:'tender_auto',record_type:'tender',title_original:'Auto tender',country:'BR'}
+  const confirm=vi.fn(()=>false);vi.stubGlobal('confirm',confirm)
+  const posts:unknown[]=[]
+  const job={id:'auto-job',record_id:row.record_id,action:'card_paid',status:'running',countries:[]}
+  const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
+    const path=String(url)
+    if(path.endsWith('/jobs')&&init?.method==='POST'){posts.push(JSON.parse(String(init.body)));return {ok:true,json:async()=>job}}
+    const result=path.includes('/dashboard/summary')?summary:path.includes('/sources')?{countries:[]}:path.includes('/runs')?[]:path.includes('/jobs')?(posts.length?[job]:[]):path.includes('/health')?{database_exists:true,keys_configured:{OPENAI_API_KEY:true}}:path.includes('/budget')?{reserved_usd:0,estimated_standard_usd:0,remaining_reserved_budget_usd:1}:path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:path.endsWith('/documents')?{official_documents:[],local_prepared:[]}:path.endsWith('/history')?{observations:[],deadline_reviews:[]}:path.includes('/tenders/tender_auto')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:null
+    return {ok:true,json:async()=>result}
+  })
+  vi.stubGlobal('fetch',fetcher)
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Auto tender'}))
+  await waitFor(()=>expect(posts).toHaveLength(1))
+  expect(posts[0]).toMatchObject({action:'card_paid',authorize_paid:true,record_id:'tender_auto'})
+  expect(confirm).not.toHaveBeenCalled()
+  expect(screen.queryByText('Проверить AI бесплатно')).toBeNull()
+  expect(screen.queryByText('Подготовить OCR')).toBeNull()
+})
+
+test('long untranslated title is shown only in original mode',async()=>{
+  const row={record_id:'tender_long',record_type:'tender',title_original:'ORIGINAL PORTUGUESE LONG SUBJECT',country:'BR'}
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(url:string)=>{
+    const path=String(url)
+    const result=path.includes('/dashboard/summary')?summary:path.includes('/sources')?{countries:[]}:path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true}:path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:path.endsWith('/documents')?{official_documents:[],local_prepared:[]}:path.endsWith('/history')?{observations:[],deadline_reviews:[]}:path.includes('/tenders/tender_long')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  expect(screen.getByRole('heading',{name:'Сведения о закупке'})).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:'Оригинал'}))
+  expect(screen.getByRole('heading',{name:row.title_original})).toBeTruthy()
+})
+
+test('reopening an attempted card does not post another AI job and refresh is explicit',async()=>{
+  const row={record_id:'tender_reviewed',record_type:'tender',title_original:'Reviewed tender',country:'BR',card_attempted:true,viewed_at:'2026-12-16',presentation_ru:{title_ru:'Проверенная закупка',description_ru:'Описание',summary_ru:'Резюме',relevance_ru:'Требуется проверка'}}
+  const posts:Record<string,unknown>[]=[]
+  const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
+    const path=String(url)
+    if(path.endsWith('/jobs')&&init?.method==='POST'){posts.push(JSON.parse(String(init.body)));return {ok:true,json:async()=>({id:'refresh-job',record_id:row.record_id,action:'card_paid',status:'running',countries:[]})}}
+    const result=path.includes('/operator-state')?{viewed_at:row.viewed_at,shortlisted:false,card_attempted:true}:path.includes('/dashboard/summary')?summary:path.includes('/sources')?{countries:[]}:path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true,keys_configured:{OPENAI_API_KEY:true}}:path.includes('/budget')?{reserved_usd:0,estimated_standard_usd:0,remaining_reserved_budget_usd:1}:path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:path.endsWith('/documents')?{official_documents:[],local_prepared:[]}:path.endsWith('/history')?{observations:[],deadline_reviews:[]}:path.includes('/tenders/tender_reviewed')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:null
+    return {ok:true,json:async()=>result}
+  })
+  vi.stubGlobal('fetch',fetcher)
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Проверенная закупка'}))
+  await waitFor(()=>expect(screen.getByText('AI-резюме',{exact:true})).toBeTruthy())
+  fireEvent.click(screen.getByRole('button',{name:'Закрыть карточку'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Проверенная закупка'}))
+  await waitFor(()=>expect(screen.getByText('AI-резюме',{exact:true})).toBeTruthy())
+  expect(posts).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button',{name:'Обновить карточку'}))
+  await waitFor(()=>expect(posts).toHaveLength(1))
+  expect(posts[0].refresh_card).toBe(true)
+})
