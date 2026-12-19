@@ -61,3 +61,22 @@ After the initial migration, the actual LangGraph workflow and six graph regress
 ## Final code verification — 19 December 2026
 
 [GitHub Actions run 50506775288](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50506775288) completed successfully at `43342f873c89d0f3a5697910aebb49a220750bee`: **597 passed, 2 skipped** in the full Python suite; **25/25 guardrail tests, 6/6 graph tests, 7/7 new document-format tests, 8/8 React tests**, production build and 67-record offline archival acceptance succeeded. Group tests are subsets, not additional to the full suite. No live paid experiment was executed. The subsequent commits are documentation and validation configuration; local acceptance on the exact submission SHA is still required.
+
+
+## Local acceptance and live-model error analysis — 19 December 2026
+
+The student supplied actual terminal output from macOS. The complete offline local acceptance on `489eb0024d54ff73879b3b25bf80b8201d39b318` passed: 597 pytest cases (2 skipped), 10 Node tests, 26 Indonesia unittest cases, 8 React tests, frontend build, report validation, 67 archived candidates and six source runs with zero ingestion errors and SQLite integrity OK. The offline graph demo executed three mock native-format calls. The unittest cases overlap the pytest suite and must not be added to the Python total.
+
+Subsequent explicitly authorized local OpenAI + LangGraph demonstrations on an archived record produced the following student-reported terminal measurements:
+
+| Attempt | Outcome | Native calls | Executed calls | Input tokens | Output tokens | Total tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | repeated_tool_failure | 6 | 4 | 10448 | 254 | 10702 |
+| 2 | invalid_final_json | 4 | 4 | 9207 | 357 | 9564 |
+| 3 | completed | 4 | 4 | 7401 | 82 | 7483 |
+
+The first trace showed two missing local document observations followed by blocked duplicate calls. The guard stopped the loop as designed. [Commit fdec5ab](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/fdec5abee1aafc31162e856033406b7fc166dc0c) advertises runtime-available tools and excludes completed argument-free actions for providers supporting finalization, while retaining dispatch guards. The second run executed all four requests but its final output was rejected; the raw model response was not inspected. [Commit 6bea41b](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/6bea41b92d8c6b246b99e41fcc0c9dbffd06371d) requires strict evidence selection even with no eligible candidates and permits one bounded schema correction. Both fixes have passing regression CI.
+
+The third run reported completed, four native calls and four executed calls, unchanged central decision history, and all nine graph nodes: validate, scope, timeline, plan, research, verify, self_critique, refine_timeline, finish. The model identifier reported by the local provider was gpt-6-luna. Total tokens fell by 30.08% between the first and third runs; these three sequential attempts demonstrate debugging, not a controlled performance benchmark. Cumulative budget ledger: 16 reservations and 16 audited requests, zero unmatched reservations, USD 0.02288 reserved, estimated USD 0.003167585, USD 0.97712 remaining; actual invoice not verified. The terminal output is student-reported evidence rather than independently retrieved local files; the final local SHA and sanitized detailed trace should be retained for defense.
+
+The latest functional code revision `6bea41b92d8c6b246b99e41fcc0c9dbffd06371d` passed [CI 50517148647](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50517148647): **603 pytest passed, 2 skipped; 28 guardrail tests, 6 graph tests, 8 React tests**, full build and archive acceptance. Groups are subsets, not additional Python tests. This supersedes earlier counts. The latest revision still needs the complete local regression rerun. No further paid run is necessary to demonstrate this success. The live exercise is a real LLM on an archival fixture with source networking disabled, not fresh tender discovery or a three-arm ablation. Full live market coverage, independent comparative evaluation and real legacy-format checks remain unverified.

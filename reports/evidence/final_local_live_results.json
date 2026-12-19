@@ -1,0 +1,70 @@
+{
+  "date": "2026-12-19",
+  "provenance": "student-provided terminal output; not independently retrieved local JSON",
+  "mode": "live_openai_archived_fixture",
+  "model": "gpt-6-luna",
+  "latest_tested_code": "6bea41b92d8c6b246b99e41fcc0c9dbffd06371d",
+  "ci": {
+    "id": 50517148647,
+    "conclusion": "success",
+    "pytest_passed": 603,
+    "pytest_skipped": 2,
+    "guardrails_passed": 28,
+    "graph_passed": 6,
+    "frontend_passed": 8
+  },
+  "attempts": [
+    {
+      "status": "repeated_tool_failure",
+      "native_tool_calls": 6,
+      "executed_tool_calls": 4,
+      "prompt_tokens": 10448,
+      "completion_tokens": 254,
+      "total_tokens": 10702
+    },
+    {
+      "status": "invalid_final_json",
+      "native_tool_calls": 4,
+      "executed_tool_calls": 4,
+      "prompt_tokens": 9207,
+      "completion_tokens": 357,
+      "total_tokens": 9564
+    },
+    {
+      "status": "completed",
+      "native_tool_calls": 4,
+      "executed_tool_calls": 4,
+      "prompt_tokens": 7401,
+      "completion_tokens": 82,
+      "total_tokens": 7483
+    }
+  ],
+  "central_decision": "history",
+  "graph_nodes": [
+    "validate",
+    "scope",
+    "timeline",
+    "plan",
+    "research",
+    "verify",
+    "self_critique",
+    "refine_timeline",
+    "finish"
+  ],
+  "budget": {
+    "limit_usd": 1,
+    "reserved_usd": 0.02288,
+    "estimated_standard_usd": 0.003167585,
+    "remaining_reserved_budget_usd": 0.97712,
+    "paid_request_reservations": 16,
+    "audited_requests": 16,
+    "unmatched_reservations": 0,
+    "invoice_verified": false
+  },
+  "limitations": [
+    "archived fixture",
+    "source networking disabled",
+    "local final SHA not supplied",
+    "no three-arm ablation"
+  ]
+}
