@@ -211,6 +211,19 @@ class OpenAIPageTranslator:
                                    "usage":response.usage,"estimated_usd":response.cost_usd}
 
 
+def same_language(text,target):
+    """Conservative local language detection; ambiguous/short text is not guessed."""
+    if not isinstance(text,str) or len(re.findall(r'[^\W\d_]',text)) < 120:
+        return False
+    try:
+        from langdetect import detect_langs, DetectorFactory
+        DetectorFactory.seed=0
+        candidates=detect_langs(text[:15000])
+        return bool(candidates and candidates[0].lang==target and candidates[0].prob>=0.99)
+    except Exception:
+        return False
+
+
 def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=2200):
     """Bounded resumable translation; incomplete pages remain visibly incomplete."""
     if target not in LANGUAGES or not 1<=max_chunks<=1000:
@@ -232,6 +245,11 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
         if not p["complete"]:
             pages.append({"page":p["page"],"status":"incomplete_extraction",
                           "original":text,"translation":None,"method":p["method"]})
+            continue
+        if same_language(text,target):
+            pages.append({'page':p['page'],'status':'translated','original':text,'translation':text,
+                          'chunks_total':0,'chunks_ready':0,'method':'original_already_target_language',
+                          'needs_review':p.get('needs_review',False)})
             continue
         chunks=split_text(text,chunk_chars)
         saved=[]

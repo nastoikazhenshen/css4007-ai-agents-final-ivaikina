@@ -338,6 +338,7 @@ def tender_documents(record_id: str):
                       "ocr_pages":sum(p.get("method")=="ocr" for p in info.get("pages",[])),
                       "ocr_pages_complete":sum(p.get("method")=="ocr" and bool(p.get("complete")) for p in info.get("pages",[])),
                       "translation_status":json.loads((bundle/"translated_ru.json").read_text(encoding="utf-8")).get("status") if (bundle/"translated_ru.json").is_file() else None,
+                      "translation_status_en":json.loads((bundle/"translated_en.json").read_text(encoding="utf-8")).get("status") if (bundle/"translated_en.json").is_file() else None,
                       "translation_ru": (bundle / "translated_ru.json").is_file(),
                       "translation_en": (bundle / "translated_en.json").is_file()})
     from agent.temporal_reasoning import original_documents,deterministic,summarize
@@ -371,7 +372,7 @@ def original(record_id: str, digest: str):
 
 
 @app.get("/api/v1/tenders/{record_id}/documents/{digest}/text")
-def document_text(record_id: str, digest: str, target: Literal["original", "ru", "en"] = "ru"):
+def document_text(record_id: str, digest: str, target: Literal["original", "ru", "en"] = "en"):
     bundle = _bound_bundle(record_id, digest)
     path = bundle / ("extracted.json" if target == "original" else f"translated_{target}.json")
     if not path.is_file() or path.is_symlink():
@@ -447,6 +448,7 @@ class JobRequest(BaseModel):
     record_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_:-]{1,160}$")
     is_project: bool = False
     document_digest: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
+    target: Literal["en","ru"] = "en"
     authorize_paid: bool = False
     refresh_card: bool = False
     countries: list[Literal["ID", "TH", "TR", "US", "MX", "BR", "AR", "PE"]] = Field(default_factory=lambda: ["BR"])
@@ -480,7 +482,7 @@ def _run_job(job, req):
                  "--reports",str(REPORTS),"--budget",str(PAID_BUDGET),"--out",str(report),
                  "--countries",*req.countries,"--limit",str(req.enrich_limit)]
             if req.record_id:cmd+=["--record-id",req.record_id]
-            if req.document_digest:cmd+=["--digest",req.document_digest]
+            if req.document_digest:cmd+=["--digest",req.document_digest,"--target",req.target]
             if req.authorize_paid:cmd+=["--authorize-paid"]
             if req.refresh_card:cmd+=["--refresh-card"]
         else:

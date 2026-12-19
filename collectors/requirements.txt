@@ -16,3 +16,5 @@ uvicorn>=0.34,<1
 # Academic graph execution and durable local checkpoints
 langgraph>=1.0,<2
 langgraph-checkpoint-sqlite>=3,<4
+
+langdetect>=1.0.9,<2

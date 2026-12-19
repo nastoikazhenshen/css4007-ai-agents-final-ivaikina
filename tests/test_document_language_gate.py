@@ -59,3 +59,32 @@ def test_missing_voltage_and_email_trigger_warning(tmp_path):
     reasons = {w["reason"] for w in result["quality_warnings"]}
     assert {"numbers_need_review", "emails_need_review"} <= reasons
     assert result["machine_translation_unverified"] is True
+
+
+def test_english_and_russian_have_independent_resumable_cache(tmp_path):
+    bundle=bundle_for(tmp_path,'por')
+    class Bilingual:
+        model='test-bilingual'
+        def translate(self,text,target):
+            return (('Translation ' if target=='en' else 'Перевод ')+text,{'mock':True})
+    tr=Bilingual()
+    for target in ('en','ru'):
+        result=translate_bundle(bundle,tr,target=target,max_chunks=2)
+        assert result['api_calls_this_run']==1
+        assert translate_bundle(bundle,tr,target=target,max_chunks=2)['api_calls_this_run']==0
+    assert (bundle/'translated_en.json').is_file() and (bundle/'translated_ru.json').is_file()
+
+
+def test_confident_english_page_reuses_original_without_model(tmp_path):
+    bundle=bundle_for(tmp_path,'eng')
+    value=json.loads((bundle/'extracted.json').read_text())
+    text='The transmission line construction project requires detailed technical specifications. The procurement authority invites eligible suppliers to submit their tender documents before the stated submission deadline. All original evidence must remain unchanged.'
+    value['pages'][0]['text']=text
+    (bundle/'extracted.json').write_text(json.dumps(value))
+    class NoCall:
+        model='test-identity'
+        def translate(self,*args):
+            raise AssertionError('same language should not call provider')
+    result=translate_bundle(bundle,NoCall(),target='en')
+    assert result['api_calls_this_run']==0
+    assert result['pages'][0]['translation']==text

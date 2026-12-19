@@ -39,3 +39,23 @@ def test_long_procurement_subject_is_not_rejected():
     assert len(title)>500
     result=parse_presentation(json.dumps(dict(title_ru=title,description_ru='Не указано',summary_ru='Закупка',relevance_ru='Требуется проверка')))
     assert result['title_ru']==title.strip()
+
+
+def test_english_localization_cache_is_revision_bound_and_preserves_quotes():
+    from types import SimpleNamespace
+    from agent.card_presentation import localize_english
+    base=dict(title_ru='Линия 220 кВ',description_ru='Закупка',summary_ru='Линия',relevance_ru='Проверка',
+              technical_analysis={'findings':[{'value_ru':'220 кВ','quote':'Voltage 220 kV','page':1}]})
+    class Fake:
+        calls=0
+        def complete(self,*args,**kwargs):
+            self.calls+=1
+            return SimpleNamespace(finish_reason='stop',message={'content':json.dumps(dict(title_en='220 kV line',description_en='Procurement',summary_en='Line',relevance_en='Review',technical_values=['220 kV']))})
+    client=Fake()
+    base['en']=localize_english(client,'fake',base)
+    assert base['en']['technical_analysis']['findings'][0]['quote']=='Voltage 220 kV'
+    assert base['en']['technical_analysis']['findings'][0]['value_en']=='220 kV'
+    assert localize_english(client,'fake',base)==base['en'] and client.calls==1
+    base['summary_ru']='Новая информация'
+    localize_english(client,'fake',base)
+    assert client.calls==2
