@@ -37,7 +37,8 @@ STATUS_TERMINAL = re.compile(r'\bcontract award\b|\bawarded\b|\bcancelled\b|\bca
 OFFER = re.compile(r'\b(?:bids?|submission|offers?|proposal|closing|deadline|tender|penawaran|pemasukan|'
     r'propostas?|ofertas?|presentaci[oó]n|apertura|teklif|son\s+tarih|'
     r'ยื่นข้อเสนอ|เสนอราคา|ประกวดราคา)', re.I)
-BID_EXPLICIT = re.compile(r'(?:bid(?:s)?\s+(?:close|deadline|submission)|submission\s+(?:of\s+)?(?:bids?|offers?|proposals?)|bid\s+closing|deadline\s+for\s+(?:bid|offer|proposal)|pemasukan\s+penawaran|batas\s+akhir\s+penawaran|(?:envio|recebimento|encerramento)\s+de\s+propostas?|presentaci[oó]n\s+de\s+ofertas|recepci[oó]n\s+de\s+ofertas|teklif\s+(?:verme\s+)?son\s+tarihi|son\s+teklif\s+(?:verme\s+)?tarih(?:i|\s+ve\s+saati)?|ยื่นข้อเสนอ|ยื่นซอง|เสนอราคา)',re.I)
+# Prefer the closest explicit date label. A generic procurement word is not a submission label.
+BID_EXPLICIT = re.compile(r'(?:bid(?:s)?\s+(?:close|deadline|submission)|submission\s+(?:of\s+)?(?:bids?|offers?|proposals?)|bid\s+closing|deadline\s+for\s+(?:bid|offer|proposal)|pemasukan\s+(?:dokumen\s+)?penawaran|batas\s+akhir\s+penawaran|(?:envio|recebimento|encerramento)\s+de\s+propostas?|presentaci[oó]n\s+de\s+ofertas|recepci[oó]n\s+de\s+ofertas|teklif\s+(?:verme\s+)?son\s+tarihi|son\s+teklif\s+(?:verme\s+)?tarih(?:i|\s+ve\s+saati)?|ยื่นข้อเสนอ|ยื่นซอง|เสนอราคา)',re.I)
 DATE_OTHER = re.compile(r'(?:registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน|opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง|publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ|completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan)',re.I)
 REGISTER = re.compile(r'registration|pendaftaran|inscriç|inscripci[oó]n|kayıt|ลงทะเบียน', re.I)
 DATE_NUM = re.compile(r'(?<!\d)(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?!\d)|(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)')
@@ -106,7 +107,7 @@ class OfficialReader:
                  max_requests: int = 4, max_bytes: int = 8_000_000):
         self.policy=policy
         self.client=client or httpx.Client(timeout=12,follow_redirects=False,
-                                          headers={'User-Agent':'public_research-TenderScout/0.1 (+read-only official tender research)'})
+                                          headers={'User-Agent':'TenderScout/0.1 (+read-only official tender research)'})
         self.max_requests=max_requests
         self.max_bytes=max_bytes
         self.requests=0
@@ -130,7 +131,7 @@ class OfficialReader:
         if not self.policy.permitted(url):raise ResearchBlocked('source_not_permitted')
         if self.requests>=self.max_requests:raise ResearchBlocked('request_budget')
         p=urlsplit(url);policy=self._robot(p.hostname)
-        if policy is False or (isinstance(policy,RobotFileParser) and not policy.can_fetch('public_research-TenderScout',url)):
+        if policy is False or (isinstance(policy,RobotFileParser) and not policy.can_fetch('TenderScout',url)):
             raise ResearchBlocked('robots_disallow_or_unavailable')
         self.requests+=1
         try:
@@ -140,7 +141,9 @@ class OfficialReader:
                 if r.status_code != 200:raise ResearchBlocked('http_'+str(r.status_code))
                 mime=r.headers.get('content-type','').split(';')[0].lower()
                 if mime not in ('text/html','text/plain','application/json','application/pdf',
-                                'image/png','image/jpeg','image/webp','application/octet-stream'):
+                                'image/png','image/jpeg','image/webp','application/octet-stream','application/zip',
+                                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'):
                     raise ResearchBlocked('unsupported_content_type')
                 chunks=[];size=0
                 for x in r.iter_bytes():
@@ -169,6 +172,7 @@ def visible_text(blob:bytes,content_type:str):
     return ''
 
 
+# Explicit labels are kept distinct; an opening/publication date is not a bid cutoff.
 DATE_TYPES={
     'physical_documents':re.compile(r'recepci[oó]n de documentos(?: en soporte f[ií]sico)?|physical documents|documentos em suporte f[ií]sico',re.I),
     'clarifications':re.compile(r'clarifications?|sesion de aclaraciones|sesi[oó]n de aclaraciones|esclarecimentos|a[çc]ıklama|aanwijzing|ชี้แจง',re.I),
@@ -266,7 +270,8 @@ def contact_evidence(text:str,url:str,*,notice_specific:bool):
         left=max(0,match.start()-150);right=min(len(text),match.end()+100)
         excerpt=text[left:right]
         local=text[max(0,match.start()-95):min(len(text),match.end()+45)]
-        attribution=bool(CONTACT_ROLE.search(local))
+        from agent.contact_roles import non_buyer_contact
+        attribution=bool(CONTACT_ROLE.search(local)) and not non_buyer_contact(text,email)
         contacts.append({'email':email,'name':None,'phone':None,'evidence_url':url,
                          'original_excerpt':excerpt[:260],
                          'role_evidence':'explicit_tender_context' if notice_specific and attribution else 'unconfirmed',
