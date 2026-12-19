@@ -38,9 +38,15 @@ def enrich(fetch,r):
     match=re.search(r'Fecha y hora fin recepci[oó]n de documentos en soporte f[ií]sico\s+(\d{2}/\d{2}/\d{4})\s+(\d{2}:\d{2})',content,re.I)
     if match:
         from datetime import datetime
-        r['deadline_text']=datetime.strptime(match[1]+' '+match[2],'%d/%m/%Y %H:%M').isoformat()
-        raw['verified_detail']['submission_deadline']=r['deadline_text'];raw['verified_detail']['deadline_basis']='physical_documents_submission';raw['verified_detail']['published_state']=r['raw_status']
-        raw['deadline_label_original']=match[0]
+        raw['verified_detail']['physical_documents_deadline']=datetime.strptime(match[1]+' '+match[2],'%d/%m/%Y %H:%M').isoformat()
+        raw['verified_detail']['physical_documents_label']=match[0]
+    # An administrative paper cutoff or an opening date is NOT proof of electronic bid submission.
+    bid=re.search(r'Fecha y hora (?:fin|final|l[ií]mite) (?:de )?(?:presentaci[oó]n|recepci[oó]n) de ofertas(?: electr[oó]nicas)?\s+(\d{2}/\d{2}/\d{4})\s+(\d{2}:\d{2})',content,re.I)
+    if bid:
+        from datetime import datetime
+        r['deadline_text']=datetime.strptime(bid[1]+' '+bid[2],'%d/%m/%Y %H:%M').isoformat()
+        raw['verified_detail'].update(submission_deadline=r['deadline_text'],deadline_basis='explicit_offer_submission',published_state=r['raw_status'])
+        raw['deadline_label_original']=bid[0]
     # Supplemental official ministry publication, already registered for this programme.
     # Primary discovery remains the full current public CONTRATAR list, not this known example.
     if re.search(r'\bAMBA\s+I\b',r['title_original'],re.I):

@@ -10,6 +10,7 @@ def listing(options,modality):
     mode=options.get('mode','full');route='proposta' if options.get('open_proposals') else 'atualizacao' if mode=='incremental' else 'publicacao'
     params=dict(dataFinal=options['end'].replace('-',''),pagina=1,tamanhoPagina=options.get('page_size',50))
     if modality is not None:params['codigoModalidadeContratacao']=modality
+    if options.get('pncp_uf'):params['uf']=options['pncp_uf']
     if route!='proposta':params['dataInicial']=options['start'].replace('-','')
     return API+route+'?'+urlencode(params)
 def page(obj,url):

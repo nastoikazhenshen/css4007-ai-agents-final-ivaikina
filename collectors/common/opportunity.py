@@ -22,6 +22,9 @@ def decide(record,source_id,*,now=None):
     if source_id=='th_mea' and any(marker in (record.get('title_original') or '') for marker in ['ยกเลิกการประกวดราคา','ยกเลิกประกาศ','ประกาศยกเลิก']):
         result.update(state='closed_or_unavailable',reason='Explicit Thai cancellation marker in the official notice title');return result
     if any(w in status for w in ['cancel','anulad','revogad','suspens','awarded','contract award','nihai karar','iptal','pending selection']):result.update(state='closed_or_unavailable',reason='Explicit closed/cancelled/suspended/awarded source status');return result
+    if source_id=='ar_contratar' and (detail or {}).get('deadline_basis')=='physical_documents_submission':
+        bounds=None;deadline=None
+        result.update(deadline_original=None,deadline_earliest_utc=None,deadline_latest_utc=None,timezone_method=None,reason='Legacy physical-document cutoff is not a bid submission deadline')
     if bounds and bounds[1]<=now:result.update(state='closed',reason='Submission end is certainly past, including timezone uncertainty');return result
     past_day=instant_bounds(raw.get('bid_day_certainly_past'))
     if past_day and past_day[1]<=now:result.update(state='closed',reason='Official listed bid day is certainly past; exact closing time was not fabricated');return result
@@ -43,7 +46,7 @@ def decide(record,source_id,*,now=None):
         start=instant_bounds(detail.get('dataAberturaProposta'));end=instant_bounds(detail.get('dataEncerramentoProposta'))
         is_open=bool(detail.get('numeroControlePNCP')==record['source_tender_id'] and norm(detail.get('situacaoCompraNome'))=='divulgada no pncp' and detail.get('situacaoCompraId')==1 and not detail.get('contratacaoExcluida') and detail.get('valorTotalHomologado') is None and start and end and start[1]<=now<end[0] and deadline==detail.get('dataEncerramentoProposta'))
     elif source_id=='ar_contratar':
-        is_open=bool(status=='publicado' and detail.get('process_number')==record['source_tender_id'] and detail.get('submission_deadline')==deadline and detail.get('deadline_basis')=='physical_documents_submission')
+        is_open=bool(status=='publicado' and detail.get('process_number')==record['source_tender_id'] and detail.get('submission_deadline')==deadline and detail.get('deadline_basis')=='explicit_offer_submission')
         result['deadline_basis']=detail.get('deadline_basis')
     elif source_id=='us_nypa':
         is_open=bool(status=='open' and detail.get('rfqName')==record.get('title_original'))

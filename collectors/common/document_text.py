@@ -95,10 +95,20 @@ def extract(path,*,max_members=100,max_member_bytes=32_000_000,max_total_bytes=1
     def pdf(body,locator):
         try:
             with fitz.open(stream=body,filetype='pdf') as d:
-                pages=min(len(d),max_pages);content='\n'.join(d[i].get_text() for i in range(pages))
+                pages=min(len(d),max_pages);page_texts=[];sections=[];offset=0
+                for i in range(pages):
+                    text=d[i].get_text()
+                    if len(text.strip())<20:issues.append(dict(locator=locator+f' / page {i+1}',reason='ocr_required'))
+                    if offset>=max_text_chars:break
+                    kept=text[:max_text_chars-offset]
+                    sections.append(dict(page=i+1,start=offset,end=offset+len(kept),needs_ocr=len(text.strip())<20,locator=locator+f' / page {i+1}'))
+                    page_texts.append(kept);offset+=len(kept)+1
+                    if len(kept)<len(text):issues.append(dict(locator=locator+f' / page {i+1}',reason='text_budget'));break
+                content='\n'.join(page_texts)
+                if len(sections)<pages:issues.append(dict(locator=locator,reason='unread_pages_after_text_budget',pages_read=len(sections),pages_available=pages))
                 if len(d)>pages:issues.append(dict(locator=locator,reason='page_budget',pages_available=len(d),pages_read=pages))
             if len(content)>max_text_chars:issues.append(dict(locator=locator,reason='text_budget'));content=content[:max_text_chars]
-            parts.append(dict(text=content,sha256=hashlib.sha256(body).hexdigest(),locator=locator,format='pdf',pages=pages,needs_ocr=len(content.strip())<20))
+            parts.append(dict(text=content,sha256=hashlib.sha256(body).hexdigest(),locator=locator,format='pdf',pages=pages,needs_ocr=any(x['needs_ocr'] for x in sections),page_sections=sections))
             if len(content.strip())<20:issues.append(dict(locator=locator,reason='ocr_required'))
         except (ValueError,RuntimeError) as e:issues.append(dict(locator=locator,reason='invalid_pdf',error=type(e).__name__))
     with path.open('rb') as f:magic=f.read(8)
@@ -130,3 +140,12 @@ def extract(path,*,max_members=100,max_member_bytes=32_000_000,max_total_bytes=1
         except (zipfile.BadZipFile,RuntimeError,NotImplementedError) as e:issues.append(dict(locator='ZIP',reason='invalid_or_unsupported_archive',error=type(e).__name__))
     else:issues.append(dict(locator=path.name,reason='unsupported_document_format'))
     return dict(parts=parts,issues=issues,complete=not issues)
+
+
+def text_sections(part):
+    """Retain file hash and exact page locations; never combine separate page roles."""
+    if part.get('format')=='pdf' and part.get('page_sections'):
+        for section in part['page_sections']:
+            yield {**part,'text':part['text'][section['start']:section['end']],
+                   'locator':section['locator'],'needs_ocr':section['needs_ocr']}
+    else:yield part
