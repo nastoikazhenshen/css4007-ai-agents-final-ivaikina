@@ -143,9 +143,11 @@ def enrich(db: UnifiedRegistry, *, limit=0, network=False,capture_root=None):
         finally:tools.close()
     # Independent exact-image review is separate from model extraction and does
     # not depend on provider availability. Only reviewed hash-bound MEA images.
-    if capture_root:
+    # Independent contact labels must be explicitly supplied locally; no private labels are distributed.
+    label_path=ROOT/'var'/'classroom'/'independent_contact_review.json'
+    if capture_root and label_path.is_file():
         from integration.reviewed_contact_image import evaluate
-        label=json.loads((ROOT/'reports/mea_contact_independent_2026-12-06.json').read_text())
+        label=json.loads(label_path.read_text())
         for row in db.inventory():
             if row.get('direct_tender_url')!=label['notice_url']:continue
             try:result=evaluate(db,row['record_id'],capture_root,label)
