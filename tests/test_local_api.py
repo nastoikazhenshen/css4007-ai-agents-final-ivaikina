@@ -304,12 +304,14 @@ def test_single_country_job_reaches_collector_with_automatic_profile(live_client
     monkeypatch.setattr(module.subprocess, 'run', run)
 
     job = client.post('/api/v1/jobs', json={'action':'collect','automatic_collection':True,
-                                         'collection_country':'TH','countries':['BR','ID']})
+                                         'collection_country':'TH','collection_lookback_days':2,'countries':['BR','ID']})
     assert job.status_code == 202
     assert job.json()['countries'] == ['TH']
     argv, = ran
     assert argv[argv.index('--countries')+1:argv.index('--scope')] == ['TH']
     assert argv[argv.index('--automatic-country')+1] == 'TH'
+    assert argv[argv.index('--automatic-lookback-days')+1] == '2'
+    assert argv[argv.index('--lookback-days')+1] == '2'
     assert '--automatic' in argv and '--include-plans' in argv and '--authorize-paid' not in argv
 
 

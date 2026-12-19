@@ -96,6 +96,7 @@ export default function App() {
   const [refresh,setRefresh] = useState(0)
   const [selectedCountries,setSelectedCountries] = useState<string[]>(Object.keys(COUNTRIES))
   const [collectionCountry,setCollectionCountry] = useState('')
+  const [collectionLookback,setCollectionLookback] = useState<number|null>(null)
   const [maxPages,setMaxPages] = useState(5)
   const [manualCollection,setManualCollection]=useState(false)
   const [withPlans,setWithPlans] = useState(true)
@@ -189,17 +190,18 @@ export default function App() {
       setDocumentText(text)
     }catch(e){setError(e instanceof Error?e.message:'Текст пока не готов')}
   }
-  const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,automatic=false,refreshCard=false,target:Language=language,collection?:'manual'|{country:string}) => {
+  const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,automatic=false,refreshCard=false,target:Language=language,collection?:'manual'|{country:string; lookbackDays:number|null}) => {
     const paid=action==='research_paid'||action==='translate_document_paid'||action==='card_paid'
     if(paid&&automatic&&!autoPaid)return
     if(paid&&!automatic&&!window.confirm(t('Разрешить платный OpenAI для этой операции? Общий отдельный локальный лимит — $1 на анализ и перевод, без сброса.')))return
     const country=typeof collection==='object'?collection.country:undefined
+    const collectionLookbackDays=typeof collection==='object'?collection.lookbackDays??undefined:undefined
     const automaticCollection=action==='collect'&&collection!=='manual'
     const countries=country?[country]:automaticCollection?Object.keys(COUNTRIES):selectedCountries
     setSubmitting(true)
     try {
       const job=await api<Job>('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({action,automatic_collection:automaticCollection,collection_country:country,countries,max_pages:maxPages,lookback_days:30,
+        body:JSON.stringify({action,automatic_collection:automaticCollection,collection_country:country,collection_lookback_days:collectionLookbackDays,countries,max_pages:maxPages,lookback_days:30,
                              include_plans:withPlans,enrich_limit:2,
                              sam_scope_start:samScopeStart,sam_scope_count:samScopeCount,
                              record_id:recordId,document_digest:digest,target,authorize_paid:paid,is_project:isProject,refresh_card:refreshCard})})
@@ -380,13 +382,21 @@ export default function App() {
               <form className="country-collection" onSubmit={event=>{
                 event.preventDefault()
                 if(collectionCountry&&!submitting&&!jobActive){
-                  void startJob('collect',undefined,undefined,false,false,false,language,{country:collectionCountry})
+                  void startJob('collect',undefined,undefined,false,false,false,language,{country:collectionCountry,lookbackDays:collectionLookback})
                 }
               }}>
                 <label className="field"><span>{t("Сбор по одной стране")}</span>
                   <select value={collectionCountry} onChange={event=>setCollectionCountry(event.target.value)}>
                     <option value="">{t("Выберите страну")}</option>
                     {Object.entries(COUNTRIES).map(([code,name])=><option key={code} value={code}>{t(name)}</option>)}
+                  </select>
+                </label>
+                <label className="field"><span>{t("Период публикации")}</span>
+                  <select value={collectionLookback??''} onChange={event=>setCollectionLookback(Number(event.target.value)||null)}>
+                    <option value="">{t("Стандартный период")}</option>
+                    <option value="2">{t("Последние 3 дня")}</option>
+                    <option value="6">{t("Последние 7 дней")}</option>
+                    <option value="29">{t("Последние 30 дней")}</option>
                   </select>
                 </label>
                 <button type="submit" className="btn" disabled={!collectionCountry||submitting||jobActive}>

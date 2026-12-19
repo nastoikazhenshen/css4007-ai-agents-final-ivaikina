@@ -475,6 +475,7 @@ class JobRequest(BaseModel):
     countries: list[Literal["ID", "TH", "TR", "US", "MX", "BR", "AR", "PE"]] = Field(default_factory=lambda: ["BR"])
     automatic_collection: bool = False
     collection_country: Literal["ID", "TH", "TR", "US", "MX", "BR", "AR", "PE"] | None = None
+    collection_lookback_days: int | None = Field(None, ge=1, le=60)
     max_pages: int = Field(2, ge=1, le=20)
     lookback_days: int = Field(30, ge=1, le=365)
     include_plans: bool = True
@@ -518,6 +519,8 @@ def _run_job(job, req):
                     cmd.append("--automatic")
                     if req.collection_country:
                         cmd+=["--automatic-country",req.collection_country]
+                        if req.collection_lookback_days is not None:
+                            cmd+=["--automatic-lookback-days",str(req.collection_lookback_days)]
                 cmd+=["--countries",*req.countries,"--scope","bounded","--max-pages",str(req.max_pages),
                        "--priority-max-pages",str(req.max_pages),"--lookback-days",str(req.lookback_days),
                        "--timeout-seconds","150","--document-limit","2","--item-limit","4",
@@ -580,6 +583,8 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
     if req.automatic_collection and req.action!="collect":raise HTTPException(422,"Automatic collection is only for collection jobs")
     if req.collection_country and not req.automatic_collection:
         raise HTTPException(422, "Country selection requires automatic collection")
+    if req.collection_lookback_days is not None and not req.collection_country:
+        raise HTTPException(422, "A publication period requires selecting a country")
     if not req.countries or len(req.countries)!=len(set(req.countries)):
         raise HTTPException(422, "Выберите страны без повторений")
     if not LOCK.acquire(blocking=False):
@@ -599,7 +604,7 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
             raise
     if req.automatic_collection:
         from integration.collection_policy import automatic_profile
-        profile = automatic_profile(req.collection_country)
+        profile = automatic_profile(req.collection_country, req.collection_lookback_days)
         req=req.model_copy(update={k:list(v) if k=="countries" else v for k,v in profile.items() if k in JobRequest.model_fields})
     job = {"id": uuid.uuid4().hex, "action": req.action, "countries": req.countries if req.action == "collect" else [],
            "status": "queued", "created_at": datetime.now(timezone.utc).isoformat(),

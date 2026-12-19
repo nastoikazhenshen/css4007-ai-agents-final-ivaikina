@@ -1,6 +1,11 @@
 export type Language = 'en' | 'ru'
 const KEY = 'tenderscout.language'
 const dictionary: Record<string,string> = {
+  "Период публикации": "Publication period",
+  "Стандартный период": "Standard period",
+  "Последние 3 дня": "Last 3 days",
+  "Последние 7 дней": "Last 7 days",
+  "Последние 30 дней": "Last 30 days",
   "Сбор по одной стране": "Single-country collection",
   "Выберите страну": "Select a country",
   "Запустить по стране": "Collect selected country",

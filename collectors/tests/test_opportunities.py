@@ -267,10 +267,11 @@ def test_listing_forbidden_stops_source_partitions_without_bypass(tmp_path):
 
 def test_sidof_epc_body_title_and_offer_event_are_not_guessed():
     from collectors.mexico import sidof
-    row=dict(codNota=1,fecha='20-11-2026',titulo='SYNTHETIC generic publication heading',codOrgaDos='CFE')
+    row=dict(codNota=1,fecha='20-11-2026',titulo='SYNTHETIC generic publication heading',codOrgaDos='null')
     r=sidof.parse(load('mx_sidof'),row,NOW.isoformat())
-    body='CFE-0004-EXAMPLE-2026, para la contratación de los trabajos de la 999 SLT Suministro de energía eléctrica de ejemplo. Los interesados pueden consultar. Presentación de Ofertas y Apertura de Ofertas Técnicas: 15 de enero de 2027 10:00 horas El personal de contacto es Synthetic Procurement Group, con correo electrónico office@example.test.'
-    sidof.apply_detail(r,dict(cadenaContenido=body),sidof.API+'/nota/1',NOW.isoformat())
+    body='COMISION FEDERAL DE ELECTRICIDAD CFE-0004-EXAMPLE-2026, para la contratación de los trabajos de la 999 SLT Suministro de energía eléctrica de ejemplo. Los interesados pueden consultar. Presentación de Ofertas y Apertura de Ofertas Técnicas: 15 de enero de 2027 10:00 horas El personal de contacto es Synthetic Procurement Group, con correo electrónico office@example.test.'
+    sidof.apply_detail(r,dict(cadenaContenido=body,nombOrganismo='null'),sidof.API+'/nota/1',NOW.isoformat())
+    assert r['buyer_original']=='COMISION FEDERAL DE ELECTRICIDAD'
     assert r['title_original']=='999 SLT Suministro de energía eléctrica de ejemplo'
     assert r['deadline_text']=='2027-01-15T10:00:00' and r['contact_hints'][0]['email']=='office@example.test'
     assert decide(r,'mx_sidof',now=NOW)['state']=='pending_verification'

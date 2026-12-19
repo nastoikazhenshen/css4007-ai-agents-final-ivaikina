@@ -7,6 +7,16 @@ from collectors.common.pagination import Page
 from collectors.common.records import notice,text,EMAIL,evidenced_contacts
 from collectors.common.runtime import SourceError,utc
 API='https://sidof.segob.gob.mx/dof/sidof/notas'
+
+CFE_HEADING = re.compile(r'^COMISI[OÓ]N FEDERAL DE ELECTRICIDAD\b', re.I)
+
+
+def _issuer(value):
+    if isinstance(value, str):
+        value = value.strip()
+        return value if value and value.casefold() != 'null' else None
+    return None
+
 def partitions(options):
     day=date.fromisoformat(options['start']);end=date.fromisoformat(options['end'])
     while day<=end:yield day.isoformat();day+=timedelta(days=1)
@@ -24,7 +34,7 @@ def page(obj,url):
 def must_inspect(row):
     return bool(row.get('titulo') and re.search(r'COMISI[OÓ]N FEDERAL DE ELECTRICIDAD|CFE\b',str(row.get('codOrgaDos',''))+' '+str(row.get('titulo','')),re.I))
 def parse(config,row,observed):
-    return notice(config,id=row['codNota'],title=row.get('titulo'),buyer=row.get('codOrgaDos'),url='https://sidof.segob.gob.mx/notas/'+str(row['codNota']),raw=row,published=datetime.strptime(row['fecha'],'%d-%m-%Y').date().isoformat(),status='Official gazette publication; procurement portal status unconfirmed',now=observed,locator='SIDOF documented daily edition API')
+    return notice(config,id=row['codNota'],title=row.get('titulo'),buyer=_issuer(row.get('codOrgaDos')),url='https://sidof.segob.gob.mx/notas/'+str(row['codNota']),raw=row,published=datetime.strptime(row['fecha'],'%d-%m-%Y').date().isoformat(),status='Official gazette publication; procurement portal status unconfirmed',now=observed,locator='SIDOF documented daily edition API')
 def enrich(fetch,r):
     ok,why=fetch.public_file_allowed(r['tender_url'])
     if not ok:raise SourceError(why,'auth_required')
@@ -37,7 +47,9 @@ def apply_detail(r,detail,url,observed):
     content=detail.get('cadenaContenido') or detail.get('contenido') or ''
     if not isinstance(content,str) or not content.strip():raise SourceError('SIDOF note has no public body','parse_error')
     h=html.fromstring(content);body=' '.join(' '.join(h.xpath('.//text()')).split());r['description_original']=body
-    r['buyer_original']=detail.get('nombOrganismo') or r['buyer_original']
+    heading = CFE_HEADING.match(body)
+    r['buyer_original'] = (_issuer(detail.get('nombOrganismo')) or _issuer(r.get('buyer_original'))
+                           or (heading[0] if heading else None))
     raw=r['raw_payload'];raw.update(verified_detail=detail,detail_url=url,detail_checked_at=observed)
     raw['discovered_contest_ids']=sorted(set(re.findall(r'CFE-[A-Z0-9-]{10,}',body,re.I)))
     issue='Gazette publication is not proof of unchanged live procurement portal status; multiple contest dates are not merged into one deadline.'

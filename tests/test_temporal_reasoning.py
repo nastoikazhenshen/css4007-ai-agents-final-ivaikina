@@ -58,3 +58,13 @@ def test_yearless_ocr_deadline_needs_a_dated_publication_from_the_same_document(
     assert candidate['original_excerpt'] == 'Приём заявок до 29 июня'
     assert candidate['year_inferred']
     assert summarize(deterministic([doc(deadline)]))['candidate'] is None
+
+
+def test_sidof_combined_submission_event_keeps_separate_economic_opening():
+    text = ('Presentación de Ofertas y Apertura de Ofertas Técnicas: 27 de enero de 2027 10:00 horas. '
+            'Apertura de Ofertas Económicas: 11 de febrero de 2027 13:00 horas.')
+    result = summarize(deterministic([doc(text)]))
+    assert result['candidate']['deadline_date_proposed'] == '2027-01-27'
+    assert result['candidate']['deadline_time_proposed'] == '10:00'
+    assert any(row['date_type'] == 'opening' and row['deadline_date_proposed'] == '2027-02-11'
+               for row in result['observations'])

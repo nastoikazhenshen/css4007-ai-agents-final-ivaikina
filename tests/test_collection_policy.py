@@ -31,7 +31,7 @@ def test_selected_country_does_not_run_other_connectors(monkeypatch, tmp_path):
     from scripts import tenderscout_sync
 
     args = SimpleNamespace(capture_root=tmp_path/'captures',output=tmp_path/'reports',
-                           automatic=True,automatic_country='TH',countries=['ID','US'],
+                           automatic=True,automatic_country='TH',automatic_lookback_days=2,countries=['ID','US'],
                            run_dir=[],plan_dir=[])
     commands = []
     def run(argv, **kwargs):
@@ -41,5 +41,6 @@ def test_selected_country_does_not_run_other_connectors(monkeypatch, tmp_path):
     monkeypatch.setattr(tenderscout_sync,'ingest',lambda args:{})
     result = tenderscout_sync.collect(args)
     assert args.countries == ['TH']
+    assert args.lookback_days == 2
     assert {entry['country'] for entry in result['live_sources']} == {'TH'}
     assert [argv[argv.index('--source')+1] for argv in commands] == ['th_mea','th_world_bank','th_wb_projects']

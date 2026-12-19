@@ -229,7 +229,8 @@ def collect(args):
     from integration.collection_policy import automatic_profile, reserve_sam_batch, finish_sam_batch, write_json
     automatic=getattr(args,'automatic',False)
     if automatic:
-        profile = automatic_profile(getattr(args, 'automatic_country', None))
+        profile = automatic_profile(getattr(args, 'automatic_country', None),
+                                    getattr(args, 'automatic_lookback_days', None))
         for field, value in profile.items():
             setattr(args, field, list(value) if field == 'countries' else value)
         args.scope='bounded'
@@ -406,6 +407,8 @@ def main():
             a.add_argument('--automatic',action='store_true',help='Backend-managed bounded discovery profile')
             a.add_argument('--automatic-country',choices=sorted(COUNTRY_SOURCES),
                            help='Limit the automatic profile to one country')
+            a.add_argument('--automatic-lookback-days', type=int,
+                           help='Publication lookback for a single-country automatic run')
             a.add_argument('--progress-file',type=Path)
             a.add_argument('--scope',choices=['bounded','full'],default='bounded')
             a.add_argument('--max-pages',type=int,default=2)
@@ -428,6 +431,9 @@ def main():
     if args.command=='collect':
         if args.automatic_country and not args.automatic:
             p.error('--automatic-country requires --automatic')
+        if args.automatic_lookback_days is not None and (
+                not args.automatic_country or not 1 <= args.automatic_lookback_days <= 60):
+            p.error('--automatic-lookback-days requires --automatic-country and a value from 1 to 60')
         if args.priority_max_pages is not None and not 1<=args.priority_max_pages<=20:p.error('priority-max-pages must be 1..20')
         if not 0<=args.sam_scope_start<=100 or not 1<=args.sam_scope_count<=5:p.error('Invalid SAM scope start/count')
         if args.lookback_days<1 or args.max_pages<1 or args.timeout_seconds<30 or not 1<=args.pncp_forward_days<=365:

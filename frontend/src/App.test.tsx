@@ -204,9 +204,10 @@ test('dashboard retries only the selected country with managed collection defaul
   const start=screen.getByRole('button',{name:'Запустить по стране'}) as HTMLButtonElement
   expect(start.disabled).toBe(true)
   fireEvent.change(screen.getByRole('combobox',{name:'Сбор по одной стране'}),{target:{value:'TH'}})
+  fireEvent.change(screen.getByRole('combobox',{name:'Период публикации'}),{target:{value:'2'}})
   fireEvent.click(start)
   await waitFor(()=>expect(posts).toHaveLength(1))
-  expect(posts[0]).toMatchObject({action:'collect',automatic_collection:true,collection_country:'TH',
+  expect(posts[0]).toMatchObject({action:'collect',automatic_collection:true,collection_country:'TH',collection_lookback_days:2,
                                  countries:['TH'],authorize_paid:false})
 })
 
