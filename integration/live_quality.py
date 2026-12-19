@@ -21,6 +21,7 @@ KNOWN_SOURCE_HOSTS = {
     "pln_vms": ("pln.co.id",),
     "spse_esdm": ("inaproc.id",),
     "spse_jabarprov": ("inaproc.id",),
+    "mx_sidof": ("sidof.segob.gob.mx",),
 }
 
 PROCUREMENT_WORDS = re.compile(r"pengadaan|pendaftaran|pelelangan|procurement|tender\s+registration", re.I)
@@ -64,7 +65,7 @@ def _contact_evidence(contact: dict, notice: dict, source_id: str) -> tuple[bool
     Accept only explicit source-specific official evidence. A lexical occurrence
     of an address somewhere in a PDF is *not* proof of its procurement role.
     """
-    email = (contact.get("email") or "").strip().lower()
+    email = (contact.get("email") or "").strip()
     raw = notice.get("raw_payload") or {}
     refs = set(contact.get("evidence_ids") or [])
     if not email or not refs:
@@ -77,8 +78,24 @@ def _contact_evidence(contact: dict, notice: dict, source_id: str) -> tuple[bool
         locator = ev.get("locator") or ""
         if not is_official_url(url, source_id):
             continue
-        if email not in excerpt.lower():
+        from agent.contact_roles import same_email,non_buyer_contact,EMAIL
+        if not any(same_email(email,m.group()) for m in EMAIL.finditer(excerpt)):
             continue
+        if source_id=='mx_sidof':
+            identifier=str(notice.get('source_tender_id') or '')
+            direct=f'https://sidof.segob.gob.mx/notas/{identifier}'
+            detail=raw.get('verified_detail') or {}
+            anchored=(identifier.isdigit() and url==direct==notice.get('tender_url')
+                and raw.get('detail_url')==f'https://sidof.segob.gob.mx/dof/sidof/notas/nota/{identifier}'
+                and str(detail.get('codNota'))==identifier
+                and len(raw.get('discovered_contest_ids') or [])==1
+                and locator==f'SIDOF procurement-area contacts / codNota={identifier}'
+                and excerpt in (notice.get('description_original') or '')
+                and re.search(r'Gerencia de Abastecimientos|Departamento de Concursos|Subgerencia de Adquisiciones',excerpt,re.I)
+                and re.search(r'El\s+[ÁA]rea\s+Contratante|El\s+personal\s+de\s+contacto',excerpt,re.I)
+                and not non_buyer_contact(excerpt,email)
+                and contact.get('contact_type')=='tender_department')
+            return True,bool(anchored),url,'identity_bound_sidof_procurement_group' if anchored else 'unverified_publication_contact'
         # API locator must explicitly identify THIS notice's contact field.
         if source_id == "world_bank":
             anchored = locator == f"$.procnotices[id={notice.get('source_tender_id')}].contact_*"

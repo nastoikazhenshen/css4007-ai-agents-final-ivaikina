@@ -107,6 +107,11 @@ def _trusted_pairs(record, tool_evidence):
         if not isinstance(src,dict):continue
         url=src.get('source_url')
         excerpt=src.get('excerpt') or src.get('original_excerpt')
+        # Research observations lacking document identity stay hypotheses.
+        if src.get('source_binding') in ('unverified','wrong_record'):continue
+        # Explicit source context must match, even on a shared platform URL.
+        if src.get('record_id') is not None and src['record_id']!=record.get('record_id'):continue
+        if src.get('tender_id') is not None and src['tender_id']!=record.get('procurement',{}).get('tender_number'):continue
         if url not in allowed or not isinstance(excerpt,str) or len(excerpt.strip())<12:
             continue
         result.append((url,excerpt,src.get('field_path'),src.get('location') or src.get('locator'),src.get('checked_at') or src.get('observed_at')))
@@ -117,10 +122,16 @@ def _match_claim(claim, evidence):
     if not isinstance(claim,dict):return None
     url=claim.get('source_url');quote=claim.get('excerpt') or claim.get('original_excerpt')
     if not _url(url) or not isinstance(quote,str) or len(quote.strip())<12:return None
-    n=normalize(quote)
+    # Whitespace may differ, but spelling and characters remain literal.
+    needle=r'\s+'.join(re.escape(x) for x in quote.split())
+    matches=[]
     for src_url, body, field, location, checked in evidence:
-        if src_url==url and n in normalize(body):
-            return {'source_url':url,'excerpt':quote,'field_path':field,'location':location,'source_checked_at':checked}
+        hit=re.search(needle,body) if src_url==url else None
+        if hit:
+            matches.append({'source_url':url,'excerpt':hit.group(),'field_path':field,'location':location,'source_checked_at':checked,'source_context':body[max(0,hit.start()-150):min(len(body),hit.end()+150)]})
+    requested=claim.get('field_path') or claim.get('field')
+    # Prefer matching field-scoped proof and freshest snapshot, not arbitrary order.
+    return max(matches,key=lambda p:(p['field_path']==requested,str(p.get('source_checked_at') or ''))) if matches else None
     return None
 
 
@@ -129,6 +140,29 @@ def _recent_source_proof(observed, now):
     try:d=datetime.fromisoformat(observed.replace('Z','+00:00'))
     except ValueError:return False
     return bool(d.tzinfo and timedelta(0)<=now-d<=timedelta(hours=48))
+
+
+def _exact_submission(value,clock,zone,proof):
+    # Independently reparse the cited original text. A date from one event and
+    # clock/timezone from another event may never be combined.
+    from agent.official_research import parse_dates_with_evidence
+    if not all(isinstance(v,str) and v for v in (value,clock,zone)):
+        return False
+    return any((x['deadline_date_proposed'],x['deadline_time_proposed'],x['timezone_proposed'])==(value,clock,zone)
+               for x in parse_dates_with_evidence(proof['excerpt'],proof['source_url'],max_candidates=30))
+
+
+def _deadline_conflict(known, direct_url, now):
+    from agent.official_research import parse_dates_with_evidence
+    values=set()
+    for url,text,field,location,checked in known:
+        if (field!='procurement.deadline_date' and url!=direct_url) or not _recent_source_proof(checked,now):continue
+        for row in parse_dates_with_evidence(text,url,max_candidates=30):
+            values.add((row['deadline_date_proposed'],row['deadline_time_proposed'],row.get('timezone_proposed')))
+    dates={d for d,_,_ in values}
+    clocks={t for _,t,_ in values if t is not None}
+    zones={z for _,_,z in values if z is not None}
+    return len(dates)>1 or len(clocks)>1 or len(zones)>1
 
 
 def review_proposals(original: dict, proposed: dict | None, *, tool_evidence=None, now=None):
@@ -156,18 +190,21 @@ def review_proposals(original: dict, proposed: dict | None, *, tool_evidence=Non
             matched=_match_claim(c,known)
             if matched:return matched
         return None
+    from agent.contact_roles import same_email,non_buyer_contact
     email=proposed.get('contact_email')
     if email:
         p=proof('contacts.email')
-        existing_verified={c.get('email','').lower() for c in original.get('contacts',[]) if c.get('email') and c.get('verified')}
+        existing_verified=[c['email'] for c in original.get('contacts',[]) if c.get('email') and c.get('verified')]
         if not isinstance(email,str) or not EMAIL.fullmatch(email):
             result['rejected'].append({'field':'contacts.email','reason':'invalid_email'})
-        elif email.lower() in existing_verified:
+        elif any(same_email(email,x) for x in existing_verified):
             result['rejected'].append({'field':'contacts.email','reason':'already_verified'})
         elif not p:
             result['rejected'].append({'field':'contacts.email','reason':'citation_not_matched_to_original_or_tool'})
-        elif email.lower() not in {m.group(0).lower() for m in EMAIL.finditer(p['excerpt'])}:
+        elif not any(same_email(email,m.group(0)) for m in EMAIL.finditer(p['excerpt'])):
             result['rejected'].append({'field':'contacts.email','reason':'address_not_in_cited_excerpt'})
+        elif non_buyer_contact(p.get('source_context') or p['excerpt'],email):
+            result['rejected'].append({'field':'contacts.email','reason':'bidder_or_supplier_contact_not_buyer'})
         elif not CONTACT_LABEL.search(p['excerpt']) or not (
                 p['field_path']=='contacts.email' or p['source_url']==original.get('source',{}).get('tender_url')):
             result['rejected'].append({'field':'contacts.email','reason':'procurement_role_unproven'})
@@ -190,11 +227,10 @@ def review_proposals(original: dict, proposed: dict | None, *, tool_evidence=Non
             result['rejected'].append({'field':'procurement.deadline_date','reason':'original_value_cannot_be_overwritten'})
         elif not p:
             result['rejected'].append({'field':'procurement.deadline_date','reason':'citation_not_matched_to_original_or_tool'})
-        elif not (isinstance(value,str) and _date_in_quote(value,p['excerpt']) and
-                  _clock_in_quote(clock,p['excerpt']) and _time_zone_in_quote(zone,p['excerpt'])):
-            result['rejected'].append({'field':'procurement.deadline_date','reason':'date_time_or_timezone_not_verbatim'})
-        elif not BID_LABEL.search(p['excerpt']):
-            result['rejected'].append({'field':'procurement.deadline_date','reason':'submission_vs_registration_unproven'})
+        elif not _exact_submission(value,clock,zone,p):
+            result['rejected'].append({'field':'procurement.deadline_date','reason':'submission_vs_registration_unproven' if BID_LABEL.search(p['excerpt']) is None else 'date_time_or_timezone_not_verbatim'})
+        elif _deadline_conflict(known,original.get('source',{}).get('tender_url'),now):
+            result['rejected'].append({'field':'procurement.deadline_date','reason':'conflicting_current_submission_dates_require_amendment_review'})
         elif not _recent_source_proof(p.get('source_checked_at'),now):
             result['rejected'].append({'field':'procurement.deadline_date','reason':'source_evidence_stale_or_undated'})
         else:
@@ -218,6 +254,7 @@ def apply_review(original: dict, reviewed: dict, *, now=None) -> dict:
     Original decision and status remain untouched, including when all evidence
     is enough for a future deadline: `Active` requires separate official status.
     """
+    from agent.contact_roles import same_email
     updated=copy.deepcopy(original)
     if updated.get('record_type')=='planned_project_proposal':
         raise ValueError('plans cannot be promoted into TenderRecord')
@@ -225,7 +262,7 @@ def apply_review(original: dict, reviewed: dict, *, now=None) -> dict:
         field=item.get('field');p=item['proof']
         if field=='contacts.email':
             email=item['value']['email']
-            existing=next((c for c in updated['contacts'] if c.get('email') and c['email'].lower()==email.lower()),None)
+            existing=next((c for c in updated['contacts'] if c.get('email') and same_email(c['email'],email)),None)
             if existing is not None and not existing.get('verified'):
                 existing.update(copy.deepcopy(item['value']))
             elif existing is None:
