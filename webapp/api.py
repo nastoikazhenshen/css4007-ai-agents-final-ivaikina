@@ -150,6 +150,8 @@ def _filtered(rows, country, status, search, voltage, work, date_from, date_to):
 def _records(kind, country, status, search, voltage, work, date_from, date_to, page, page_size):
     rows = [r for r in inventory() if (bool(r.get("shortlisted")) if kind=="shortlist" else _planned(r) == (kind == "plans"))]
     rows = _filtered(rows, country, status, search, voltage, work, date_from, date_to)
+    if kind == "documents":
+        rows = [row for row in rows if (row.get("docs_count") or 0) > 0]
     from integration.sales_priority import SALES_RANK
     rows.sort(key=lambda r: (r.get("last_seen") or "", r.get("record_id") or ""), reverse=True)
     rows.sort(key=lambda r: SALES_RANK.get(r.get("sales_status"),8))
@@ -224,6 +226,15 @@ def tenders(country: str | None = None, status: str | None = None, search: str |
             date_from: str | None = None, date_to: str | None = None,
             page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200)):
     return _records("tenders", *_params(country, status, search, voltage, work, date_from, date_to, page, page_size))
+
+
+@app.get("/api/v1/documents")
+def document_records(country: str | None = None, status: str | None = None, search: str | None = None,
+                     voltage: int | None = Query(default=None, ge=1, le=1000), work: str | None = None,
+                     date_from: str | None = None, date_to: str | None = None,
+                     page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200)):
+    """Paginate tenders with known documents after filtering, not before."""
+    return _records("documents", *_params(country, status, search, voltage, work, date_from, date_to, page, page_size))
 
 
 @app.get("/api/v1/planned-projects")

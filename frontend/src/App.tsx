@@ -113,7 +113,7 @@ export default function App() {
   useEffect(() => {
     if (!['tenders','plans','documents','shortlist'].includes(view)) return
     let active=true
-    const kind = view === 'plans' ? '/planned-projects' : view==='shortlist'?'/shortlist':'/tenders'
+    const kind = view === 'plans' ? '/planned-projects' : view==='shortlist'?'/shortlist':view==='documents'?'/documents':'/tenders'
     setPageLoading(true)
     api<Page>(kind + query({...filters,voltage:filters.voltage||undefined,page:pageNumber,page_size:25}))
       .then(result=>{if(active){setPage(result);setError('');const last=Math.max(1,Math.ceil(result.total/result.page_size));if(pageNumber>last)setPageNumber(last)}})
@@ -372,7 +372,7 @@ export default function App() {
 
         {view==='documents' && <>
           <div className="note">Оригиналы доступны только когда они ранее загружены и привязаны к конкретному тендеру с проверкой хэша. OCR и машинный перевод — материалы для чтения, а не официальное подтверждение дедлайна.</div>
-          {page?dataTable(page.items.filter(r=>(r.docs_count||0)>0),false):<div className="loading">Загрузка...</div>}
+          {page?dataTable(page.items,false):<div className="loading">Загрузка...</div>}
           {listPagination}
         </>}
 

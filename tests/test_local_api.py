@@ -257,3 +257,17 @@ def test_existing_ocr_document_exposes_schedule_without_paid_job(live_client):
     assert result['document_schedule']['candidate']['deadline_date_proposed']=='2025-07-08'
     assert not result['document_schedule']['current_status_verified']
     assert client.get('/api/v1/jobs').json()==[]
+
+
+def test_document_filter_precedes_pagination(monkeypatch):
+    rows = [{"record_id": f"tender_{i:024x}", "record_type": "tender",
+             "country": "BR", "title_original": f"Notice {i}", "docs_count": i % 2,
+             "last_seen": "2026-12-01", "sales_status": "scope_review"} for i in range(60)]
+    monkeypatch.setattr(module, "inventory", lambda: rows)
+    client = TestClient(module.app)
+    p1 = client.get("/api/v1/documents", params={"country":"BR","page":1,"page_size":25}).json()
+    p2 = client.get("/api/v1/documents", params={"country":"BR","page":2,"page_size":25}).json()
+    assert p1["total"] == p2["total"] == 30
+    assert len(p1["items"]) == 25 and len(p2["items"]) == 5
+    assert all(row["docs_count"] > 0 for row in p1["items"] + p2["items"])
+    assert not ({r["record_id"] for r in p1["items"]} & {r["record_id"] for r in p2["items"]})

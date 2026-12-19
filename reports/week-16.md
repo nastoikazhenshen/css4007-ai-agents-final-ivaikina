@@ -2,7 +2,7 @@
 
 ## Completed Work
 
-Reviewed README and A-level requirements, preserved the Week 15 verified baseline, and prepared a feature-branch migration of the international collectors, local FastAPI service, full React UI, eight-tool bounded agent, document workbench, temporal reasoning, source-bound evidence verification and SQLite durability. Adapted the research code to a neutral educational identity and preserved the independently enforced Week 15 permission checks, recovery and limits. No private data or credential files are included in the migration. This report records work in progress; it does not assert a new successful end-to-end run.
+Reviewed README and A-level requirements, preserved the Week 15 verified baseline, and prepared a feature-branch migration of the international collectors, local FastAPI service, full React UI, eight-tool bounded agent, document workbench, temporal reasoning, source-bound evidence verification and SQLite durability. Adapted the research code to a neutral educational identity and preserved the independently enforced Week 15 permission checks, recovery and limits. No private data or credential files are included in the migration. The first migration CI ran on commit `8a4a08d`. It passed 195 collector, 50 agent/tool, 25 Week 15 guardrail, 84 integration (1 skipped), 5 OpenAI adapter and 26 Indonesia regression cases. The archive ingest retained 67 records in 6 source runs with zero ingestion errors. The job then failed before the new UI and additional test steps because the acceptance script was invoked without the repository module path. This was corrected in commit `f351380`. Final acceptance remains pending.
 
 ## Important Commits
 
@@ -19,7 +19,7 @@ The last verified main branch is `d557ed4`, with the successful Week 15 run [483
 
 ## Problems Encountered
 
-Different schemas, strict output contracts and the newer execution loop require compatibility adjustments. The local environment cannot resolve GitHub for a clone. Existing cached presentations are Russian-only, and legacy binary Office formats and document-level pagination need additional implementation. A paid live comparison is not authorized.
+Different schemas, strict output contracts and the newer execution loop require compatibility adjustments. The local environment cannot resolve GitHub for a clone. Existing cached presentations are Russian-only, and legacy binary Office formats and a separate document-level registry need additional implementation; the tender-with-documents filter has been moved before server pagination. A paid live comparison is not authorized.
 
 ## Solutions
 
