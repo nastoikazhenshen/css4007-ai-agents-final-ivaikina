@@ -81,14 +81,15 @@ test('card displays immediately and remains closable while detail is pending',as
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('opening a previously translated tender starts one paid session job and refreshes the deadline on close',async()=>{
+test('manual source check is free and refreshes the deadline on close, even with old auto consent',async()=>{
   const row={record_id:'tender_auto',record_type:'tender',title_original:'Auto tender',country:'BR',card_attempted:true,
     presentation_ru:{title_ru:'Auto tender',description_ru:'Прежний перевод',summary_ru:'',relevance_ru:''}}
   let scheduleReady = false
   const dated = {...row,deadline_display_date:'2025-07-08',deadline_display_elapsed:true,deadline_display_status:'document_date_current_unverified'}
   const confirm=vi.fn(()=>true);vi.stubGlobal('confirm',confirm)
   const posts:unknown[]=[]
-  const job={id:'auto-job',record_id:row.record_id,action:'card_paid',status:'running',countries:[]}
+  sessionStorage.setItem('tenderscout.card-autostart','allowed')
+  const job={id:'check-job',record_id:row.record_id,action:'prepare_document',status:'running',countries:[]}
   const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
     const path=String(url)
     if(path.endsWith('/jobs')&&init?.method==='POST'){posts.push(JSON.parse(String(init.body)));return {ok:true,json:async()=>job}}
@@ -99,17 +100,20 @@ test('opening a previously translated tender starts one paid session job and ref
   render(<App/>)
   fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
   fireEvent.click(await screen.findByRole('button',{name:'Auto tender'}))
+  await screen.findByText('AI-резюме',{exact:true})
+  expect(posts).toHaveLength(0)
+  expect(confirm).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button',{name:'Проверить сроки и документы'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
-  expect(confirm).toHaveBeenCalledTimes(1)
-  expect(posts[0]).toMatchObject({action:'card_paid',authorize_paid:true,record_id:'tender_auto',refresh_card:false})
+  expect(posts[0]).toMatchObject({action:'prepare_document',authorize_paid:false,record_id:'tender_auto'})
   scheduleReady = true
   fireEvent.click(screen.getByRole('button',{name:'Закрыть карточку'}))
   expect((await screen.findByText('Срок прошёл')).closest('tr')?.classList.contains('deadline-elapsed')).toBe(true)
   fireEvent.click(await screen.findByRole('button',{name:'Auto tender'}))
   expect(posts).toHaveLength(1)
-  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(confirm).not.toHaveBeenCalled()
   expect(screen.queryByText('Проверить AI бесплатно')).toBeNull()
-  expect(screen.queryByText('Подготовить OCR')).toBeNull()
+  sessionStorage.removeItem('tenderscout.card-autostart')
 })
 
 test('long untranslated title is shown only in original mode',async()=>{
@@ -147,7 +151,7 @@ test('reopening an attempted card does not post another AI job and refresh is ex
   await waitFor(()=>expect(screen.getByText('AI-резюме',{exact:true})).toBeTruthy())
   expect(posts).toHaveLength(0)
   vi.stubGlobal('confirm',vi.fn(()=>true))
-  fireEvent.click(screen.getByRole('button',{name:'Обновить карточку'}))
+  fireEvent.click(screen.getByRole('button',{name:'Анализ с AI'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0].refresh_card).toBe(true)
 })

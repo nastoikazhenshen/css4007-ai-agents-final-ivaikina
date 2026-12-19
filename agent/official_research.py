@@ -39,7 +39,7 @@ OFFER = re.compile(r'\b(?:bids?|submission|offers?|proposal|closing|deadline|ten
     r'ยื่นข้อเสนอ|เสนอราคา|ประกวดราคา)', re.I)
 # Prefer the closest explicit date label. A generic procurement word is not a submission label.
 BID_EXPLICIT = re.compile(r'(?:bid(?:s)?\s+(?:close|deadline|submission)|submission\s+(?:of\s+)?(?:bids?|offers?|proposals?)|bid\s+closing|deadline\s+for\s+(?:bid|offer|proposal)|pemasukan\s+(?:dokumen\s+)?penawaran|batas\s+akhir\s+penawaran|(?:envio|recebimento|encerramento|entrega)\s+d(?:e|as?)\s+propostas?|presentaci[oó]n\s+de\s+ofertas\s+y\s+apertura\s+de\s+ofertas\s+t[eé]cnicas|(?:presentaci[oó]n|recepci[oó]n|entrega)\s+de\s+(?:las\s+)?(?:ofertas|propuestas)|при[её]м\s+заявок|подач[аи]\s+(?:заявок|предложений)|teklif\s+(?:verme\s+)?son\s+tarihi|son\s+teklif\s+(?:verme\s+)?tarih(?:i|\s+ve\s+saati)?|ยื่นข้อเสนอ|ยื่นซอง|เสนอราคา)',re.I)
-DATE_OTHER = re.compile(r'(?:registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน|opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง|publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ|completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan)',re.I)
+DATE_OTHER = re.compile(r'(?:registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน|opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง|publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ|ลงวันที่|completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan)',re.I)
 REGISTER = re.compile(r'registration|pendaftaran|inscriç|inscripci[oó]n|kayıt|ลงทะเบียน', re.I)
 DATE_NUM = re.compile(r'(?<!\d)(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?!\d)|(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)')
 CLOCK = re.compile(r'\b(?:[01]?\d|2[0-3])[:.]\d{2}\b|\b(?:[01]?\d|2[0-3])h(?:[0-5]\d)?\b', re.I)
@@ -150,6 +150,7 @@ class OfficialReader:
                 mime=r.headers.get('content-type','').split(';')[0].lower()
                 if mime not in ('text/html','text/plain','application/json','application/pdf',
                                 'image/png','image/jpeg','image/webp','application/octet-stream','application/zip',
+                                'application/x-zip-compressed','application/msword','application/vnd.ms-excel',
                                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
                                 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'):
                     raise ResearchBlocked('unsupported_content_type')
@@ -183,13 +184,14 @@ def visible_text(blob:bytes,content_type:str):
 # Explicit labels are kept distinct; an opening/publication date is not a bid cutoff.
 DATE_TYPES={
     'physical_documents':re.compile(r'recepci[oó]n de documentos(?: en soporte f[ií]sico)?|physical documents|documentos em suporte f[ií]sico',re.I),
-    'clarifications':re.compile(r'clarifications?|sesion de aclaraciones|sesi[oó]n de aclaraciones|esclarecimentos|a[çc]ıklama|aanwijzing|ชี้แจง',re.I),
+    'clarifications':re.compile(r'clarifications?|sesion de aclaraciones|sesi[oó]n de aclaraciones|esclarecimentos|a[çc]ıklama|aanwijzing|ชี้แจง|สอบถาม',re.I),
     'award':re.compile(r'award date|fecha (?:del )?fallo|fallo|adjudicaci[oó]n|adjudica[çc][ãa]o|ihale karar[ıi]|penetapan pemenang',re.I),
     'validity':re.compile(r'bid validity|validez de la oferta|validade da proposta|masa berlaku penawaran|teklif ge[çc]erlilik',re.I),
     'hearing':re.compile(r'audiencia p[uú]blica|public hearing|audi[eê]ncia p[uú]blica',re.I),
     'registration':re.compile(r'registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน',re.I),
     'opening':re.compile(r'opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง',re.I),
-    'publication':re.compile(r'publication|published|опубликован[ао]?|публикаци[яи]|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ',re.I),
+    'publication':re.compile(r'publication|published|опубликован[ао]?|публикаци[яи]|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ|ลงวันที่',re.I),
+    'document_availability':re.compile(r'ดาวน์โหลด\s*เอกสาร(?:ประกวดราคา)?|จัดเตรียมเอกสารข้อเสนอ',re.I),
     'guarantee_document':re.compile(r'ส่งต้นฉบับเอกสาร|ตรวจสอบ\s*ความถูกต้อง|original\s+(?:bid\s+)?guarantee\s+documents?',re.I),
     'completion':re.compile(r'completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan',re.I),
 }

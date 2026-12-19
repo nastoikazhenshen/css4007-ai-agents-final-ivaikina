@@ -15,7 +15,8 @@ from agent.research_graph import run_research_graph
 from agent.card_presentation import cache_rows,revision,store,generate,storage_id,CardOutputError,parse_json_object,localize_english,localization_hash
 from agent.openrouter_client import ProviderError,ModelUnavailable,MissingKey
 from agent.tools_impl import TenderTools
-from agent.document_workbench import prepare_pdf,prepare_document,bundle_original,store_tender_binding,translate_bundle,OpenAIPageTranslator
+from agent.official_research import ResearchBlocked
+from agent.document_workbench import prepare_document,bundle_original,store_tender_binding,tender_bundles,translate_bundle,OpenAIPageTranslator
 
 LANGS={'ID':'ind','TH':'tha','TR':'tur','US':'eng','MX':'spa','BR':'por','AR':'spa','PE':'spa'}
 
@@ -82,18 +83,121 @@ def research(args,report):
         finally:
             if isinstance(client,ReleasePaidProvider):client.budget.db.close()
 
-def prepare_documents(args,report):
+DOCUMENT_LIMIT = 6
+
+
+def fetch_documents(args, canonical, docs, urls, failure):
+    from collectors.common.document_formats import document_kind
+    from urllib.parse import urlsplit
+    from agent.official_research import SourcePolicy, OfficialReader
+
+    source_id = (canonical.get('source') or {}).get('source_id') or canonical.get('source_id', '')
+    policy = SourcePolicy.load(source_id)
+    reader = OfficialReader(policy, max_requests=DOCUMENT_LIMIT, max_bytes=20_000_000)
+    try:
+        for url in dict.fromkeys(urls):
+            if len(docs) >= DOCUMENT_LIMIT:
+                break
+            if not url or url in docs or not policy.permitted(url):
+                continue
+            try:
+                blob = reader.get(url)
+                hint = {'application/msword': 'doc', 'application/vnd.ms-excel': 'xls'}.get(blob['content_type'])
+                kind = document_kind(blob['content'], hint or Path(urlsplit(url).path).suffix.lower().lstrip('.'))
+                if kind == 'unsupported':
+                    raise ValueError('unsupported_document_format')
+                path = Path(args.captures) / 'operator_documents' / blob['sha256'] / ('original.' + kind)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(blob['content'])
+                docs[url] = path
+            except (ResearchBlocked, OSError, ValueError) as exc:
+                failure('document_download', exc)
+    finally:
+        reader.client.close()
+
+
+def prepare_sources(args, row, docs, progress, failure, *, retry=False):
+    lang = LANGS[row['country']]
+    for url, path in docs.items():
+        try:
+            data, bundle = prepare_document(path, args.documents, ocr_langs=lang if lang == 'eng' else lang + '+eng',
+                                            max_pages=40, progress=progress, retry_ocr=retry)
+            if row['record_type'] == 'tender':
+                store_tender_binding(bundle, row['record_id'], url)
+            yield {**data, 'url': url}, bundle
+        except (OSError, ValueError, RuntimeError) as exc:
+            failure('document_extraction', exc)
+
+
+def store_schedule(db, row, canonical, documents, excerpts=()):
+    from agent.temporal_reasoning import original_documents, deterministic, summarize
+
+    sources = original_documents(row, canonical, excerpts) + documents
+    schedule = summarize(deterministic(sources))
+    db.store_research(row['record_id'], 'document_schedule', 'observed',
+                      {'source_revision': revision(db.db, row), **schedule}, [])
+    return schedule
+
+
+def prepare_documents(args, report):
+    def stage(name):
+        report['stage'] = name
+        save(args.out, report)
+
+    def failure(name, exc):
+        report.setdefault('stage_errors', []).append({'stage': name, 'reason': safe_failure(exc)})
+
+    def progress(state, page, total):
+        report['document_progress'] = {'state': state, 'page': page, 'pages_total': total}
+        save(args.out, report)
+
+    rid = args.record_id
     with UnifiedRegistry(args.db) as db:
-        row=next((x for x in db.inventory(record_ids=(args.record_id,)) if x['record_id']==args.record_id and x['record_type']=='tender'),None)
-        if not row:raise ValueError('unknown_tender')
-        for url,path in list(verified_local_documents(db,args.record_id,args.captures).items())[:3]:
-            lang=LANGS[row['country']]
-            data,bundle=prepare_document(path,args.documents,ocr_langs=lang if lang=='eng' else lang+'+eng',max_pages=40)
-            store_tender_binding(bundle,args.record_id,url)
-            report['records'].append({'sha256':data['source_sha256'],'pages_total':data['pages_total'],'pages_processed':data['pages_processed'],'complete':data['extraction_complete']})
-            save(args.out,report)
-    report['status']='success' if report['records'] and all(r['complete'] for r in report['records']) else 'partial'
-    report['message']=f"Подготовлено PDF: {len(report['records'])}. Только проверенные локальные оригиналы." if report['records'] else 'Нет скачанных проверенных PDF. Сначала выполните сбор с документами.'
+        row = next((r for r in db.inventory(record_ids=(rid,)) if r['record_type'] == 'tender'), None)
+        if not row:
+            raise ValueError('unknown_tender')
+        canonical = db.get_enriched(rid)
+        docs = verified_local_documents(db, rid, args.captures)
+        stage('official_source')
+        tools = TenderTools(canonical, enable_network=True, document_files=docs, document_root=args.captures)
+        try:
+            current = db.review_current_deadline(rid, tools)
+            report['deadline_review'] = {k: current.get(k) for k in ('decision', 'reason', 'source_error', 'checked_at')}
+        except (ValueError, OSError, RuntimeError) as exc:
+            failure('official_source', exc)
+        finally:
+            tools.close()
+
+        stage('document_download')
+        canonical = db.get_enriched(rid)
+        urls = [d.get('url') for d in canonical.get('documents') or []]
+        urls.extend(tools._linked_docs)
+        for bundle, url in tender_bundles(args.documents, rid):
+            if url in urls and url not in docs:
+                try:
+                    docs[url] = bundle_original(bundle)
+                except (OSError, ValueError) as exc:
+                    failure('local_documents', exc)
+        fetch_documents(args, canonical, docs, urls, failure)
+        stage('document_extraction')
+        documents = []
+        for data, _ in prepare_sources(args, row, dict(list(docs.items())[:DOCUMENT_LIMIT]), progress, failure, retry=True):
+            documents.append(data)
+            report['records'].append({'sha256': data['source_sha256'], 'pages_total': data['pages_total'],
+                                      'pages_processed': data['pages_processed'], 'complete': data['extraction_complete']})
+            report['document_schedule'] = store_schedule(db, row, canonical, documents)
+            save(args.out, report)
+        if not documents:
+            report['document_schedule'] = store_schedule(db, row, canonical, documents)
+        updated = db.inventory(record_ids=(rid,))[0]
+        report['sales_status'] = updated['sales_status']
+        report['deadline_current_verified'] = updated['deadline_current_verified']
+    complete = (all(d['extraction_complete'] for d in documents) and len(documents) == len(docs)
+                and all(url in docs for url in urls if url))
+    report['document_progress'] = {'state': 'complete' if complete and documents else 'partial' if documents else 'none'}
+    report['status'] = 'success' if complete and report['deadline_current_verified'] else 'partial'
+    report['message'] = f"Документов подготовлено: {len(documents)}. Результат проверки срока сохранён."
+
 
 class LocalTranslator(OpenAIPageTranslator):
     def __init__(self,provider):
@@ -132,6 +236,7 @@ class FreeDocumentTranslator:
 def safe_failure(exc):
     # Only fixed internal codes or provider HTTP status; never raw response, keys or documents.
     msg=str(exc)
+    if isinstance(exc,ResearchBlocked) and re.fullmatch(r'[a-z0-9_]+',msg):return msg
     if isinstance(exc,CardOutputError) and re.fullmatch(r'[a-z_]+',msg):return msg
     if isinstance(exc,ProviderError):
         code=re.search(r'HTTP (\d{3})',msg)
@@ -140,7 +245,7 @@ def safe_failure(exc):
         return 'provider_request_failed'
     if isinstance(exc,ModelUnavailable):return 'model_unavailable'
     if isinstance(exc,MissingKey):return 'missing_api_key'
-    if msg in ('source_revision_changed','unsupported_record','record_required','missing_free_provider_key'):return msg
+    if msg in ('unsupported_document_format','source_revision_changed','unsupported_record','record_required','missing_free_provider_key'):return msg
     return type(exc).__name__
 
 def generate_card_free(client,row,canonical,report):
@@ -182,26 +287,6 @@ def process_card(args,report):
             errors.append({'stage':stage,'reason':safe_failure(exc)})
             report['stage_errors']=errors
             save(args.out,report)
-        def fetch_documents(urls):
-            from collectors.common.document_formats import document_kind
-            from urllib.parse import urlsplit
-            from agent.official_research import SourcePolicy,OfficialReader
-            policy=SourcePolicy.load((canonical.get('source') or {}).get('source_id') or canonical.get('source_id',''))
-            reader=OfficialReader(policy,max_requests=2,max_bytes=8_000_000)
-            try:
-                for url in dict.fromkeys(urls):
-                    if len(docs)>=2:break
-                    if not url or url in docs or not policy.permitted(url):continue
-                    try:
-                        blob=reader.get(url)
-                        kind=document_kind(blob['content'],Path(urlsplit(url).path).suffix.lower().lstrip('.'))
-                        if kind=='unsupported':
-                            failure('document_download',ValueError('unsupported_document_format'));continue
-                        path=Path(args.captures)/'operator_documents'/blob['sha256']/('original.'+kind)
-                        path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(blob['content'])
-                        docs[url]=path
-                    except Exception as exc:failure('document_download',exc)
-            finally:reader.client.close()
         # Official checks are read-only and independent of model output or keys.
         # Preserve evidence and results even if translation or orchestration fails.
         if is_tender:
@@ -219,12 +304,27 @@ def process_card(args,report):
                 canonical=db.get_enriched(rid)
             except Exception as exc:failure('official_source',exc)
             stage('document_download')
-            try:fetch_documents([d.get('url') for d in canonical.get('documents') or []])
+            try:fetch_documents(args,canonical,docs,[d.get('url') for d in canonical.get('documents') or []],failure)
             except Exception as exc:failure('document_download',exc)
         else:
             # A plan may itself be a PDF; no procurement deadline is inferred.
-            try:fetch_documents([canonical.get('official_plan_url')])
+            try:fetch_documents(args,canonical,docs,[canonical.get('official_plan_url')],failure)
             except Exception as exc:failure('document_download',exc)
+        prepared=[]
+        def prepare_selected():
+            seen={data['url'] for data in technical_documents}
+            remaining=dict(list((url,path) for url,path in docs.items() if url not in seen)[:DOCUMENT_LIMIT-len(seen)])
+            for data,bundle in prepare_sources(args,row,remaining,
+                                               lambda state,page,total: doc_progress(state,page=page,pages_total=total),failure):
+                technical_documents.append(data)
+                yield data,bundle
+
+        stage('document_extraction')
+        for data,bundle in prepare_selected():
+            prepared.append((len(prepared)+1,data,bundle))
+        if is_tender:
+            report['document_schedule']=store_schedule(db,row,canonical,technical_documents)
+            save(args.out,report)
         try:
             stage('provider')
             try:
@@ -257,7 +357,7 @@ def process_card(args,report):
                     browser_urls=run.get('browser_discovered_documents') or []
                     if browser_urls:
                         stage('document_download')
-                        try:fetch_documents(browser_urls)
+                        try:fetch_documents(args,canonical,docs,browser_urls,failure)
                         except Exception as exc:failure('document_download',exc)
                     excerpts=run.get('research_evidence') or []
                     review=db.review_ai_facts(rid,run.get('facts_model_proposed'),tool_evidence=excerpts,model=model) if is_tender else {}
@@ -276,27 +376,15 @@ def process_card(args,report):
                 except Exception as exc:failure('official_research',exc)
             stage('document_translation')
             translator=(LocalTranslator(client) if paid else FreeDocumentTranslator(client,model)) if client else None
-            complete=True;prepared=[]
+            for data,bundle in prepare_selected():
+                prepared.append((len(prepared)+1,data,bundle))
+            complete=True
             expected=max(len(docs),len(canonical.get('documents') or [])) if is_tender else len(docs)
-            doc_progress('waiting' if docs else 'unavailable' if expected else 'none',total_documents=expected)
-            for number,(url,path) in enumerate(list(docs.items())[:2],1):
-                try:
-                    lang=LANGS[row['country']]
-                    def page_progress(state,page,total):
-                        doc_progress(state,document=number,page=page,pages_total=total,total_documents=len(docs))
-                    doc_progress('extracting',document=number,total_documents=len(docs))
-                    data,bundle=prepare_document(path,args.documents,ocr_langs=lang if lang=='eng' else lang+'+eng',max_pages=40,progress=page_progress)
-                    if is_tender:store_tender_binding(bundle,rid,url)
-                    technical_documents.append({**data,'url':url})
-                    prepared.append((number,data,bundle))
-                except Exception as exc:
-                    complete=False;failure('document_extraction',exc)
             if is_tender:
                 stage('temporal_reasoning')
-                from agent.temporal_reasoning import original_documents,deterministic,summarize,analyze as analyze_schedule
+                from agent.temporal_reasoning import original_documents,analyze as analyze_schedule
                 sources=original_documents(row,canonical,excerpts)+technical_documents
-                schedule=summarize(deterministic(sources))
-                db.store_research(rid,'document_schedule','observed',{'source_revision':rev,**schedule},[])
+                schedule=store_schedule(db,row,canonical,technical_documents,excerpts)
                 try:
                     if client and not (paid and client.budget.stopped()):
                         schedule=analyze_schedule(client,model,sources)
@@ -338,8 +426,8 @@ def process_card(args,report):
                         save(args.out,report)
                     except Exception as exc:
                         complete=False;failure('document_translation_'+target,exc)
-            if is_tender and (len(docs)>2 or any(d.get('url') not in docs for d in canonical.get('documents') or [])):complete=False
-            doc_progress('complete' if docs and complete else 'partial' if docs else 'unavailable' if expected else 'none',total_documents=expected,processed_documents=min(len(docs),2))
+            if len(prepared)!=len(docs) or (is_tender and any(d.get('url') not in docs for d in canonical.get('documents') or [])):complete=False
+            doc_progress('complete' if docs and complete else 'partial' if docs else 'unavailable' if expected else 'none',total_documents=expected,processed_documents=len(prepared))
             if presentation:
                 presentation['documents_complete']=complete
                 store(db.db,row,rev,presentation)

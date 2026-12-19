@@ -30,7 +30,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from integration.unified_registry import UnifiedRegistry
 from agent.card_presentation import cache_rows
-from agent.document_workbench import bundle_original
+from agent.document_workbench import bundle_original, tender_bundles
 from integration.operator_state import attach_state,update_state
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -299,24 +299,7 @@ def tender_history(record_id: str):
 
 
 def _bundle_paths(record_id):
-    # Bind a local document only through an existing source_refs.json association;
-    # a guessable hash alone must not expose another tender's private PDF.
-    if not WORKBENCH.is_dir():
-        return []
-    found = []
-    for bundle in WORKBENCH.iterdir():
-        if not re.fullmatch(r"[0-9a-f]{64}", bundle.name) or bundle.is_symlink() or not bundle.is_dir():
-            continue
-        refs = bundle / "source_refs.json"
-        if not refs.is_file() or refs.is_symlink():
-            continue
-        try:
-            meta = json.loads(refs.read_text(encoding="utf-8"))
-        except (ValueError, OSError):
-            continue
-        if any(x.get("record_id") == record_id for x in meta.get("links", []) if isinstance(x, dict)):
-            found.append(bundle)
-    return found
+    return [bundle for bundle, _ in tender_bundles(WORKBENCH, record_id)]
 
 
 @app.get("/api/v1/tenders/{record_id}/documents")
@@ -325,12 +308,11 @@ def tender_documents(record_id: str):
     canonical = detail.get("canonical") or {}
     originals = [{**x, "url": _safe_url(x.get("url"))} for x in canonical.get("documents", []) if isinstance(x, dict)]
     local = []; schedule_documents=[]
-    for bundle in _bundle_paths(record_id):
+    for bundle, document_url in tender_bundles(WORKBENCH, record_id):
         extracted = bundle / "extracted.json"
         info = json.loads(extracted.read_text(encoding="utf-8")) if extracted.is_file() else {}
         if info.get("source_sha256")==bundle.name:
-            refs=json.loads((bundle/"source_refs.json").read_text(encoding="utf-8"))
-            url=next((_safe_url(x.get("document_url")) for x in refs.get("links",[]) if isinstance(x,dict) and x.get("record_id")==record_id and _safe_url(x.get("document_url"))),None)
+            url=_safe_url(document_url)
             if url:
                 try:
                     bundle_original(bundle)
@@ -339,6 +321,7 @@ def tender_documents(record_id: str):
         local.append({"sha256": bundle.name, "format":info.get("source_format","pdf"), "pages": info.get("pages_total"),
                       "extraction_complete": info.get("extraction_complete"),
                       "languages": info.get("ocr_langs"), "issues": info.get("issues", []),
+                      "has_extracted_text":any(bool((p.get("text") or "").strip()) for p in info.get("pages",[])),
                       "ocr_pages":sum(p.get("method")=="ocr" for p in info.get("pages",[])),
                       "ocr_pages_complete":sum(p.get("method")=="ocr" and bool(p.get("complete")) for p in info.get("pages",[])),
                       "translation_status":json.loads((bundle/"translated_ru.json").read_text(encoding="utf-8")).get("status") if (bundle/"translated_ru.json").is_file() else None,
@@ -382,7 +365,9 @@ def original(record_id: str, digest: str):
 @app.get("/api/v1/tenders/{record_id}/documents/{digest}/text")
 def document_text(record_id: str, digest: str, target: Literal["original", "ru", "en"] = "en"):
     bundle = _bound_bundle(record_id, digest)
-    path = bundle / ("extracted.json" if target == "original" else f"translated_{target}.json")
+    translation_path = bundle / f"translated_{target}.json"
+    translated = target != "original" and translation_path.is_file() and not translation_path.is_symlink()
+    path = translation_path if translated else bundle / "extracted.json"
     if not path.is_file() or path.is_symlink():
         raise HTTPException(404, "Текст пока не подготовлен")
     try:bundle_original(bundle)
@@ -390,7 +375,10 @@ def document_text(record_id: str, digest: str, target: Literal["original", "ru",
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("source_sha256") != digest:
         raise HTTPException(409, "Хэш оригинала не совпадает")
-    return {"data": data, "machine_translation_unverified": target != "original"}
+    if target != "original" and not translated:
+        data["status"] = "not_translated"
+        data["pages"] = [{**page, "original":page.get("text")} for page in data.get("pages", [])]
+    return {"data": data, "machine_translation_unverified": translated}
 
 
 @app.get("/api/v1/sources")
@@ -578,7 +566,7 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
     card=req.action in ("card_free","card_paid")
     if req.refresh_card and not card:raise HTTPException(422,"Обновление только для карточки")
     if req.action=="translate_document_paid":
-        if not req.document_digest:raise HTTPException(422,"Выберите подготовленный PDF")
+        if not req.document_digest:raise HTTPException(422,"Выберите подготовленный документ")
         _bound_bundle(req.record_id,req.document_digest)
     if req.automatic_collection and req.action!="collect":raise HTTPException(422,"Automatic collection is only for collection jobs")
     if req.collection_country and not req.automatic_collection:

@@ -49,7 +49,6 @@ def passages(documents):
     out=[]
     for doc in documents:
         for page in doc.get('pages',[]):
-            if not page.get('complete'):continue
             text=page.get('text') or ''
             for offset in range(0,len(text),1800):
                 chunk=text[offset:offset+2200]

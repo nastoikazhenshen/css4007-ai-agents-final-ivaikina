@@ -16,7 +16,7 @@ from integration.deadline_display import source_deadline_parts
 
 def norm(s):
     return ''.join(c for c in unicodedata.normalize('NFKD', (s or '').casefold().replace('ı','i'))
-                   if not unicodedata.combining(c))
+                   if "\u0e00" <= c <= "\u0e7f" or not unicodedata.combining(c))
 
 def scope_text(title, description=None):
     """Use the procurement subject, not the utility name or boilerplate."""
@@ -37,13 +37,13 @@ NEG=re.compile(r'\b(?:underground|subterrane\w*|sktt|kabel bawah tanah|submarine
 OHL=re.compile(r'\b(?:overhead\s+(?:(?:electric(?:al)?|transmission|distribution|power)\s+)*lines?|ohl|sutt|sutet|saluran udara|havai\s+(?:hat|enerji)|enerji\s+(?:iletim|nakil)\s+hat\w*|eih|(?:linha|linea)s?\s+aereas?)\b|สายส่งอากาศ|สายจำหน่ายอากาศ')
 LINE=re.compile(r'\b(?:transmission\s+lines?|distribution\s+lines?|power\s+lines?|(?:linha|linea)s?\s+(?:de\s+)?(?:transmissao|transmision|distribuicao|distribucion)|redes?\s+(?:de\s+)?distribu(?:icao|cion)\s+(?:de\s+)?energia\s+ele(?:trica|ctrica)|jaringan\s+(?:transmisi|distribusi)|jaringan tegangan menengah)\b')
 WORK=re.compile(r'\b(?:construct\w*|reconstruct\w*|rebuild\w*|reconduct\w*|rekondukt\w*|renov\w*|upgrad\w*|extension|expansion|moderni[sz]\w*|construcao|construccion|extensao|ampliac\w*|adecuac\w*|adequac\w*|remanej\w*|reabilit\w*|pembangunan|penggantian|pemasangan|yenileme)\b')
-INS=re.compile(r'\b(?:(?:glass|porcelain|ceramic|suspension|disc|strain|pin|anti[ -]?fog)\s+insulators?|insulators?\s+(?:for|class|[0-9])|(?:isolator|isolador|aislador|izolator)\w*\s+(?:anti[ -]?fog|de vidrio|de vidro|de suspension|de suspensao|[0-9]+))\b|ลูกถ้วยแขวน|ลูกถ้วยแรงดึง')
-HARDWARE=re.compile(r'\b(?:line fittings|transmission line hardware|herrajes\s+(?:electricos|para\s+lineas)|ferragens?\s+(?:para|de)\s+(?:linhas|redes)|suspension clamps?|strain clamps?|grapas?\s+de\s+(?:suspension|anclaje)|grampo\w*\s+de\s+(?:suspensao|ancoragem)|aski klemensi|gergi klemensi|rantai isolator|izolator zinciri|(?:opgw|opwg))\b')
+INS=re.compile(r'\b(?:(?:glass|porcelain|ceramic|suspension|disc|strain|pin|anti[ -]?fog)\s+insulators?|insulators?\s+(?:for|class|suspension|strain|pin|disc|[0-9])|(?:isolator|isolador|aislador|izolator)\w*\s+(?:anti[ -]?fog|de vidrio|de vidro|de suspension|de suspensao|[0-9]+))\b|ลูกถ้วยแขวน|ลูกถ้วยแรงดึง|ลูกถ้วยขนาด')
+HARDWARE=re.compile(r'\b(?:line fittings|transmission line hardware|herrajes\s+(?:electricos|para\s+lineas)|ferragens?\s+(?:para|de)\s+(?:linhas|redes)|suspension clamps?|strain clamps?|grapas?\s+de\s+(?:suspension|anclaje)|grampo\w*\s+de\s+(?:suspensao|ancoragem)|aski klemensi|gergi klemensi|rantai isolator|izolator zinciri|(?:opgw|opwg))\b|อุปกรณ์สายยึดโยง')
 ADJACENT=re.compile(r'\b(?:dispositivos?\s+antiaves|bird\s+(?:diverters?|guards?|deterrents?))\b')
 GENERIC_GRID=re.compile(r'\b(?:substations?|subestac\w*|gardu induk|grid\s+(?:upgrade|expansion|modernization)|transmission\s+investment\s+plan|electrification|eletrificacao|electrificacion|iletim tesisleri|jtm)\b')
 def scope_match(title, description=None, *, planned=False):
     subject=scope_text(title,description)
-    text=norm(subject)
+    text=re.sub(r'(?<=[\u0e00-\u0e7f])(?=[a-z])', ' ', norm(subject).replace(',', ' '))
     if not text:return {'level':'review','category':None,'subject':subject}
     # Do not classify an unrelated procurement from a footer or parent programme.
     if NEG.search(text) and not (OHL.search(text) and WORK.search(text) and not re.search(r'patrol|vegetation|pemangkasan|pembersihan|consultor|consultant|supervision',text)):
@@ -131,12 +131,22 @@ def native_current_window(record, raw, now):
     source=record['source']['source_id'];url=record['source']['tender_url']
     if record['source']['source_url']==url:return None
     if record['procurement'].get('status') in ('cancelled','closed','awarded'):return None
-    r=(raw.get('raw_payload') or {}).get('source_record') or {}
+    payload=raw.get('raw_payload') or {}
+    r=payload.get('source_record') or {}
+    checked_at=raw['fetched_at']
     identifier=raw.get('source_tender_id');deadline=raw.get('deadline_text')
     try:
-        if source=='br_pncp':
+        if source in ('br_pncp','br_compras'):
             from integration.pncp_temporal import identity,ZONE
-            if not identity(identifier,url) or r.get('numeroControlePNCP')!=identifier:return None
+            key=identity(identifier,url)
+            if not key:return None
+            if source=='br_compras':
+                r=payload.get('verified_detail') or {}
+                checked_at=payload.get('detail_checked_at')
+                if payload.get('detail_url')!=url or not fresh(checked_at,now):return None
+                if ((r.get('orgaoEntidade') or {}).get('cnpj'),r.get('anoCompra'),r.get('sequencialCompra'))!=key[:3]:return None
+                if r.get('existeResultado') is not False:return None
+            if r.get('numeroControlePNCP')!=identifier or r.get('existeResultado') is True:return None
             if r.get('situacaoCompraId')!=1 or type(r.get('situacaoCompraId')) is not int:return None
             if r.get('tipoInstrumentoConvocatorioId') not in (1,2):return None
             if (r.get('objetoCompra') or '').strip()!=raw.get('title_original'):return None
@@ -172,7 +182,7 @@ def native_current_window(record, raw, now):
         proof={'source_url':url,'document_id':str(identifier),'location':locator,
                'excerpt':json.dumps(date_fields,ensure_ascii=False),
                'status_excerpt':json.dumps(status_fields,ensure_ascii=False),
-               'checked_at':raw['fetched_at'],
+               'checked_at':checked_at,
                'source_record_sha256':hashlib.sha256(json.dumps(r,sort_keys=True,ensure_ascii=False).encode()).hexdigest(),
                'scope':'Current source-native official API schedule; exhaustive amendments not independently verified'}
         return {'decision':'eligible_for_business_validation','reason':'source_native_current_window',

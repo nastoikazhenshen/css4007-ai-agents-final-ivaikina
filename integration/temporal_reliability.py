@@ -27,7 +27,7 @@ def normalize_snapshot(obj):
 def check_deadline(snapshot,*,tender_id,official_url,permitted,now=None):
     now=now or datetime.now(timezone.utc)
     if not now.tzinfo:raise ValueError('timezone required')
-    if isinstance(snapshot,dict) and snapshot.get('kind')=='pncp_native':
+    if isinstance(snapshot,dict) and snapshot.get('kind') in ('pncp_native','pncp_consultation'):
         from integration.pncp_temporal import check
         return check(snapshot,tender_id=tender_id,official_url=official_url,permitted=permitted,now=now)
     data,repaired=normalize_snapshot(snapshot)

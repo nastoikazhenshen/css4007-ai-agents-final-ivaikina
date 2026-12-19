@@ -111,7 +111,10 @@ def test_document_access_is_bound_to_tender_id(live_client):
     assert client.get(base + "/text?target=original").json()["data"]["pages"][0]["text"] == "Construction 220 kV"
     assert client.get(base + "/original").content == contents
     assert client.get(base.replace(rid, "tender_" + "a" * 24) + "/original").status_code == 404
-    assert client.get(base + "/text?target=ru").status_code == 404
+    preview = client.get(base + "/text?target=ru").json()
+    assert preview["data"]["status"] == "not_translated"
+    assert preview["data"]["pages"][0]["original"] == "Construction 220 kV"
+    assert not preview["machine_translation_unverified"]
     assert client.get(base + "/text?target=xx").status_code == 422
 
 

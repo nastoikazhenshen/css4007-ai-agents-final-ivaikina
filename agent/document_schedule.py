@@ -6,7 +6,7 @@ def extract_schedule(documents):
     for doc in documents:
         total+=doc.get('pages_total') or 0
         for page in doc.get('pages',[]):
-            if not page.get('complete') or not page.get('text'):continue
+            if not page.get('text'):continue
             readable+=1
             for d in classify_dates_with_evidence(page['text'],doc['url'],max_candidates=100):
                 if d['date_type'] not in ('submission','extended_submission','registration','publication','opening','completion','clarifications','award','submission_start'):continue

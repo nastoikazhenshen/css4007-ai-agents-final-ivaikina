@@ -23,6 +23,8 @@ def current_projection(record,snapshot,*,now=None,raw=None):
         if check is None:check={'decision':'pending_verification','reason':'current_amendment_review_missing','deadline':None,'proof':None}
     else:
         check=check_deadline(snapshot,tender_id=str(p.get('tender_number') or ''),official_url=s['tender_url'],permitted=policy.permitted,now=now)
+    if check['reason']=='pncp_consultation_window_verified' and check['proof']['procurement_subject']!=out['project'].get('title'):
+        check={'decision':'pending_verification','reason':'pncp_procurement_subject_changed','deadline':None,'proof':None}
     valid=check['decision'] in ('eligible_for_business_validation','history_candidate') and bool(check.get('deadline') and check.get('proof'))
     previous={k:p.get(k) for k in ('deadline_date','deadline_time','deadline_timezone')}
     if valid:
@@ -38,18 +40,19 @@ def current_projection(record,snapshot,*,now=None,raw=None):
             # A verified current deadline may promote a previously Pending record.
             # Never infer an open lifecycle from a generic date alone.
             from integration.sales_priority import approved_capture,scope_match
-            if raw and approved_capture(record,raw,now):
+            live_subject_matches=check['reason']=='pncp_consultation_window_verified' and s['source_url']!=s['tender_url']
+            if live_subject_matches or (raw and approved_capture(record,raw,now)):
                 scope=scope_match(out['project'].get('title'),out['project'].get('description'))
                 if scope['level']=='direct' and a.get('commercial_relevance')!='irrelevant':
                     a.update(commercial_relevance='relevant',project_categories=[scope['category']])
                     for field in ('project.title','assessment.commercial_relevance','assessment.project_categories'):
                         out['evidence'].append({'field_path':field,'source_url':s['tender_url'],
                             'location':'Validated source notice procurement subject','excerpt':scope['subject'],
-                            'checked_at':raw['fetched_at']})
+                            'checked_at':proof['checked_at'] if live_subject_matches else raw['fetched_at']})
                     if s['source_url']!=s['tender_url']:s['official_url_verified']=True
             # A fresh PNCP native record with published status and an opened
             # submission window is current official platform schedule evidence.
-            if check.get('reason')=='source_native_current_window' and proof.get('status_excerpt'):
+            if check['reason'] in ('source_native_current_window','pncp_consultation_window_verified') and proof.get('status_excerpt'):
                 s['official_url_verified']=True
                 p.update(status='open',status_checked_at=proof['checked_at'])
                 out['evidence'].append({'field_path':'procurement.status','source_url':proof['source_url'],

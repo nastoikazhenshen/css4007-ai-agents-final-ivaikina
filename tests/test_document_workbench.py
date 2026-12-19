@@ -81,7 +81,7 @@ def test_ocr_missing_is_partial_and_never_promoted(monkeypatch,tmp_path):
     assert result["pages"][0]["status"]=="incomplete_extraction"
 
 
-def test_truncated_extraction_fails_closed(monkeypatch,tmp_path):
+def test_truncated_extraction_translates_available_text_as_partial(tmp_path):
     src=pdf_file(tmp_path/"input.pdf",["\n".join("Long engineering tender description 69 kV "+("X"*20) for _ in range(8))])
     report,bundle=prepare_pdf(src,tmp_path/"out",max_page_chars=100)
     assert not report["extraction_complete"]
@@ -89,7 +89,8 @@ def test_truncated_extraction_fails_closed(monkeypatch,tmp_path):
     model=FakeTranslator()
     res=translate_bundle(bundle,model)
     assert res["status"]=="partial_unverified"
-    assert not model.calls
+    assert model.calls
+    assert res["pages"][0]["status"]=="partial_extraction"
 
 
 def test_page_budget_not_full_claim(tmp_path):

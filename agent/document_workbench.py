@@ -53,12 +53,13 @@ def _ocr(pix,langs,timeout):
     if p.returncode:
         # Errors may include paths/configuration. Do not leak them into artifacts.
         return None,"ocr_failed_or_language_unavailable"
-    return p.stdout.decode("utf-8",errors="replace"),None
+    reason = "ocr_failed_or_language_unavailable" if b"Failed loading language" in p.stderr else None
+    return p.stdout.decode("utf-8",errors="replace"),reason
 
 
 def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
                 max_document_bytes=32_000_000,max_page_chars=12000,
-                max_ocr_pixels=8_000_000,ocr_timeout=20,force=False,progress=None):
+                max_ocr_pixels=8_000_000,ocr_timeout=20,force=False,progress=None,retry_ocr=False):
     """Scan original PDF, OCR textless pages only; preserve page hashes and issues."""
     source=Path(source)
     if not source.is_file() or source.is_symlink():
@@ -91,7 +92,9 @@ def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
         old=read_json(extracted)
         config={"version":VERSION,"source_sha256":digest,"ocr_langs":ocr_langs,
                 "max_pages":max_pages,"max_page_chars":max_page_chars}
-        if all(old.get(k)==v for k,v in config.items()):
+        retryable={"ocr_unavailable","ocr_failed_or_language_unavailable","tesseract_not_installed","ocr_timeout"}
+        failed_ocr=retry_ocr and any(issue.get("reason") in retryable for issue in old.get("issues", []))
+        if not failed_ocr and all(old.get(k)==v for k,v in config.items()):
             if progress:progress("cached",old.get("pages_processed",0),old.get("pages_total",0))
             if not (bundle/"ocr_preview.html").exists():
                 render_ocr_preview(bundle,old)
@@ -168,7 +171,7 @@ def bundle_original(bundle, *, verify=True):
     return path
 
 
-def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None):
+def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None,retry_ocr=False):
     """Uniform immutable bundle for PDF, Office, HTML, image and safe ZIP text."""
     from collectors.common.document_formats import document_kind
     from collectors.common.document_text import extract,text_sections
@@ -178,7 +181,7 @@ def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None):
     body=source.read_bytes()
     kind=document_kind(body,source.suffix.lower().lstrip("."))
     if kind=="pdf":
-        return prepare_pdf(source,root,ocr_langs=ocr_langs,max_pages=max_pages,progress=progress)
+        return prepare_pdf(source,root,ocr_langs=ocr_langs,max_pages=max_pages,progress=progress,retry_ocr=retry_ocr)
     if kind=="unsupported":raise ValueError("unsupported_document_format")
     if not re.fullmatch(r"[a-z]{3}(?:\+[a-z]{3}){0,8}",ocr_langs):raise ValueError("invalid_ocr_languages")
     digest=sha(body);bundle=Path(root)/digest;bundle.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -328,12 +331,12 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
     pages=[];used=0;calls=0;warnings=[];interrupted=None
     for p in extracted["pages"]:
         text=p["text"]
-        if not p["complete"]:
+        if not (text or "").strip():
             pages.append({"page":p["page"],"status":"incomplete_extraction",
                           "original":text,"translation":None,"method":p["method"]})
             continue
         if same_language(text,target):
-            pages.append({'page':p['page'],'status':'translated','original':text,'translation':text,
+            pages.append({'page':p['page'],'status':'translated' if p['complete'] else 'partial_extraction','original':text,'translation':text,
                           'chunks_total':0,'chunks_ready':0,'method':'original_already_target_language',
                           'needs_review':p.get('needs_review',False)})
             continue
@@ -379,7 +382,10 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
             source_emails=set(re.findall(r"[\w.+%-]+@[\w.-]+\.[A-Za-z]{2,}",chunk))
             if not source_emails.issubset(set(re.findall(r"[\w.+%-]+@[\w.-]+\.[A-Za-z]{2,}",old["translation"]))):
                 warnings.append({"page":p["page"],"chunk":i,"reason":"emails_need_review"})
-        pages.append({"page":p["page"],"status":"translated" if len(saved)==len(chunks) else "partial_translation",
+        status="partial_translation"
+        if len(saved)==len(chunks):
+            status="translated" if p["complete"] else "partial_extraction"
+        pages.append({"page":p["page"],"status":status,
                       "original":text,"translation":"".join(saved) if saved else None,
                       "chunks_total":len(chunks),"chunks_ready":len(saved),
                       "method":p["method"],"needs_review":p["needs_review"]})
@@ -446,6 +452,27 @@ a{color:#0756a8}small{color:#566}@media(max-width:900px){main{grid-template-colu
         os.chmod(f.name,0o600);f.write(document);tmp=f.name
     os.replace(tmp,path)
     return path
+
+
+def tender_bundles(root, record_id):
+    """Yield previously bound document bundles and their source URLs."""
+    root=Path(root)
+    if not root.is_dir():
+        return
+    for bundle in root.iterdir():
+        refs=bundle/"source_refs.json"
+        if not re.fullmatch(r"[0-9a-f]{64}",bundle.name) or bundle.is_symlink() or not bundle.is_dir():
+            continue
+        if not refs.is_file() or refs.is_symlink():
+            continue
+        try:
+            links=read_json(refs).get("links", [])
+        except (OSError,ValueError,AttributeError):
+            continue
+        for link in links:
+            if isinstance(link,dict) and link.get("record_id")==record_id:
+                yield bundle,link.get("document_url")
+                break
 
 
 def store_tender_binding(bundle,record_id,official_document_url):

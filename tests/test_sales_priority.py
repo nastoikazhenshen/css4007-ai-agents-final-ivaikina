@@ -5,6 +5,8 @@ NOW=datetime(2026,12,12,21,30,tzinfo=timezone.utc)
 def test_real_report_subject_examples():
     assert scope_match("Rekonduktoring SUTT 150 KV Batu Besar – Nongsa")['level']=='direct'
     assert scope_match("Pengadaan dan Pemasangan Isolator Antifog 120 kN dan 210 kN")['level']=='direct'
+    assert scope_match("ประกวดราคาซื้อINSULATOR,SUSPENSION,52-1")['category']=='insulators'
+    assert scope_match("ประกวดราคาซื้ออุปกรณ์สายยึดโยง กลุ่ม1")['category']=='line_fittings'
     assert scope_match("61--CONDITIONER,POWER LINE")['level']=='out_of_scope'
     assert scope_match("ON THE CANALS 2027 INCLUSIVE RECREATIONAL EXPERIENCES")['level']=='out_of_scope'
     assert scope_match("ADQUISICION DE SISTEMAS FOTOVOLTAICOS")['level']=='out_of_scope'
@@ -60,6 +62,42 @@ def test_native_pncp_current_contactless_window_promotes_and_expiry_is_checked()
     assert blocked['assessment']['decision']!='active'
     blocked,meta=current_projection(record,None,now=datetime(2026,12,23,tzinfo=timezone.utc),raw=raw)
     assert blocked['assessment']['decision']!='active'
+    # When the integration endpoint fails, the current consultation payload
+    # can independently establish a window for exactly the same procurement.
+    import hashlib
+    import json
+    from integration.pncp_temporal import capture
+    from agent.official_research import ResearchBlocked, SourcePolicy
+
+    source.update(anoCompra=2026,sequencialCompra=148,orgaoEntidade={'cnpj':'01974088000105'},
+                  existeResultado=False,dataAtualizacaoGlobal='2026-12-12T09:00:00')
+    integration_url=url.replace('/api/consulta/','/api/pncp/')
+
+    class Reader:
+        def get(self, endpoint):
+            if endpoint==integration_url:
+                raise ResearchBlocked('http_503')
+            assert endpoint==url
+            return {'content':json.dumps(source).encode()}
+
+    snapshot,error=capture(identifier,url,SourcePolicy.load('br_pncp'),reader=Reader())
+    assert not error and snapshot['kind']=='pncp_consultation'
+    snapshot['observations'][1]['checked_at']=NOW.isoformat()
+    for status, subject, decision in (
+        (1,title,'active'),
+        (2,title,'pending_verification'),
+        (1,'Construction of an unrelated office','pending_verification'),
+    ):
+        body=json.dumps({**source,'situacaoCompraId':status,'objetoCompra':subject})
+        snapshot['observations'][1].update(body=body,sha256=hashlib.sha256(body.encode()).hexdigest())
+        projected,meta=current_projection(record,snapshot,now=NOW)
+        assert projected['assessment']['decision']==decision,meta
+        assert not projected['contacts']
+    compras={**record,'source':{**record['source'],'source_id':'br_compras'}}
+    detail={**raw,'raw_payload':{'verified_detail':source,'detail_url':url,'detail_checked_at':NOW.isoformat()}}
+    projected,meta=current_projection(compras,None,now=NOW,raw=detail)
+    assert projected['assessment']['decision']=='active',meta
+    assert native_current_window(compras,raw,NOW) is None
     source['situacaoCompraId']=2
     assert native_current_window(record,raw,NOW) is None
 

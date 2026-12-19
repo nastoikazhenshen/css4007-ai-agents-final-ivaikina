@@ -68,3 +68,20 @@ def test_sidof_combined_submission_event_keeps_separate_economic_opening():
     assert result['candidate']['deadline_time_proposed'] == '10:00'
     assert any(row['date_type'] == 'opening' and row['deadline_date_proposed'] == '2027-02-11'
                for row in result['observations'])
+
+
+def test_thai_submission_is_distinct_from_notice_date_even_on_partial_page():
+    text = ("ผู้ยื่นข้อเสนอต้องเสนอราคาทางระบบจัดซื้อจัดจ้างภาครัฐด้วยอิเล็กทรอนิกส์ในวันที่\n"
+            "๘ มกราคม ๒๕๗๐ ระหว่างเวลา ๐๙.๐๐ น. ถึง ๑๒.๐๐ น. ซึ่งสามารถจัดเตรียมเอกสารข้อเสนอได้ตั้งแต่วันที่"
+            "ประกาศจนถึงวันเสนอราคา\n"
+            "๓. ผู้สนใจสามารถดูรายละเอียดและดาวน์โหลดเอกสารประกวดราคาอิเล็กทรอนิกส์ เลขที่\n"
+            "จร.๕6/๒๕๖๗ ลงวันที่ ๓ ธันวาคม ๒๕๖๙")
+    original = doc(text)
+    original["pages"][0]["complete"] = False
+    result = summarize(deterministic([original]))
+    assert not result["conflicting"]
+    assert result["candidate"]["deadline_date_proposed"] == "2027-01-08"
+    assert result["candidate"]["deadline_time_proposed"] == "12:00"
+    assert not result["candidate"]["current_status_verified"]
+    assert any(e["date_type"] == "publication" and e["deadline_date_proposed"] == "2026-12-03"
+               for e in result["observations"])
