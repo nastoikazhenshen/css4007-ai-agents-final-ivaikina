@@ -76,7 +76,7 @@ class Documents:
             else:
                 raise ValueError(f"robots.txt unconfirmed HTTP {response.status_code}")
             self.robots[origin] = parser
-        return self.robots[origin].can_fetch("independent research-TenderScout", url)
+        return self.robots[origin].can_fetch("TenderScout", url)
 
     def fetch(self, source, identifier, doc):
         url = doc["source_url"]

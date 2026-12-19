@@ -5,5 +5,10 @@ httpx>=0.28,<1
 jsonschema>=4.21,<5
 lxml>=5,<7
 PyMuPDF>=1.24,<2
-pytest>=8,<10
 openpyxl>=3.1,<4
+pytest>=8,<10
+Pillow>=10,<13
+
+# Localhost API (backwards-compatible addition to existing collector environment)
+fastapi>=0.115,<1
+uvicorn>=0.34,<1

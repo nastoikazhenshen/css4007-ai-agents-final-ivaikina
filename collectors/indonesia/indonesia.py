@@ -149,22 +149,37 @@ def parse_window(block: str):
     return dt.astimezone(timezone.utc), tz, block[date.start():time.end()]
 
 
+def preferred_ocr_languages(available: str) -> str:
+    """Use Indonesian plus English when installed; never assume traineddata exists."""
+    langs=set(available.split())
+    return 'ind+eng' if {'ind','eng'}<=langs else 'ind' if 'ind' in langs else 'eng'
+
+
 def pdf_text(blob: bytes, ocr: bool) -> tuple[str, str]:
     reader = PdfReader(io.BytesIO(blob))
     txt = "\n".join(page.extract_text() or "" for page in reader.pages[:5])
-    if len(clean(txt)) >= 100 or not ocr or not all(shutil.which(x) for x in ("pdftoppm", "tesseract")):
+    # A PDF can mix selectable text with scanned deadlines on later pages.
+    # Require OCR for text-sparse pages even when other pages are searchable.
+    sparse=[i+1 for i,page in enumerate(reader.pages[:5]) if len(clean(page.extract_text() or ''))<35]
+    if not sparse or not ocr or not all(shutil.which(x) for x in ("pdftoppm", "tesseract")):
         return txt, "PDF pp. 1–5"
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         file = root / "notice.pdf"
         file.write_bytes(blob)
-        subprocess.run(["pdftoppm", "-f", "1", "-l", "2", "-r", "180", "-png", str(file),
-                        str(root / "page")], check=True, timeout=20, capture_output=True)
-        pages = []
-        for image in sorted(root.glob("page-*.png")):
-            pages.append(subprocess.run(["tesseract", str(image), "stdout", "-l", "eng"],
-                         check=True, timeout=20, capture_output=True, text=True).stdout)
-        return "\n".join(pages), "PDF pp. 1–2 (OCR)"
+        listed=subprocess.run(["tesseract", "--list-langs"], timeout=5,
+                              capture_output=True, text=True, check=True)
+        langs=preferred_ocr_languages(listed.stdout+'\n'+listed.stderr)
+        pages=[]
+        for number in sparse[:2]:  # Strict maximum two rendered pages per document.
+            target=root / f"scan-{number}"
+            subprocess.run(["pdftoppm", "-f", str(number), "-l", str(number),
+                            "-r", "180", "-singlefile", "-png", str(file),str(target)],
+                           check=True, timeout=20, capture_output=True)
+            recognized=subprocess.run(["tesseract",str(target)+'.png',"stdout","-l",langs],
+                                      check=True,timeout=20,capture_output=True,text=True).stdout
+            pages.append(f"[OCR PDF page {number}] {recognized}")
+        return txt+'\n'+'\n'.join(pages), f"PDF pp. 1–5 (OCR pages {sparse[:2]}; language {langs})"
 
 
 def batam_record(title, description, url, blob, txt, locator, now, updates=()):
@@ -289,7 +304,7 @@ def document_text(blob, ocr, state=None):
 
 
 def fetch_batam_pdf(client, robots, url, ocr, state=None):
-    if not robots.can_fetch("independent research-TenderScout", url):
+    if not robots.can_fetch("TenderScout", url):
         raise ValueError("robots.txt excludes notice PDF")
     cached = state.pdf(url) if state else None
     headers = {}
@@ -351,7 +366,7 @@ def batam(client, now, ocr, state=None):
     else:
         r.raise_for_status()
         robots.parse(r.text.splitlines())
-    if not robots.can_fetch("independent research-TenderScout", BATAM):
+    if not robots.can_fetch("TenderScout", BATAM):
         raise ValueError("robots.txt excludes procurement index")
     r = client.get(BATAM)
     r.raise_for_status()
@@ -566,7 +581,7 @@ def spse_cards(browser, client, now, slug):
     rules.raise_for_status()
     robots.parse(rules.text.splitlines())
     rows, stats = spse.search(browser, slug, now.astimezone(ZoneInfo("Asia/Jakarta")).year,
-                              relevant, lambda url: robots.can_fetch("independent research-TenderScout", url))
+                              relevant, lambda url: robots.can_fetch("TenderScout", url))
     records = []
     for row in rows:
         evidence = [digest(index, now, "SPSE search result", " | ".join(
@@ -631,7 +646,7 @@ def probe_spse(client, year, slug):
     rules = client.get(SPSE + "robots.txt")
     rules.raise_for_status()
     robots.parse(rules.text.splitlines())
-    if not robots.can_fetch("independent research-TenderScout", index):
+    if not robots.can_fetch("TenderScout", index):
         raise ValueError("robots.txt excludes SPSE index")
     r = client.get(index, params={"tahun": year})
     r.raise_for_status()
@@ -640,7 +655,7 @@ def probe_spse(client, year, slug):
     if not endpoint or not token or not endpoint[1].startswith(f"/{slug}/dt/lelang?"):
         raise ValueError("SPSE public search form changed")
     url = urljoin(SPSE, endpoint[1])
-    if not robots.can_fetch("independent research-TenderScout", url):
+    if not robots.can_fetch("TenderScout", url):
         raise ValueError("robots.txt excludes SPSE results")
     params = {"draw": 1, "start": 0, "length": 20, "search[value]": "jaringan listrik",
               "search[regex]": "false", "order[0][column]": 5, "order[0][dir]": "desc",
@@ -717,7 +732,7 @@ def run(output, bank_pages, ocr, browser=None, spse_authorized=False, state=None
     sources = []
     records = {}
     with httpx.Client(timeout=httpx.Timeout(18, connect=7), follow_redirects=False,
-                      headers={"User-Agent": "independent research-TenderScout/1.0"}) as client:
+                      headers={"User-Agent": "TenderScout/1.0"}) as client:
         downloader = Documents(client, state, output / "documents")
         for source, url, fetch in (
             ("pln_batam", BATAM, lambda: batam(client, now, ocr, state)),
