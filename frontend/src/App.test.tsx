@@ -185,3 +185,19 @@ test('dashboard starts automatic collection of all eight countries directly',asy
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0]).toMatchObject({action:'collect',automatic_collection:true,authorize_paid:false,countries:expect.arrayContaining(['ID','TH','TR','US','MX','BR','AR','PE'])})
 })
+
+
+test('running collection displays a spinner and actual source progress',async()=>{
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(url:string)=>{
+    const path=String(url)
+    const result=path.includes('/dashboard/summary')?summary:path.includes('/sources')?{countries:[]}:
+      path.includes('/jobs')?[{id:'running',action:'collect',status:'running',countries:['ID'],created_at:'2026-12-19',collection_progress:{finished:0,total:27,country:'ID',source:'indonesia'}}]:
+      path.includes('/runs')?[]:path.includes('/health')?{database_exists:false}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  const progress=await screen.findByRole('status')
+  expect(progress.textContent).toContain('0/27')
+  expect(progress.querySelector('svg.loading-spinner')).toBeTruthy()
+})
