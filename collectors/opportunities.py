@@ -15,7 +15,7 @@ from collectors.common.discovery import remember,export as export_discovery
 from integration.collector_validation import validate_run
 from integration.candidate_store import CandidateInbox
 from integration.pipeline import process_run
-MODULES={'br_compras':'collectors.brazil.compras','br_pncp':'collectors.brazil.pncp','us_nypa':'collectors.usa.nypa','us_okanogan':'collectors.usa.okanogan','tr_tredas':'collectors.turkey.tredas','ar_contratar':'collectors.argentina.contratar','th_mea':'collectors.thailand.mea','mx_sidof':'collectors.mexico.sidof'}
+MODULES={'br_compras':'collectors.brazil.compras','br_pncp':'collectors.brazil.pncp','us_nypa':'collectors.usa.nypa','us_okanogan':'collectors.usa.okanogan','tr_tredas':'collectors.turkey.tredas','ar_contratar':'collectors.argentina.contratar','th_mea':'collectors.thailand.mea','th_egp':'collectors.thailand.egp','mx_sidof':'collectors.mexico.sidof'}
 
 def execute(source,options,*,client=None,state=None):
     cfg=load(source);out=Path(options.get('output','var/opportunities'));out.mkdir(parents=True,exist_ok=True);own=state is None;state=state or CollectorState(out/'state');started=utc();own_client=client is None;client=client or httpx.Client(transport=CurlTransport() if options.get('transport')=='curl' else None,trust_env=options.get('transport')!='curl',timeout=45,follow_redirects=False)
@@ -33,9 +33,9 @@ def execute(source,options,*,client=None,state=None):
     elif source=='br_pncp':partitions=options.get('modalities') or [4,6]
     elif hasattr(adapter,'partitions'):partitions=list(adapter.partitions(options))
     else:partitions=[None]
-    # SIDOF supplies one complete gazette day per page. Apply the page budget
-    # across days so a bounded run can still read the newest matching notices.
-    page_limit = options.get('max_pages') if source == 'mx_sidof' else None
+    # A gazette day or department RSS snapshot has one response per partition.
+    partition_bounded = source in {'mx_sidof','th_egp'}
+    page_limit = options.get('max_pages') if partition_bounded else None
     for partition in partitions[:page_limit]:
         pager=None
         try:
@@ -51,12 +51,17 @@ def execute(source,options,*,client=None,state=None):
                 if pager.error.code in {'http_403','captcha','auth_required','http_429','http_503','timeout'}:source_pause=pager.error
             for row,observed in pager.rows:
                 try:
+                    if source=='th_egp' and not adapter.in_publication_window(row,partition):
+                        continue
                     original=row;row=adapter.normalize(row) if source=='br_compras' else row;r=adapter.parse(cfg,row,observed)
                     r['listing_url']=initial;r['raw_payload']['original_received_record']=original
                     listing_records[r['source_tender_id']]=r
                     discovery_key=remember(state,cfg,r)
                     if discovery_key:discovery_keys.add(discovery_key)
-                    if options.get('retain_all') or source in {'us_nypa','ar_contratar'} or candidate(r.get('title_original'),r.get('description_original')) or hasattr(adapter,'must_inspect') and adapter.must_inspect(row):records[r['source_tender_id']]=r
+                    if options.get('retain_all') or source in {'us_nypa','ar_contratar'} or candidate(r.get('title_original'),r.get('description_original')) or hasattr(adapter,'must_inspect') and adapter.must_inspect(row):
+                        previous=records.get(r['source_tender_id'])
+                        if source!='th_egp' or not previous or previous['published_on']<r['published_on']:
+                            records[r['source_tender_id']]=r
                 except (SourceError,KeyError,ValueError,TypeError) as e:errors.append(dict(error_code='parse_error',message=str(e),retryable=False))
             if source_pause:break
         except SourceError as e:
@@ -182,11 +187,11 @@ def execute(source,options,*,client=None,state=None):
         discovery_key=remember(state,cfg,r)
         if discovery_key:discovery_keys.add(discovery_key)
     counts=collections.Counter(r['raw_payload']['verification']['state'] for r in tenders)
-    complete=bool(scopes) and len(scopes)==len(partitions) and all(s['complete'] for s in scopes) and not errors
+    complete=source!='th_egp' and bool(scopes) and len(scopes)==len(partitions) and all(s['complete'] for s in scopes) and not errors
     next_urls=[s['next_url'] for s in scopes if s['next_url']]
-    if source=='mx_sidof' and len(scopes)<len(partitions):
+    if partition_bounded and len(scopes)<len(partitions):
         next_urls.append(adapter.listing(options,partitions[len(scopes)]))
-    partial_editions=source=='mx_sidof' and any(s['pages'] for s in scopes)
+    partial_editions=partition_bounded and any(s['pages'] for s in scopes)
     if complete:
         run_status='success' if tenders else 'empty_unverified'
     elif tenders or partial_editions:
@@ -195,9 +200,11 @@ def execute(source,options,*,client=None,state=None):
         run_status='blocked'
     else:
         run_status='unavailable'
-    coverage_reason = ('Bounded scan of the newest SIDOF editions; older dates remain'
-                       if page_limit is not None and len(scopes) == page_limit < len(partitions)
-                       else 'Declared live query scope only; not full country coverage')
+    coverage_reason = 'Declared live query scope only; not full country coverage'
+    if source=='th_egp':
+        coverage_reason = 'Limited to EGAT and PEA e-GP invitations; each RSS response is capped at 20 notices'
+    elif page_limit is not None and len(scopes) == page_limit < len(partitions):
+        coverage_reason = 'Bounded scan of the newest SIDOF editions; older dates remain'
     run=dict(
         schema_version='1.0.0',run_id='active-'+uuid.uuid4().hex,source_id=source,
         country_code=cfg['country_code'],started_at=started,finished_at=utc(),run_status=run_status,

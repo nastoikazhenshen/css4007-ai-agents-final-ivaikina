@@ -43,4 +43,6 @@ def test_selected_country_does_not_run_other_connectors(monkeypatch, tmp_path):
     assert args.countries == ['TH']
     assert args.lookback_days == 2
     assert {entry['country'] for entry in result['live_sources']} == {'TH'}
-    assert [argv[argv.index('--source')+1] for argv in commands] == ['th_mea','th_world_bank','th_wb_projects']
+    assert [argv[argv.index('--source')+1] for argv in commands] == [
+        'th_egp','th_mea','th_world_bank','th_wb_projects',
+    ]

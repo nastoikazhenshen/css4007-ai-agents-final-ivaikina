@@ -34,7 +34,7 @@ COUNTRY_SOURCES={
     'BR':['br_pncp','br_compras'],
     'PE':['pe_oece','pe_world_bank'],
     'TR':['tr_tredas'],
-    'TH':['th_mea'],
+    'TH':['th_egp','th_mea'],
     'MX':['mx_sidof'],
     'AR':['ar_contratar','ar_energia_tenders'],
     'US':['us_sam','us_nypa','us_okanogan'],
@@ -281,13 +281,19 @@ def collect(args):
                     edition_day=publication_day()
                     source_start=(edition_day-timedelta(days=args.lookback_days)).isoformat()
                     source_end=edition_day.isoformat()
+                if source=='th_egp':
+                    from collectors.thailand.egp import publication_day
+                    publication_date=publication_day()
+                    source_start=(publication_date-timedelta(days=args.lookback_days)).isoformat()
+                    source_end=publication_date.isoformat()
                 cmd=[sys.executable,'-m','collectors.run','--source',source,
                      '--start',source_start,'--end',source_end,'--output',str(output/country),
                      '--document-limit',str(args.document_limit),
                      '--request-interval','1']
                 if scope_pages and source!='us_sam':
                     regional=getattr(args,'priority_max_pages',None) if source in {'br_pncp','pe_oece','ar_contratar','ar_energia_tenders'} else None
-                    cmd+=['--max-pages',str(regional or scope_pages)]
+                    pages=40 if automatic and source=='th_egp' else regional or scope_pages
+                    cmd+=['--max-pages',str(pages)]
                 if source=='br_pncp':
                     cmd+=['--modalities','4','6','5','7','8','--source-time-budget',str(max(5,args.timeout_seconds-45)),
                           '--item-limit',str(min(args.item_limit,3)),'--item-max-pages','1','--document-list-limit','3','--resume']
@@ -296,6 +302,8 @@ def collect(args):
                           '--item-limit',str(min(args.item_limit,4)), '--item-max-pages','1',
                           '--document-list-limit','3','--resume']
                 if source=='mx_sidof':
+                    cmd+=['--source-time-budget',str(max(5,args.timeout_seconds-30))]
+                if source in {'th_egp','th_mea'}:
                     cmd+=['--source-time-budget',str(max(5,args.timeout_seconds-30))]
                 if source.endswith('_world_bank'):
                     cmd+=['--world-bank-current','--page-size','100','--resume','--source-time-budget',str(max(5,args.timeout_seconds-30))]

@@ -9,7 +9,7 @@ from collectors.common.runtime import CollectorState,Fetcher,CurlTransport,Sourc
 from collectors.common.relevance import assess
 from collectors.common.opportunity import decide,instant_bounds
 from collectors.brazil import pncp
-from collectors.thailand import mea
+from collectors.thailand import egp, mea
 from collectors.argentina import contratar
 from collectors.turkey import tredas
 from collectors.usa import okanogan
@@ -90,6 +90,48 @@ def test_thai_year_and_bid_closing_time_are_explicit():
     assert mea.thai_date('๒ ธ.ค. ๖๙','12:00')=='2026-12-02T12:00:00+07:00'
     assert mea.thai_date('2 ธ.ค. 2569','12:00')=='2026-12-02T12:00:00+07:00'
     assert mea.thai_date('not a date') is None
+
+
+def test_egp_rss_invitations_feed_retains_the_official_document_and_date(tmp_path):
+    link = 'https://process5.gprocurement.go.th/egp-template-service/dwnt/view-pdf-file?templateId=example'
+    items = [
+        ('12345678901', 'งานก่อสร้างสายส่งระบบ 115 เควี', '2026-12-18'),
+        ('12345678902', 'ซื้ออุปกรณ์สายยึดโยง', '2026-12-18'),
+        ('12345678903', 'งานก่อสร้างสายส่งระบบ 115 เควี', '2026-12-10'),
+        ('12345678904', 'จ้างก่อสร้างสายส่งไฟฟ้าใต้ดิน', '2026-12-18'),
+    ]
+    entries=''.join(
+        f'<item><title>{title}</title><link>{link}</link><description>{identifier}, published</description>'
+        f'<pubDate>{day}</pubDate></item>' for identifier,title,day in items
+    )
+    body=('<?xml version="1.0" encoding="Windows-874"?>'
+          f'<rss version="2.0"><channel><lastBuildDate>test</lastBuildDate>{entries}</channel></rss>')
+    seen=[]
+
+    def handle(request):
+        assert request.method=='GET'
+        assert request.url.params['anounceType']=='D0'
+        seen.append(request.url.params['deptId'])
+        return httpx.Response(200,content=body.encode('cp874'))
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        run,_=execute('th_egp',dict(output=tmp_path,start='2026-12-17',end='2026-12-20',
+                                   max_pages=2,request_interval=0),client=client)
+    assert seen==['S506','S504']
+    assert run['run_status']=='partial'
+    assert not run['coverage']['verified_complete']
+    assert {row['source_tender_id'] for row in run['tenders']}=={'12345678901','12345678902'}
+    for row in run['tenders']:
+        assert row['buyer_original']=='Provincial Electricity Authority (PEA)'
+        assert row['tender_url']==link
+        assert row['documents'][0]['kind']=='tender_notice'
+        assert row['deadline_text'] is None
+        assert row['raw_payload']['verification']['state']=='pending_verification'
+
+
+def test_egp_html_error_is_not_an_empty_rss_feed():
+    with pytest.raises(SourceError,match='RSS'):
+        egp.page(b'<html>Service unavailable</html>',egp.FEED)
 
 def test_mea_detail_contact_and_schedule_without_email_is_kept(tmp_path):
     row=dict(KEY_ID='synthetic-id',SUBJECT='งานก่อสร้างสายส่งอากาศ',DETAIL_DT_TEXT='20 พ.ย. 69',BID_DT_TEXT='2 ธ.ค. 69')

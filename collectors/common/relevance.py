@@ -51,7 +51,7 @@ def assess(title,description=None):
     line=bool(LINE.search(body) and (ELECTRIC.search(body) or re.search(r'\blinhas?\s+de\s+transmissao|\blineas?\s+de\s+transmision|\boverhead\s+(?:line|conductors?)|\breconduct\w*|\b(?:linha|linea)\s+aerea|\b(?:power|transmission)\s+line|\b(?:eih|sutt|sutet)\b|enerji\s+(?:iletim|nakil)|สายส่ง|สายจำหน่าย',body)));ins=bool(INSULATOR.search(body) and ELECTRIC.search(body));fitting=bool(FITTING.search(body) and ELECTRIC.search(body))
     # These are specific electrical line components, unlike generic hardware or a buyer name.
     ins=ins or 'ลูกถ้วย' in body
-    fitting=fitting or 'guy wire' in body
+    fitting=fitting or 'guy wire' in body or 'อุปกรณ์สายยึดโยง' in body
     ins=ins or bool(ELECTRICAL_INSULATOR.search(body))
     fitting=fitting or bool(LINE_PART.search(body))
     if re.search(r'\b(?:contratacion|adquisicion|suministro)\s+(?:de\s+)?(?:diesel|combustible)\b',subject) and not (INSULATOR.search(subject) or FITTING.search(subject) or LINE_PART.search(subject)):
