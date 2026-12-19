@@ -1034,3 +1034,25 @@ The objective is to develop students who can design, implement, evaluate, and un
 ## TenderScout AI — local academic application (migration branch)
 
 Python 3.12, Node.js 22+, optional Tesseract and Chromium are required for the full local research workflow. Run `bash scripts/start_local.sh --setup` to install dependencies and build the React UI, then open http://127.0.0.1:8000. This is a localhost-only prototype. The database starts empty; do not import private source data. Use `.env.example` to configure credentials locally, never commit actual keys. Paid research requires an explicit opt-in and a persistent reservation cap of USD 1. Offline tests do not require any API keys. The feature branch is an unaccepted migration until regression results are verified. See `reports/week-16.md`.
+
+
+## Academic final candidate — TenderScout
+
+The project-specific implementation and evidence are described in [Final Report](reports/final-report.md), [Week 16 results](reports/week-16.md), [Week 17 preparation](reports/week-17.md), [architecture and defense checklist](docs/ACADEMIC_FINAL_ARCHITECTURE.md), and [paper presentation notes](docs/PAPER_PRESENTATION_NOTES.md).
+
+### Local acceptance (no paid calls)
+
+From the academic repository root, with Python 3.12 and Node 22+:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r collectors/requirements.txt
+npm --prefix frontend install --no-audit --no-fund
+bash scripts/local_check.sh
+```
+
+This runs the full Python suite, Node checks, Week 10–17 report validation, 67-record archival replay in a fresh database, graph demonstration, and React build/tests. It prints the commit hash and isolated artifact directory. Optional Tesseract OCR language packs and antiword are needed for corresponding real documents. The offline tests do not require credentials.
+
+After acceptance, run `.venv/bin/python -m scripts.serve_local` and open http://127.0.0.1:8000. To use a provider, configure keys only in a local ignored .env. A separate explicitly authorized real-API demonstration is available via `.venv/bin/python -m scripts.academic_demo --live --authorize-paid`. It uses the existing $1 reservation ledger; do not delete or reset it. The earlier live Week 14 evidence is not a current graph live benchmark.
+
+The draft [migration PR](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/pull/1) is kept separate pending local acceptance. No current tender availability, commercial coverage or paid ablation is inferred from archived data and mocked tests.

@@ -75,4 +75,4 @@ jobs:
           npm test
       - run: npm run validate
         env:
-          REQUIRED_WEEK: ${{ inputs.required_week }}
+          REQUIRED_WEEK: ${{ inputs.required_week || '17' }}
