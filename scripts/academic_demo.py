@@ -47,7 +47,8 @@ def main():
             model = FREE_MODELS[0]
             limits = AgentLimits(max_actions=4,max_completions=4)
         agent = BoundedOrchestrator(client, limits=limits)
-        result = run_research_graph(agent, record, model, checkpoint_db=args.output.parent/"academic_graph.sqlite3",thread_id=args.run_id,enable_network=False)
+        result = run_research_graph(agent, record, model, checkpoint_db=args.output.parent/"academic_graph.sqlite3",thread_id=args.run_id,enable_network=False,
+            research_goal='Archived fixture only: no external source access or downloaded attachments. Inspect saved metadata, verify recorded status/deadline and evaluate relevance or stored contacts as useful. Finish with explicit unknown fields; do not claim fresh verification.' if args.live else None)
         result["mode"] = "live_openai_archived_fixture" if args.live else "offline_mock_native_calls"
         if args.live:
             result["budget_snapshot"] = {k:v for k,v in paid_snapshot(budget_path).items() if k!="ledger"}
