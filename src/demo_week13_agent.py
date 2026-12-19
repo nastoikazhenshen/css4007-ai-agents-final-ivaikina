@@ -29,7 +29,7 @@ class MockModel:
         else:
             message = {"content": json.dumps({
                 "title": "Historical public-source reference notice",
-                "country": "ID", "status": "unverified",
+                "country": "ID",
                 "evidence": [], "notes": "Mocked educational demonstration"
             })}
         return Completion(model, message, "stop",
@@ -42,7 +42,7 @@ def main():
     run = json.loads(path.read_text(encoding="utf-8"))
     tender = to_tender(run, run["tenders"][0])
     report = BoundedOrchestrator(
-        MockModel(), limits=AgentLimits(max_actions=3, max_completions=4)
+        MockModel(), limits=AgentLimits(max_actions=4, max_completions=4)
     ).run(tender, FREE_MODELS[0], enable_network=False)
     summary = {
         "mode": "OFFLINE MOCK MODEL — not a live OpenRouter test",

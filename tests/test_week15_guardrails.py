@@ -113,7 +113,8 @@ def test_guardrail_action_budget_stops_without_second_handler_execution():
     result = execute(model, limits=AgentLimits(max_actions=1))
     assert result["status"] == result["stopping_reason"] == "action_limit"
     assert len(result["tools"]) == 1
-    assert result["trace"][-1]["error_code"] == "action_budget"
+    assert result["trace"][-1]["remaining_action_budget"] == 0
+    assert len(model.observed) == 1
 
 
 def test_recovery_single_transient_failure_followed_by_success():
@@ -189,8 +190,8 @@ def test_forged_model_active_status_does_not_change_central_state():
     model = FakeModel({"content": json.dumps({"status": "active", "evidence": [],
                                                "title": "fabricated"})})
     result = execute(model, tender)
-    assert result["status"] == "completed"
-    assert result["facts_model_proposed"]["status"] == "active"
+    assert result["status"] == "invalid_final_json"
+    assert result["facts_model_proposed"] is None
     assert result["validated_central_decision"] == original_status
     assert result["canonical_record_modified"] is False
 
@@ -227,7 +228,7 @@ def test_trace_does_not_expose_url_query_secrets():
 def test_malformed_final_model_output_is_unverified_not_completed():
     model = FakeModel({"content": "I will call inspect_tender but here is no JSON"})
     outcome = execute(model)
-    assert outcome["status"] == outcome["stopping_reason"] == "invalid_final_output"
+    assert outcome["status"] == outcome["stopping_reason"] == "invalid_final_json"
     assert outcome["output_validation"] == "invalid_json"
     assert outcome["facts_model_proposed"] is None
     assert outcome["tools"] == []

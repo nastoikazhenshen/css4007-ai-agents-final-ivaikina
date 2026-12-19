@@ -216,11 +216,12 @@ def test_future_ugc_may_be_active_only_when_all_existing_gates_verified():
     assert row['target_sheet']=='Active Tenders'
 
 
-def test_active_still_requires_verified_contact_and_buyer():
+def test_v11_active_contact_buyer_and_unknown_scale_are_optional():
     t=active_ugc();t['contacts']=[];t['project']['buyer_name']=None
-    errors=semantic_errors(t,ALLOW,now=NOW)
-    assert any('email' in e.lower() for e in errors)
-    assert any('buyer' in e.lower() for e in errors)
+    t['project']['scale']='unknown'
+    assert semantic_errors(t,ALLOW,now=NOW)==[]
+    t['project']['scale']='small'
+    assert semantic_errors(t,ALLOW,now=NOW)
 
 
 def test_active_requires_official_url_allowlist_and_status():
