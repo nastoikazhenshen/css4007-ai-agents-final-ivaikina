@@ -278,6 +278,7 @@ export default function App() {
     if(!project){void api<Documents>(base+"/documents").then(docs=>{if(token===detailRequest.current)setSelected(old=>old?{...old,docs}:old)}).catch(()=>{});void api<Detail["history"]>(base+"/history").then(history=>{if(token===detailRequest.current)setSelected(old=>old?{...old,history}:old)}).catch(()=>{});if(chosenDoc)void selectDocument(r.record_id,chosenDoc,documentLanguage)}
   },[lastCardJob?.id,lastCardJob?.status,selectedId])
   const selectedDisplay=displayCard(selected?.result.row,language)
+  const selectedOfficialUrl=selected?.result.row.official_page_url||selected?.result.row.official_url
   const pageTitle=LABELS[view]
   const missingDb=!ready
 
@@ -543,7 +544,7 @@ export default function App() {
                   date(selected.result.row.deadline_display_date||selected.result.row.bid_deadline||selected.docs?.document_schedule?.candidate?.deadline_date_proposed)}{!selected.result.row.bid_deadline&&!selected.result.row.deadline_display_date&&selected.docs?.document_schedule?.candidate&&<div className="tiny">{t("Из документа · требует проверки актуальности")}</div>}</div></div>
               {selected.docs?.document_schedule?.next_event&&<div><div className="meta-label">{t("Ближайший известный этап")}</div><div className="meta-value">{date(selected.docs.document_schedule.next_event.deadline_date_proposed)} {selected.docs.document_schedule.next_event.deadline_time_proposed||''}</div><div className="tiny">{t("Не обязательно срок подачи предложений")}</div></div>}
               <div><div className="meta-label">{t("Официальный источник")}</div><div className="meta-value">
-                {selected.result.row.official_url?<a href={selected.result.row.official_url} target="_blank" rel="noreferrer">
+                {selectedOfficialUrl?<a href={selectedOfficialUrl} target="_blank" rel="noreferrer">
                   {t('Открыть страницу')} <ExternalLink size={12}/></a>:t('Ссылка недоступна')}</div></div>
               <div><div className="meta-label">{t("Последнее наблюдение")}</div>
                 <div className="meta-value">{date(selected.result.row.last_seen)}</div></div>

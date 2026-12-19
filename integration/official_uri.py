@@ -1,4 +1,4 @@
-"""Lossless normalization of a known invalid URI character from official portals.
+"""Official URL normalization and public links for review.
 
 Argentina CONTRATAR returns anonymous direct tender URLs with an unescaped
 pipe inside a query token. RFC3986 JSON Schema validation disallows literal
@@ -8,7 +8,41 @@ Do NOT rewrite host, scheme, query semantics, source identity or unrelated URLs.
 """
 from __future__ import annotations
 import copy
+import re
 from urllib.parse import urlsplit
+
+
+_COMPRAS_PAGE = "https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/public/compras/acompanhamento-compra?compra="
+_COMPRAS_LINK = re.compile(re.escape(_COMPRAS_PAGE) + r"[0-9]{17}")
+_PNCP_PURCHASE = re.compile(
+    r"https://pncp\.gov\.br/(?:api/(?:consulta|pncp)/v1/orgaos/([0-9]{14})/compras|"
+    r"app/editais/([0-9]{14}))/([0-9]{4})/([0-9]+)"
+)
+
+
+def brazil_public_tender_page(source_id, tender_url, raw):
+    """Resolve the human-facing page without changing the source of verification."""
+    if source_id not in {"br_pncp", "br_compras"}:
+        return None
+    match = _PNCP_PURCHASE.fullmatch(tender_url or "")
+    if not match:
+        return None
+    payload = raw.get("raw_payload")
+    if not isinstance(payload, dict):
+        payload = {}
+    for field in ("verified_detail", "source_record"):
+        info = payload.get(field)
+        if isinstance(info, dict):
+            original = info.get("linkSistemaOrigem")
+            if isinstance(original, str) and _COMPRAS_LINK.fullmatch(original):
+                return original
+    source = payload.get("source_record")
+    if source_id == "br_compras" and isinstance(source, dict):
+        compra_id = source.get("idCompra")
+        if isinstance(compra_id, str) and re.fullmatch(r"[0-9]{17}", compra_id):
+            return _COMPRAS_PAGE + compra_id
+    api_cnpj, page_cnpj, year, sequence = match.groups()
+    return f"https://pncp.gov.br/app/editais/{api_cnpj or page_cnpj}/{year}/{sequence}"
 
 
 def encoded_official_uri(url):

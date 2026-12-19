@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from integration.collector_to_tender import require_schema, to_tender
 from integration.collector_validation import validate_run
 from integration.deadline_display import deadline_display_fields
+from integration.official_uri import brazil_public_tender_page
 from contracts.validation.validate_tender import semantic_errors
 
 
@@ -667,6 +668,9 @@ class UnifiedRegistry:
                       'central_decision':None,'opportunity_group_id':'quarantine:'+rid}
             for key in ('official_url','direct_tender_url','official_source_url'):
                 if key in item:item[key]=_public_url(item.get(key))
+            public_page=brazil_public_tender_page(src,item.get('direct_tender_url'),raw)
+            if public_page:
+                item['official_page_url']=public_page
             for contact in item.get('contacts') or []:
                 if isinstance(contact,dict) and 'evidence_url' in contact:
                     contact['evidence_url']=_public_url(contact.get('evidence_url'))

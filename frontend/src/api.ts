@@ -6,7 +6,7 @@ export type RecordRow = {
   presentation_ru?:PresentationRu; presentation_en?:PresentationEn; viewed_at?:string; shortlisted?:boolean; card_attempted?:boolean; card_paid_attempted?:boolean;
   record_id: string; record_type: string; country?: string; country_name?: string;
   title_original?: string; buyer?: string; description?: string; source_id?: string;
-  official_url?: string; direct_tender_url?: string; pipeline_bucket?: string;
+  official_url?: string; official_page_url?: string; direct_tender_url?: string; pipeline_bucket?: string;
   central_decision?: string; sales_status?: string; sales_reason?: string; commercial_scope?: string; commercial_subject?: string; bid_deadline?: string; deadline_display_date?: string;
   deadline_display_status?: string; deadline_display_elapsed?: boolean; deadline_current_verified?: boolean;
   deadline_current_reason?: string; deadline_last_review_at?: string; contact_verified?: boolean;
