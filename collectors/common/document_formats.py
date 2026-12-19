@@ -66,7 +66,7 @@ def extract_other(path, kind, *, max_text_chars=200000, max_rows=10000,max_colum
     try:
         if kind=="html":
             from lxml import html,etree
-            node=html.fromstring(body,parser=etree.HTMLParser(no_network=True))
+            node=html.fromstring(body,parser=html.HTMLParser(no_network=True))
             for item in node.xpath("//script|//style|//noscript|//iframe|//object|//form"):
                 if item.getparent() is not None:item.getparent().remove(item)
             add(" ".join(node.text_content().split()),"HTML visible text","html")
