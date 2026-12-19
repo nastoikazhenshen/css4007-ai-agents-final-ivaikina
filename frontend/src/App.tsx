@@ -1,3 +1,4 @@
+import { t, getLanguage, setLanguage, locale, type Language } from './i18n'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowDownToLine, ArrowLeft, ArrowRight, Bell, BookOpen, BriefcaseBusiness,
@@ -47,23 +48,25 @@ function tag(status?:string, decision?:string) {
   const tone = name === 'active' || name === 'future_bid_evidenced' || name === 'future_bid_source_verified' || name === 'planned_project' || name === 'planned_relevant' ? 'green'
     : name === 'history' || name === 'past_deadline_review' || name === 'excluded' ? 'red'
     : name === 'deadline_unknown' || name === 'pending_verification' || name === 'future_bid_unverified' || name === 'published_opportunity' || name === 'deadline_review' || name === 'scope_review' || name === 'planned_review' ? 'amber' : 'blue'
-  return <span className={'pill ' + tone}>{STATUS[name] || name.replaceAll('_', ' ')}</span>
+  return <span className={'pill ' + tone}>{t(STATUS[name] || name.replaceAll('_', ' '))}</span>
 }
 function Stat({label,value,note,tone,icon:Icon}:{label:string;value:number|string;note:string;
   tone?:string;icon:typeof Activity}) {
   return <div className="stat"><div className={'s-icon ' + (tone || '')}><Icon size={19}/></div>
-    <p className="stat-label">{label}</p><div className="stat-number numeric">{value}</div>
-    <div className="stat-bottom">{note}</div></div>
+    <p className="stat-label">{t(label)}</p><div className="stat-number numeric">{value}</div>
+    <div className="stat-bottom">{t(note)}</div></div>
 }
 function Placeholder({heading,description}:{heading:string;description:string}) {
-  return <div className="empty"><Database size={27}/><strong>{heading}</strong><p>{description}</p></div>
+  return <div className="empty"><Database size={27}/><strong>{t(heading)}</strong><p>{t(description)}</p></div>
 }
 function Title({name,description,children}:{name:string;description:string;children?:ReactNode}) {
   return <div className="heading"><div><p className="eyebrow">TENDERSCOUT INTELLIGENCE</p>
-    <h1>{name}</h1><p>{description}</p></div><div className="button-row">{children}</div></div>
+    <h1>{t(name)}</h1><p>{t(description)}</p></div><div className="button-row">{children}</div></div>
 }
 
 export default function App() {
+  const [language, changeLanguage] = useState<Language>(getLanguage)
+  useEffect(()=>{setLanguage(language)},[language])
   const [view,setView] = useState<View>('dashboard')
   const [summary,setSummary] = useState<Summary | null>(null)
   const [page,setPage] = useState<Page | null>(null)
@@ -80,7 +83,7 @@ export default function App() {
   const [selected,setSelected] = useState<Detail | null>(null)
   const [detailLoading,setDetailLoading] = useState(false)
   const [chosenDoc,setChosenDoc] = useState('')
-  const [documentLanguage,setDocumentLanguage] = useState<'original'|'ru'|'en'>('ru')
+  const [documentLanguage,setDocumentLanguage] = useState<'original'|'ru'|'en'>(language)
   const [documentText,setDocumentText] = useState<DocumentText | null>(null)
   const [error,setError] = useState('')
   const [refresh,setRefresh] = useState(0)
@@ -176,7 +179,7 @@ export default function App() {
   const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,automatic=false,refreshCard=false) => {
     const paid=action==='research_paid'||action==='translate_document_paid'||action==='card_paid'
     if(paid&&automatic&&!autoPaid)return
-    if(paid&&!automatic&&!window.confirm('Разрешить платный OpenAI для этой операции? Общий отдельный локальный лимит — $1 на анализ и перевод, без сброса.'))return
+    if(paid&&!automatic&&!window.confirm(t('Разрешить платный OpenAI для этой операции? Общий отдельный локальный лимит — $1 на анализ и перевод, без сброса.')))return
     setSubmitting(true)
     try {
       const job=await api<Job>('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -212,7 +215,7 @@ export default function App() {
   const lastCardJob=jobs.find(j=>j.record_id===selectedId&&(!j.revision_hash||j.revision_hash===selectedRevision)&&(j.action==="card_free"||j.action==="card_paid"))
   const cardRunning=!!lastCardJob&&['queued','running'].includes(lastCardJob.status)
   const progress=lastCardJob?.document_progress
-  const ocrLabel=progress?.state==='ocr'?`OCR: распознавание страницы ${progress.page||1} из ${progress.pages_total||'?'}`:progress?.state==='extracting'?`Извлечение текста PDF${progress.page?' · страница '+progress.page:''}`:progress?.state==='cached'?'Текст PDF уже сохранён':progress?.state==='translating'?'Перевод документа на русский'+(progress.ocr_pages?' · OCR обработал '+progress.ocr_pages+' стр.':' · OCR не потребовался'):progress?.state==='complete'?'Документы обработаны':progress?.state==='partial'?'Документы обработаны частично':progress?.state==='unavailable'?'Документ недоступен для обработки':progress?.state==='none'?'Документы не найдены':cardRunning?'Документы ожидают обработки':''
+  const ocrLabel=progress?.state==='ocr'?(language==='en'?`OCR: page ${progress.page||1} of ${progress.pages_total||'?'}`:`OCR: распознавание страницы ${progress.page||1} из ${progress.pages_total||'?'}`):progress?.state==='extracting'?(language==='en'?`Extracting PDF text${progress.page?' · page '+progress.page:''}`:`Извлечение текста PDF${progress.page?' · страница '+progress.page:''}`):progress?.state==='cached'?'Текст PDF уже сохранён':progress?.state==='translating'?t('Перевод документа на русский')+(progress.ocr_pages?t(' · OCR обработал ')+progress.ocr_pages+t(' стр.'):t(' · OCR не потребовался')):progress?.state==='complete'?'Документы обработаны':progress?.state==='partial'?'Документы обработаны частично':progress?.state==='unavailable'?'Документ недоступен для обработки':progress?.state==='none'?'Документы не найдены':cardRunning?'Документы ожидают обработки':''
   // Refresh the stored card during processing, not only at the final job state.
   useEffect(()=>{
     if(!selectedId||!cardRunning)return
@@ -255,295 +258,295 @@ export default function App() {
 
   const dataTable = (rows:RecordRow[], _isPlan:boolean) =>
     rows.length===0
-      ? <Placeholder heading="По выбранным условиям записей нет"
-          description="Проверьте фильтры или запустите сбор. Демо-записи автоматически не создаются." />
+      ? <Placeholder heading={t("По выбранным условиям записей нет")}
+          description={t("Проверьте фильтры или запустите сбор. Демо-записи автоматически не создаются.")} />
       : <div className="table-wrap"><table className="table"><thead><tr>
-          <th>Проект / предмет закупки</th><th>Страна</th><th>Источник</th>
-          <th>{_isPlan?'Этап':'Срок подачи / этап'}</th><th>Статус</th><th>Контакты</th><th></th>
+          <th>{t("Проект / предмет закупки")}</th><th>{t("Страна")}</th><th>{t("Источник")}</th>
+          <th>{_isPlan?t('Этап'):t('Срок подачи / этап')}</th><th>{t("Статус")}</th><th>{t("Контакты")}</th><th></th>
         </tr></thead><tbody>{rows.map(row=><tr key={row.record_id} style={row.viewed_at?{backgroundColor:'#edf3f3'}:undefined}>
           <td className="title-cell"><button className="link-title" onClick={()=>openDetail(row)}>
-            {row.presentation_ru?.title_ru||row.title_original||'Без названия'}</button><div className="tiny">{row.presentation_ru?.summary_ru?.slice(0,110)|| (row.commercial_subject&&row.commercial_subject!==row.title_original?row.commercial_subject:row.buyer||row.description?.slice(0,75)||'Заказчик не указан')}</div></td>
-          <td>{COUNTRIES[row.country||'']||row.country||'—'}</td>
+            {row.presentation_ru?.title_ru||row.title_original||t('Без названия')}</button><div className="tiny">{row.presentation_ru?.summary_ru?.slice(0,110)|| (row.commercial_subject&&row.commercial_subject!==row.title_original?row.commercial_subject:row.buyer||row.description?.slice(0,75)||t('Заказчик не указан'))}</div></td>
+          <td>{t(COUNTRIES[row.country||'']||row.country||'—')}</td>
           <td><span className="pill">{row.source_id||'—'}</span></td>
-          <td className="numeric">{['planned_project','reported_plan','quarantine_plan'].includes(row.record_type) ? (row.planned_completion_text||'Закупка не объявлена') : date(row.bid_deadline||row.deadline_display_date)}{row.record_type==='tender'&&row.deadline_display_time&&<div className="tiny">{row.deadline_display_time} {row.deadline_display_timezone||'зона не указана'}</div>}</td>
-          <td>{tag(row.sales_status||row.pipeline_bucket,row.central_decision)}{row.shortlisted&&<div className="tiny">Отобрана</div>}{row.viewed_at&&<div className="tiny">Просмотрена</div>}</td>
-          <td>{row.contact_verified?<span className="pill green"><CheckCircle2 size={12}/> Проверен</span>
-            :<span className="quiet">Не подтверждён</span>}</td>
-          <td><button className="btn small" title="Открыть карточку" onClick={()=>openDetail(row)}><ChevronRight size={14}/></button></td>
+          <td className="numeric">{['planned_project','reported_plan','quarantine_plan'].includes(row.record_type) ? (row.planned_completion_text||t('Закупка не объявлена')) : date(row.bid_deadline||row.deadline_display_date)}{row.record_type==='tender'&&row.deadline_display_time&&<div className="tiny">{row.deadline_display_time} {row.deadline_display_timezone||t('зона не указана')}</div>}</td>
+          <td>{tag(row.sales_status||row.pipeline_bucket,row.central_decision)}{row.shortlisted&&<div className="tiny">{t("Отобрана")}</div>}{row.viewed_at&&<div className="tiny">{t("Просмотрена")}</div>}</td>
+          <td>{row.contact_verified?<span className="pill green"><CheckCircle2 size={12}/> {t("Проверен")}</span>
+            :<span className="quiet">{t("Не подтверждён")}</span>}</td>
+          <td><button className="btn small" title={t("Открыть карточку")} onClick={()=>openDetail(row)}><ChevronRight size={14}/></button></td>
         </tr>)}</tbody></table></div>
 
   const listFilters = <div className="filterbar">
-    <label className="field search"><span>ПОИСК</span><input aria-label="Поиск по тендерам" value={filters.search}
-      onChange={e=>updateFilter('search',e.target.value)} placeholder="Название, заказчик, источник..."/></label>
-    <label className="field"><span>СТРАНА</span><select aria-label="Страна" value={filters.country}
-      onChange={e=>updateFilter('country',e.target.value)}><option value="">Все страны</option>
-      {Object.entries(COUNTRIES).map(([code,name])=><option key={code} value={code}>{name}</option>)}</select></label>
-    <label className="field"><span>СТАТУС</span><select aria-label="Статус" value={filters.status}
-      onChange={e=>updateFilter('status',e.target.value)}><option value="">Все статусы</option>
-      {Object.entries(STATUS).map(([code,label])=><option key={code} value={code}>{label}</option>)}</select></label>
-    <label className="field"><span>НАПРЯЖЕНИЕ, кВ</span><input type="number" min={1} max={1000} placeholder="Напр. 220"
+    <label className="field search"><span>{t("ПОИСК")}</span><input aria-label={t("Поиск по тендерам")} value={filters.search}
+      onChange={e=>updateFilter('search',e.target.value)} placeholder={t("Название, заказчик, источник...")}/></label>
+    <label className="field"><span>{t("СТРАНА")}</span><select aria-label={t("Страна")} value={filters.country}
+      onChange={e=>updateFilter('country',e.target.value)}><option value="">{t("Все страны")}</option>
+      {Object.entries(COUNTRIES).map(([code,name])=><option key={code} value={code}>{t(name)}</option>)}</select></label>
+    <label className="field"><span>{t("СТАТУС")}</span><select aria-label={t("Статус")} value={filters.status}
+      onChange={e=>updateFilter('status',e.target.value)}><option value="">{t("Все статусы")}</option>
+      {Object.entries(STATUS).map(([code,label])=><option key={code} value={code}>{t(label)}</option>)}</select></label>
+    <label className="field"><span>{t("НАПРЯЖЕНИЕ, кВ")}</span><input type="number" min={1} max={1000} placeholder={t("Напр. 220")}
       value={filters.voltage} onChange={e=>updateFilter('voltage',e.target.value)}/></label>
-    <label className="field"><span>ТИП РАБОТ</span><select value={filters.work} onChange={e=>updateFilter('work',e.target.value)}>
-      <option value="">Любой</option><option value="construction">Строительство</option>
-      <option value="reconstruction">Реконструкция</option><option value="modernization">Модернизация</option>
-      <option value="expansion">Расширение</option></select></label>
-    <label className="field"><span>ДЕДЛАЙН ОТ</span><input type="date" value={filters.date_from}
+    <label className="field"><span>{t("ТИП РАБОТ")}</span><select value={filters.work} onChange={e=>updateFilter('work',e.target.value)}>
+      <option value="">{t("Любой")}</option><option value="construction">{t("Строительство")}</option>
+      <option value="reconstruction">{t("Реконструкция")}</option><option value="modernization">{t("Модернизация")}</option>
+      <option value="expansion">{t("Расширение")}</option></select></label>
+    <label className="field"><span>{t("ДЕДЛАЙН ОТ")}</span><input type="date" value={filters.date_from}
       onChange={e=>updateFilter('date_from',e.target.value)}/></label>
-    <label className="field"><span>ДЕДЛАЙН ДО</span><input type="date" value={filters.date_to}
+    <label className="field"><span>{t("ДЕДЛАЙН ДО")}</span><input type="date" value={filters.date_to}
       onChange={e=>updateFilter('date_to',e.target.value)}/></label>
-    <button className="btn" onClick={()=>{setFilters(initialFilters);setPageNumber(1)}}><Filter size={15}/> Сброс</button>
+    <button className="btn" onClick={()=>{setFilters(initialFilters);setPageNumber(1)}}><Filter size={15}/> {t("Сброс")}</button>
   </div>
 
   const listPagination = page && page.total>0 && <div className="pagination">
-    <span>{pageLoading?"Загрузка страницы… ":""}Показано {Math.min((page.page-1)*page.page_size+1,page.total)}–{Math.min(page.page*page.page_size,page.total)}
-      {' '}из {page.total.toLocaleString('ru-RU')}</span>
+    <span>{pageLoading?t("Загрузка страницы… "):""}{t("Показано")} {Math.min((page.page-1)*page.page_size+1,page.total)}–{Math.min(page.page*page.page_size,page.total)}
+      {' '}{t("из")} {page.total.toLocaleString(locale())}</span>
     <div className="button-row"><button className="btn small" disabled={pageLoading||page.page<=1}
-      onClick={()=>setPageNumber(page.page-1)}><ArrowLeft size={15}/> Назад</button>
+      onClick={()=>setPageNumber(page.page-1)}><ArrowLeft size={15}/> {t("Назад")}</button>
     <button className="btn small" disabled={pageLoading||page.page*page.page_size>=page.total}
-      onClick={()=>setPageNumber(page.page+1)}>Вперёд <ArrowRight size={15}/></button></div></div>
+      onClick={()=>setPageNumber(page.page+1)}>{t("Вперёд")} <ArrowRight size={15}/></button></div></div>
 
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Radar size={22}/></div><div>
         <div className="brand-title">TenderScout <span style={{color:'#0ed0b4'}}>AI</span></div>
         <div className="brand-sub">Procurement Intelligence</div></div></div>
-      <div className="nav-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
-      <nav className="nav" aria-label="Главное меню">
+      <div className="nav-label">{t("РАБОЧЕЕ ПРОСТРАНСТВО")}</div>
+      <nav className="nav" aria-label={t("Главное меню")}>
         {NAV.map(({id,label,icon:Icon})=><button key={id} className={'nav-item '+(view===id?'active':'')}
-          aria-current={view===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={17}/>{label}</button>)}
+          aria-current={view===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={17}/>{t(label)}</button>)}
       </nav>
       <div className="sidebar-foot"><div className="side-status"><span className={'dot '+(ready?'':'off')}></span>
-        {ready?'SQLite подключена':'Нет локальной базы'}</div>
-        <small>Локальная панель · 127.0.0.1<br/>Восемь стран · ручной запуск</small></div>
+        {ready?t('SQLite подключена'):t('Нет локальной базы')}</div>
+        <small>{t("Локальная панель · 127.0.0.1")}<br/>{t("Восемь стран · ручной запуск")}</small></div>
     </aside>
     <div className="content">
-      <header className="topbar"><div className="crumbs">Рабочее пространство <ChevronRight size={12} style={{verticalAlign:'middle'}}/>
-        <b> {NAV.find(x=>x.id===view)?.label}</b></div>
-        <div className="top-actions"><span className="top-tag"><ShieldCheck size={14}/> Только localhost</span>
-          <span className="top-tag"><Bell size={14}/> Данные: {date(summary?.last_observed)}</span>
-          <button className="btn small" onClick={reload} title="Обновить"><RefreshCw size={16}/></button>
-          <div className="avatar">KZ</div></div></header>
+      <header className="topbar"><div className="crumbs">{t("Рабочее пространство")} <ChevronRight size={12} style={{verticalAlign:'middle'}}/>
+        <b> {t(NAV.find(x=>x.id===view)?.label||'')}</b></div>
+        <div className="top-actions"><span className="top-tag"><ShieldCheck size={14}/> {t("Только localhost")}</span>
+          <span className="top-tag"><Bell size={14}/> {t("Данные:")} {date(summary?.last_observed)}</span>
+          <button className="btn small" onClick={reload} title={t("Обновить")}><RefreshCw size={16}/></button>
+          <div className="button-row" aria-label="Language"><button className={'btn small '+(language==='en'?'primary':'')} onClick={()=>{setLanguage('en');changeLanguage('en');if(chosenDoc&&selected)void selectDocument(selected.result.row.record_id,chosenDoc,'en')}} aria-pressed={language==='en'}>EN</button><button className={'btn small '+(language==='ru'?'primary':'')} onClick={()=>{setLanguage('ru');changeLanguage('ru');if(chosenDoc&&selected)void selectDocument(selected.result.row.record_id,chosenDoc,'ru')}} aria-pressed={language==='ru'}>RU</button></div></div></header>
       <main className="main">
         <Title name={pageTitle.title} description={pageTitle.desc}>
-          {view==='dashboard' && <button className="btn primary" onClick={()=>navigate('agent')}><Play size={15}/> Запустить сбор</button>}
-          {(view==='tenders'||view==='plans') && <button className="btn" onClick={()=>window.open('/api/v1/exports/leads.csv?kind='+(view==='plans'?'plans':'tenders'),'_blank','noopener')}><ArrowDownToLine size={16}/> Скачать CSV</button>}
+          {view==='dashboard' && <button className="btn primary" onClick={()=>navigate('agent')}><Play size={15}/> {t("Запустить сбор")}</button>}
+          {(view==='tenders'||view==='plans') && <button className="btn" onClick={()=>window.open('/api/v1/exports/leads.csv?kind='+(view==='plans'?'plans':'tenders'),'_blank','noopener')}><ArrowDownToLine size={16}/> {t("Скачать CSV")}</button>}
         </Title>
-        {error && <div className="error" role="alert"><CircleAlert size={15} style={{verticalAlign:'middle'}}/> {error}</div>}
-        {jobActive&&!selected&&<div className="note" role="status"><Loader2 size={15}/> Локальная задача выполняется. Результаты обновляются автоматически.</div>}
-        {jobs[0]&&!jobActive&&!selected&&<div className="note">Последний запуск: {tag(jobs[0].status)} {jobs[0].message}</div>}
-        {missingDb && <div className="note">SQLite ещё не создана в локальном каталоге. После запуска <code>scripts.tenderscout_sync</code> и обновления страницы появятся реальные сохранённые записи. Интерфейс не подставляет демонстрационные тендеры.</div>}
+        {error && <div className="error" role="alert"><CircleAlert size={15} style={{verticalAlign:'middle'}}/> {t(error)}</div>}
+        {jobActive&&!selected&&<div className="note" role="status"><Loader2 size={15}/> {t("Локальная задача выполняется. Результаты обновляются автоматически.")}</div>}
+        {jobs[0]&&!jobActive&&!selected&&<div className="note">{t("Последний запуск:")} {tag(jobs[0].status)} {t(jobs[0].message||'')}</div>}
+        {missingDb && <div className="note">{t("SQLite ещё не создана в локальном каталоге. После запуска")} <code>scripts.tenderscout_sync</code> {t("и обновления страницы появятся реальные сохранённые записи. Интерфейс не подставляет демонстрационные тендеры.")}</div>}
 
         {view==='dashboard' && <>
           <div className="stats">
-            <Stat label="Найденные тендеры" value={summary?.tenders??'—'} note="Все статусы в SQLite" icon={ListChecks}/>
-            <Stat label="Будущие проекты" value={summary?.planned_projects??'—'} note="Отдельная категория, не Active" icon={BriefcaseBusiness} tone="blue"/>
-            <Stat label="Подтверждённые Active" value={summary?.active??'—'} note="Решение центрального валидатора" icon={CheckCircle2}/>
-            <Stat label="Ожидают проверки" value={summary?.pending??'—'} note="Предмет закупки, сроки и источник; контакт необязателен" icon={Clock3} tone="amber"/>
+            <Stat label={t("Найденные тендеры")} value={summary?.tenders??'—'} note={t("Все статусы в SQLite")} icon={ListChecks}/>
+            <Stat label={t("Будущие проекты")} value={summary?.planned_projects??'—'} note={t("Отдельная категория, не Active")} icon={BriefcaseBusiness} tone="blue"/>
+            <Stat label={t("Подтверждённые Active")} value={summary?.active??'—'} note={t("Решение центрального валидатора")} icon={CheckCircle2}/>
+            <Stat label={t("Ожидают проверки")} value={summary?.pending??'—'} note={t("Предмет закупки, сроки и источник; контакт необязателен")} icon={Clock3} tone="amber"/>
           </div>
           <div className="dashboard-grid">
-            <div className="panel"><div className="panel-title"><div><h2>География обнаружения</h2><p>Количество записей по странам, не охват рынка</p></div><Globe2 size={18} color="#83aaa9"/></div>
+            <div className="panel"><div className="panel-title"><div><h2>{t("География обнаружения")}</h2><p>{t("Количество записей по странам, не охват рынка")}</p></div><Globe2 size={18} color="#83aaa9"/></div>
               {Object.entries(COUNTRIES).map(([code,name])=>{
                 const stats=summary?.countries?.[code];const total=(stats?.tenders||0)+(stats?.projects||0)
                 const max=Math.max(1,...Object.values(summary?.countries||{}).map(s=>s.tenders+s.projects))
-                return <div className="country-row" key={code}><strong>{name}</strong><div className="bar-track">
+                return <div className="country-row" key={code}><strong>{t(name)}</strong><div className="bar-track">
                   <div className="bar-fill" style={{width:(total/max*100)+'%'}}/></div><span className="count numeric">{total}</span></div>
               })}
-              <div className="quiet">Полоса показывает число сохранённых записей, а не полноту поиска.</div>
+              <div className="quiet">{t("Полоса показывает число сохранённых записей, а не полноту поиска.")}</div>
             </div>
-            <div className="panel"><div className="panel-title"><div><h2>Приоритеты в реестре</h2><p>На основании текущих правил маршрутизации</p></div><Activity size={18} color="#83aaa9"/></div>
+            <div className="panel"><div className="panel-title"><div><h2>{t("Приоритеты в реестре")}</h2><p>{t("На основании текущих правил маршрутизации")}</p></div><Activity size={18} color="#83aaa9"/></div>
               <div className="split-list">
                 {Object.entries(summary?.buckets||{}).sort((a,b)=>b[1]-a[1]).slice(0,9).map(([k,v])=>
-                  <div className="split-item" key={k}><span className="title">{STATUS[k]||k}</span>
+                  <div className="split-item" key={k}><span className="title">{t(STATUS[k]||k)}</span>
                     <span className="pill blue numeric">{v}</span></div>)}
-                {!Object.keys(summary?.buckets||{}).length && <Placeholder heading="Пока нет записей" description="Сначала выполните загрузку или онлайн-сбор."/>}
+                {!Object.keys(summary?.buckets||{}).length && <Placeholder heading={t("Пока нет записей")} description={t("Сначала выполните загрузку или онлайн-сбор.")}/>}
               </div>
             </div>
           </div>
-          <div className="panel"><div className="panel-title"><div><h2>Контроль качества данных</h2><p>Верификация важнее количества срабатываний</p></div><ShieldCheck size={18} color="#009b8a"/></div>
+          <div className="panel"><div className="panel-title"><div><h2>{t("Контроль качества данных")}</h2><p>{t("Верификация важнее количества срабатываний")}</p></div><ShieldCheck size={18} color="#009b8a"/></div>
             <div className="stats" style={{marginBottom:0,gridTemplateColumns:'repeat(3,minmax(0,1fr))'}}>
-              <Stat label="Опубликованные возможности" value={summary?.published_opportunities??'—'} note="Подходящие или смежные закупки с официальной будущей датой; поправки уточняются" icon={CalendarClock}/>
-              <Stat label="Проверенные контакты" value={summary?.with_verified_contact??'—'} note="Только источники с evidence" icon={FileCheck2} tone="purple"/>
-              <Stat label="История CollectorRun" value={summary?.source_runs??'—'} note="Записи наблюдений в SQLite" icon={History} tone="blue"/>
-            </div><div className="note">{summary?.notice||'Неподтверждённые сроки и исторические записи не являются текущими закупками.'}</div>
+              <Stat label={t("Опубликованные возможности")} value={summary?.published_opportunities??'—'} note={t("Подходящие или смежные закупки с официальной будущей датой; поправки уточняются")} icon={CalendarClock}/>
+              <Stat label={t("Проверенные контакты")} value={summary?.with_verified_contact??'—'} note={t("Только источники с evidence")} icon={FileCheck2} tone="purple"/>
+              <Stat label={t("История CollectorRun")} value={summary?.source_runs??'—'} note={t("Записи наблюдений в SQLite")} icon={History} tone="blue"/>
+            </div><div className="note">{t(summary?.notice||'Неподтверждённые сроки и исторические записи не являются текущими закупками.')}</div>
           </div>
         </>}
 
         {(view==='tenders'||view==='plans'||view==='shortlist') && <>
           {listFilters}
-          {page?dataTable(page.items,view==='plans'):<div className="loading"><Loader2 size={16}/> Загрузка реестра...</div>}
+          {page?dataTable(page.items,view==='plans'):<div className="loading"><Loader2 size={16}/> {t("Загрузка реестра...")}</div>}
           {listPagination}
         </>}
 
         {view==='documents' && <>
-          <div className="note">Оригиналы доступны только когда они ранее загружены и привязаны к конкретному тендеру с проверкой хэша. OCR и машинный перевод — материалы для чтения, а не официальное подтверждение дедлайна.</div>
-          {page?dataTable(page.items,false):<div className="loading">Загрузка...</div>}
+          <div className="note">{t("Оригиналы доступны только когда они ранее загружены и привязаны к конкретному тендеру с проверкой хэша. OCR и машинный перевод — материалы для чтения, а не официальное подтверждение дедлайна.")}</div>
+          {page?dataTable(page.items,false):<div className="loading">{t("Загрузка...")}</div>}
           {listPagination}
         </>}
 
         {view==='sources' && <>
-          <div className="stats"><Stat label="Страны" value={8} note="Источники в действующем backend" icon={Globe2}/>
-            <Stat label="Сохранённые запуски" value={summary?.source_runs??'—'} note="Из основной SQLite" icon={History} tone="blue"/>
-            <Stat label="Выполненные задачи UI" value={jobs.length} note="Локальная история задач" icon={Play} tone="purple"/>
-            <Stat label="Подтверждённые Active" value={summary?.active??'—'} note="Нельзя вывести из количества ответов API" icon={ShieldCheck}/></div>
+          <div className="stats"><Stat label={t("Страны")} value={8} note={t("Источники в действующем backend")} icon={Globe2}/>
+            <Stat label={t("Сохранённые запуски")} value={summary?.source_runs??'—'} note={t("Из основной SQLite")} icon={History} tone="blue"/>
+            <Stat label={t("Выполненные задачи UI")} value={jobs.length} note={t("Локальная история задач")} icon={Play} tone="purple"/>
+            <Stat label={t("Подтверждённые Active")} value={summary?.active??'—'} note={t("Нельзя вывести из количества ответов API")} icon={ShieldCheck}/></div>
           <div className="source-grid">{sources.map(s=><article className="source-card" key={s.code}>
-            <div className="panel-title" style={{marginBottom:8}}><h3>{s.name}</h3><span className="pill">{s.code}</span></div>
-            <p>Реализованные источники</p><div className="source-list">{s.sources.map(a=><span key={a}>{a}</span>)}
-              {s.planning&&<span>{s.planning} · планирование</span>}
-              {s.planning_extra&&<span>{s.planning_extra} · проекты WB</span>}</div>
-            <div className="quiet">{s.latest.some(x=>x)?'Есть сохранённые наблюдения':'Ещё нет записанных запусков'}</div>
+            <div className="panel-title" style={{marginBottom:8}}><h3>{t(COUNTRIES[s.code]||s.name)}</h3><span className="pill">{s.code}</span></div>
+            <p>{t("Реализованные источники")}</p><div className="source-list">{s.sources.map(a=><span key={a}>{a}</span>)}
+              {s.planning&&<span>{s.planning} {t("· планирование")}</span>}
+              {s.planning_extra&&<span>{s.planning_extra} {t("· проекты WB")}</span>}</div>
+            <div className="quiet">{s.latest.some(x=>x)?t('Есть сохранённые наблюдения'):t('Ещё нет записанных запусков')}</div>
             {s.latest.filter(x=>x).map(x=><div className="split-item" key={x!.source_id}><span className="tiny">{x!.source_id} · {date(x!.checked_at)}</span>
               {tag(x!.run_status||x!.status)}</div>)}
           </article>)}</div>
         </>}
 
         {view==='agent' && <div className="job-panel">
-          <div className="panel"><div className="panel-title"><div><h2>Ручной онлайн-сбор</h2><p>Только разрешённые существующие сборщики</p></div><Radar size={18} color="#009b8a"/></div>
+          <div className="panel"><div className="panel-title"><div><h2>{t("Ручной онлайн-сбор")}</h2><p>{t("Только разрешённые существующие сборщики")}</p></div><Radar size={18} color="#009b8a"/></div>
             <div className="check-grid">{Object.entries(COUNTRIES).map(([code,name])=><label className="check" key={code}>
               <input type="checkbox" checked={selectedCountries.includes(code)} onChange={e=>
-                setSelectedCountries(old=>e.target.checked?[...old,code]:old.filter(v=>v!==code))}/>{name}</label>)}</div>
-            <div className="actions-settings"><label>Страниц на источник<input type="number" min="1" max="5" value={maxPages}
+                setSelectedCountries(old=>e.target.checked?[...old,code]:old.filter(v=>v!==code))}/>{t(name)}</label>)}</div>
+            <div className="actions-settings"><label>{t("Страниц на источник")}<input type="number" min="1" max="5" value={maxPages}
               onChange={e=>setMaxPages(Math.min(5,Math.max(1,Number(e.target.value)||1)))}/></label>
-              <label>Первый SAM-запрос<input type="number" min="0" max="100" value={samScopeStart}
+              <label>{t("Первый SAM-запрос")}<input type="number" min="0" max="100" value={samScopeStart}
                 onChange={e=>setSamScopeStart(Math.min(100,Math.max(0,Number(e.target.value)||0)))}/></label>
-              <label>Число SAM-запросов<input type="number" min="1" max="5" value={samScopeCount}
+              <label>{t("Число SAM-запросов")}<input type="number" min="1" max="5" value={samScopeCount}
                 onChange={e=>setSamScopeCount(Math.min(5,Math.max(1,Number(e.target.value)||1)))}/></label>
               <label className="check" style={{marginTop:18}}><input type="checkbox" checked={withPlans}
-                onChange={e=>setWithPlans(e.target.checked)}/> Включить проекты</label></div>
+                onChange={e=>setWithPlans(e.target.checked)}/> {t("Включить проекты")}</label></div>
             <button className="btn primary" disabled={submitting||jobActive||selectedCountries.length===0}
-              onClick={()=>startJob('collect')}><Play size={15}/> Запустить поиск</button>
-            <div className="note">SAM.gov использует ключ только на backend и ограниченную квоту. Меняйте первый SAM-запрос (0, 3, 6 и т.д.) для постепенного покрытия всех тематических запросов. Каждый запуск не гарантирует национальное покрытие. Платные LLM-вызовы отключены.</div>
+              onClick={()=>startJob('collect')}><Play size={15}/> {t("Запустить поиск")}</button>
+            <div className="note">{t("SAM.gov использует ключ только на backend и ограниченную квоту. Меняйте первый SAM-запрос (0, 3, 6 и т.д.) для постепенного покрытия всех тематических запросов. Каждый запуск не гарантирует национальное покрытие. Платные LLM-вызовы отключены.")}</div>
           </div>
-          <div className="panel"><div className="panel-title"><div><h2>AI Tools и обработка</h2><p>Нативная оркестрация и независимая проверка</p></div><Sparkles size={19} color="#009b8a"/></div>
-            <p className="quiet" style={{lineHeight:1.9}}>Существующий TenderTools исследует локально доступные данные, проверяет контакты, сроки и релевантность, сохраняя результаты как отдельные research-записи. Предложения AI не меняют Active автоматически.</p>
+          <div className="panel"><div className="panel-title"><div><h2>{t("AI Tools и обработка")}</h2><p>{t("Нативная оркестрация и независимая проверка")}</p></div><Sparkles size={19} color="#009b8a"/></div>
+            <p className="quiet" style={{lineHeight:1.9}}>{t("Существующий TenderTools исследует локально доступные данные, проверяет контакты, сроки и релевантность, сохраняя результаты как отдельные research-записи. Предложения AI не меняют Active автоматически.")}</p>
             <div className="split-list">{['inspect_tender','inspect_document','extract_image_text','translate_and_extract',
             'verify_status_and_deadline','search_official_contact','assess_commercial_relevance','browse_official_source'].map(name=>
-              <div className="split-item" key={name}><span className="title">{name}</span><span className="pill green">Подключён в backend</span></div>)}</div>
-            <label className="check"><input type="checkbox" checked={autoPaid} onChange={e=>{if(!e.target.checked){setAutoPaid(false);return}if(window.confirm('Разрешить автоматический платный анализ в этой сессии? Общий локальный лимит $1 не сбрасывается.'))setAutoPaid(true)}}/> Разрешить автоматический платный анализ</label>
-            <div className="note">Автоматический анализ включается только с согласия пользователя. Повторный просмотр готовой карточки не запускает AI.</div>
-<div className="note">Общий локальный резерв: {"$"+(budget?.reserved_usd||0).toFixed(4)} / $1.0000. Оценка токенов: {"$"+(budget?.estimated_standard_usd||0).toFixed(6)}. Новый запуск не сбрасывает лимит. {budget?.stop_reason&&"Платный режим остановлен защитой бюджета."}</div>
-<div className="footer-note">Ключи только в локальном .env: SAM {keys.SAM_API_KEY?"✓":"—"}, OpenAI {keys.OPENAI_API_KEY?"✓":"—"}. Автоматический анализ ограничен общим резервом $1.</div>
+              <div className="split-item" key={name}><span className="title">{name}</span><span className="pill green">{t("Подключён в backend")}</span></div>)}</div>
+            <label className="check"><input type="checkbox" checked={autoPaid} onChange={e=>{if(!e.target.checked){setAutoPaid(false);return}if(window.confirm(t('Разрешить автоматический платный анализ в этой сессии? Общий локальный лимит $1 не сбрасывается.')))setAutoPaid(true)}}/> {t("Разрешить автоматический платный анализ")}</label>
+            <div className="note">{t("Автоматический анализ включается только с согласия пользователя. Повторный просмотр готовой карточки не запускает AI.")}</div>
+<div className="note">{t("Общий локальный резерв:")} {"$"+(budget?.reserved_usd||0).toFixed(4)} {t("/ $1.0000. Оценка токенов:")} {"$"+(budget?.estimated_standard_usd||0).toFixed(6)}{t(". Новый запуск не сбрасывает лимит.")} {budget?.stop_reason&&t("Платный режим остановлен защитой бюджета.")}</div>
+<div className="footer-note">{t("Ключи только в локальном .env: SAM")} {keys.SAM_API_KEY?"✓":"—"}, OpenAI {keys.OPENAI_API_KEY?"✓":"—"}{t(". Автоматический анализ ограничен общим резервом $1.")}</div>
           </div>
         </div>}
 
         {view==='runs' && <>
-          <div className="panel" style={{marginBottom:20}}><div className="panel-title"><h2>Задачи интерфейса</h2>
-            <button className="btn small" onClick={reload}><RefreshCw size={13}/> Обновить</button></div>
+          <div className="panel" style={{marginBottom:20}}><div className="panel-title"><h2>{t("Задачи интерфейса")}</h2>
+            <button className="btn small" onClick={reload}><RefreshCw size={13}/> {t("Обновить")}</button></div>
             <div className="run-list">{jobs.length?jobs.map(j=><div className="run-item" key={j.id}>
-              <div><strong>{j.action==='collect'?'Сбор тендеров':j.action==='prepare_document'?'OCR документов':j.action==='translate_document_paid'?'Перевод PDF':j.action==='research_paid'?'OpenAI Orchestrator':j.action==='research_free'?'OpenRouter Orchestrator':'Локальные AI Tools'} · {(j.countries||[]).join(', ')||'исследование'}</strong>
-                <p>{date(j.created_at)} · #{j.id.slice(0,9)} {j.message&&'· '+j.message}</p></div>
-              {tag(j.status)}</div>):<Placeholder heading="Нет локальных задач" description="Запуски из интерфейса появятся здесь."/>}</div>
+              <div><strong>{j.action==='collect'?t('Сбор тендеров'):j.action==='prepare_document'?t('OCR документов'):j.action==='translate_document_paid'?t('Перевод PDF'):j.action==='research_paid'?'OpenAI Orchestrator':j.action==='research_free'?'OpenRouter Orchestrator':t('Локальные AI Tools')} · {(j.countries||[]).join(', ')||t('исследование')}</strong>
+                <p>{date(j.created_at)} · #{j.id.slice(0,9)} {j.message&&'· '+t(j.message)}</p></div>
+              {tag(j.status)}</div>):<Placeholder heading={t("Нет локальных задач")} description={t("Запуски из интерфейса появятся здесь.")}/>}</div>
           </div>
-          <div className="panel"><div className="panel-title"><h2>История CollectorRun</h2><span className="quiet">{runs.length} последних</span></div>
+          <div className="panel"><div className="panel-title"><h2>{t("История CollectorRun")}</h2><span className="quiet">{runs.length} {t("последних")}</span></div>
             <div className="run-list">{runs.length?runs.map(r=><div className="run-item" key={r.run_id}>
-              <div><strong>{r.source_id}</strong><p>{date(r.seen_at)} · {(r.metrics?.records_emitted??0)} записей · {r.country||'—'}
-                {' '} · {r.errors?.length||0} ошибок</p></div>{tag(r.status)}</div>):
-              <Placeholder heading="В SQLite пока нет запусков" description="После контролируемого сбора история будет сохранена."/>}</div>
+              <div><strong>{r.source_id}</strong><p>{date(r.seen_at)} · {(r.metrics?.records_emitted??0)} {t("записей ·")} {r.country||'—'}
+                {' '} · {r.errors?.length||0} {t("ошибок")}</p></div>{tag(r.status)}</div>):
+              <Placeholder heading={t("В SQLite пока нет запусков")} description={t("После контролируемого сбора история будет сохранена.")}/>}</div>
           </div>
         </>}
 
         {view==='export' && <div className="source-grid">
-          {([{kind:'tenders',name:'Реестр тендеров',desc:'Сохраняет Pending, Active, History и другие категории.'},
-             {kind:'plans',name:'Будущие проекты',desc:'Отдельная выборка предложений на стадии планирования.'}] as const).map(x=>
+          {([{kind:'tenders',name:t('Реестр тендеров'),desc:t('Сохраняет Pending, Active, History и другие категории.')},
+             {kind:'plans',name:t('Будущие проекты'),desc:t('Отдельная выборка предложений на стадии планирования.')}] as const).map(x=>
             <div className="panel" key={x.kind}><div className="panel-title"><h2>{x.name}</h2><HardDriveDownload size={18} color="#009b8a"/></div>
-              <p className="quiet" style={{lineHeight:1.8}}>{x.desc} CSV в UTF-8 с безопасным экранированием формул таблиц.</p>
+              <p className="quiet" style={{lineHeight:1.8}}>{x.desc} {t("CSV в UTF-8 с безопасным экранированием формул таблиц.")}</p>
               <a className="btn primary" href={'/api/v1/exports/leads.csv?kind='+x.kind} download>
-                <ArrowDownToLine size={16}/> Скачать CSV</a></div>)}
+                <ArrowDownToLine size={16}/> {t("Скачать CSV")}</a></div>)}
         </div>}
-        <p className="footer-note"><Settings2 size={13} style={{verticalAlign:'middle'}}/> TenderScout AI — локальная операционная панель. Показаны реальные данные сохранённой SQLite; результаты внешних источников зависят от доступа, квот и даты проверки.</p>
+        <p className="footer-note"><Settings2 size={13} style={{verticalAlign:'middle'}}/> {t("TenderScout AI — локальная операционная панель. Показаны реальные данные сохранённой SQLite; результаты внешних источников зависят от доступа, квот и даты проверки.")}</p>
       </main>
     </div>
 
     {selected&&<div className="detail-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)closeDetail()}}>
-      <section className="detail" role="dialog" aria-modal="true" aria-label="Карточка записи">
-        <div className="detail-head"><div><span className="eyebrow">{selected.result.row.source_id||'TENDERSCOUT'} / РЕЕСТР</span>
-          <h2 style={{fontSize:showOriginal?"1.05rem":undefined,overflowWrap:"anywhere"}}>{showOriginal?(selected.result.row.title_original||"Карточка"):(selected.result.row.presentation_ru?.title_ru||"Сведения о закупке")}</h2></div>
-          <button className="btn small" style={{alignSelf:"flex-start",flexShrink:0}} aria-label="Закрыть карточку" onClick={closeDetail}><X size={17}/></button></div>
+      <section className="detail" role="dialog" aria-modal="true" aria-label={t("Карточка записи")}>
+        <div className="detail-head"><div><span className="eyebrow">{selected.result.row.source_id||'TENDERSCOUT'} {t("/ РЕЕСТР")}</span>
+          <h2 style={{fontSize:showOriginal?"1.05rem":undefined,overflowWrap:"anywhere"}}>{showOriginal?(selected.result.row.title_original||t("Карточка")):(selected.result.row.presentation_ru?.title_ru||t("Сведения о закупке"))}</h2></div>
+          <button className="btn small" style={{alignSelf:"flex-start",flexShrink:0}} aria-label={t("Закрыть карточку")} onClick={closeDetail}><X size={17}/></button></div>
         <div className="detail-body">
-          {detailWarning&&<div className="note" role="alert">{detailWarning}</div>}
+          {detailWarning&&<div className="note" role="alert">{t(detailWarning)}</div>}
           <div className="button-row">{tag(selected.result.row.sales_status||selected.result.row.pipeline_bucket,selected.result.row.central_decision)}
-            <span className="pill">{COUNTRIES[selected.result.row.country||'']||selected.result.row.country}</span></div>
-          <div className="detail-section"><h3>Основные сведения</h3>
-            {(cardNotice||detailLoading)&&<div className="note" role="status">{lastCardJob&&["queued","running"].includes(lastCardJob.status)?<Loader2 size={15}/>:null} {lastCardJob&&["queued","running"].includes(lastCardJob.status)?({official_source:'Проверяем официальный источник…',document_download:'Получаем документы…',card_translation:'Переводим карточку…',official_research:'AI исследует закупку и официальные страницы…',temporal_reasoning:'AI определяет сроки и этапы закупки…',technical_analysis:'AI извлекает технические требования…',document_translation:'Готовим и переводим документы…'} as Record<string,string>)[lastCardJob.stage||'']||"AI проверяет закупку, переводит и готовит документы…":cardNotice||"Загрузка карточки…"}</div>}
-            <div className="button-row"><button className="btn small" onClick={()=>setShowOriginal(x=>!x)}>{showOriginal?"Русский":"Оригинал"}</button>{['tender','planned_project'].includes(selected.result.row.record_type)&&<><button className="btn small" disabled={jobActive||submitting||!keys.OPENAI_API_KEY||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0} onClick={()=>{const r=selected.result.row;setCardNotice('Обновляем сведения…');void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',false,true)}}><RefreshCw size={14}/> Обновить карточку</button><button className="btn small" disabled={savingSelection} onClick={()=>{setSavingSelection(true);void updateOperator(selected.result.row,!selected.result.row.shortlisted).finally(()=>setSavingSelection(false))}}>{selected.result.row.shortlisted?'Убрать из отобранных':'Добавить в отобранные'}</button></>}</div>
-            {!selected.result.row.presentation_ru&&<p className="quiet">Русский перевод пока недоступен. Оригинал можно посмотреть отдельно.</p>}
-            {!showOriginal&&selected.result.row.presentation_ru&&<><h3>AI-резюме</h3><p>{selected.result.row.presentation_ru.summary_ru}</p><h3>Коммерческая релевантность</h3><p>{selected.result.row.presentation_ru.relevance_ru}</p><p className="quiet">Машинный перевод и резюме; не подтверждают сроки или Active.</p></>}
+            <span className="pill">{t(COUNTRIES[selected.result.row.country||'']||selected.result.row.country||'—')}</span></div>
+          <div className="detail-section"><h3>{t("Основные сведения")}</h3>
+            {(cardNotice||detailLoading)&&<div className="note" role="status">{lastCardJob&&["queued","running"].includes(lastCardJob.status)?<Loader2 size={15}/>:null} {lastCardJob&&["queued","running"].includes(lastCardJob.status)?({official_source:t('Проверяем официальный источник…'),document_download:t('Получаем документы…'),card_translation:t('Переводим карточку…'),official_research:t('AI исследует закупку и официальные страницы…'),temporal_reasoning:t('AI определяет сроки и этапы закупки…'),technical_analysis:t('AI извлекает технические требования…'),document_translation:t('Готовим и переводим документы…')} as Record<string,string>)[lastCardJob.stage||'']||t("AI проверяет закупку, переводит и готовит документы…"):t(cardNotice||"Загрузка карточки…")}</div>}
+            <div className="button-row"><button className="btn small" onClick={()=>setShowOriginal(x=>!x)}>{showOriginal?t("Русский"):t("Оригинал")}</button>{['tender','planned_project'].includes(selected.result.row.record_type)&&<><button className="btn small" disabled={jobActive||submitting||!keys.OPENAI_API_KEY||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0} onClick={()=>{const r=selected.result.row;setCardNotice(t('Обновляем сведения…'));void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',false,true)}}><RefreshCw size={14}/> {t("Обновить карточку")}</button><button className="btn small" disabled={savingSelection} onClick={()=>{setSavingSelection(true);void updateOperator(selected.result.row,!selected.result.row.shortlisted).finally(()=>setSavingSelection(false))}}>{selected.result.row.shortlisted?t('Убрать из отобранных'):t('Добавить в отобранные')}</button></>}</div>
+            {!selected.result.row.presentation_ru&&<p className="quiet">{t("Русский перевод пока недоступен. Оригинал можно посмотреть отдельно.")}</p>}
+            {!showOriginal&&selected.result.row.presentation_ru&&<><h3>{t("AI-резюме")}</h3><p>{selected.result.row.presentation_ru.summary_ru}</p><h3>{t("Коммерческая релевантность")}</h3><p>{selected.result.row.presentation_ru.relevance_ru}</p><p className="quiet">{t("Машинный перевод и резюме; не подтверждают сроки или Active.")}</p></>}
             <div className="detail-meta">
-              <div><div className="meta-label">Заказчик</div><div className="meta-value">{selected.result.row.buyer||'Не указан'}</div></div>
-              <div><div className="meta-label">Срок подачи</div><div className="meta-value">
-                {selected.result.row.record_type==='planned_project'?'Закупка не опубликована':
-                  date(selected.result.row.bid_deadline||selected.result.row.deadline_display_date||selected.docs?.document_schedule?.candidate?.deadline_date_proposed)}{!selected.result.row.bid_deadline&&!selected.result.row.deadline_display_date&&selected.docs?.document_schedule?.candidate&&<div className="tiny">Из документа · требует проверки актуальности</div>}</div></div>
-              {selected.docs?.document_schedule?.next_event&&<div><div className="meta-label">Ближайший известный этап</div><div className="meta-value">{date(selected.docs.document_schedule.next_event.deadline_date_proposed)} {selected.docs.document_schedule.next_event.deadline_time_proposed||''}</div><div className="tiny">Не обязательно срок подачи предложений</div></div>}
-              <div><div className="meta-label">Официальный источник</div><div className="meta-value">
+              <div><div className="meta-label">{t("Заказчик")}</div><div className="meta-value">{selected.result.row.buyer||t('Не указан')}</div></div>
+              <div><div className="meta-label">{t("Срок подачи")}</div><div className="meta-value">
+                {selected.result.row.record_type==='planned_project'?t('Закупка не опубликована'):
+                  date(selected.result.row.bid_deadline||selected.result.row.deadline_display_date||selected.docs?.document_schedule?.candidate?.deadline_date_proposed)}{!selected.result.row.bid_deadline&&!selected.result.row.deadline_display_date&&selected.docs?.document_schedule?.candidate&&<div className="tiny">{t("Из документа · требует проверки актуальности")}</div>}</div></div>
+              {selected.docs?.document_schedule?.next_event&&<div><div className="meta-label">{t("Ближайший известный этап")}</div><div className="meta-value">{date(selected.docs.document_schedule.next_event.deadline_date_proposed)} {selected.docs.document_schedule.next_event.deadline_time_proposed||''}</div><div className="tiny">{t("Не обязательно срок подачи предложений")}</div></div>}
+              <div><div className="meta-label">{t("Официальный источник")}</div><div className="meta-value">
                 {selected.result.row.official_url?<a href={selected.result.row.official_url} target="_blank" rel="noreferrer">
-                  Открыть страницу <ExternalLink size={12}/></a>:'Ссылка недоступна'}</div></div>
-              <div><div className="meta-label">Последнее наблюдение</div>
+                  {t('Открыть страницу')} <ExternalLink size={12}/></a>:t('Ссылка недоступна')}</div></div>
+              <div><div className="meta-label">{t("Последнее наблюдение")}</div>
                 <div className="meta-value">{date(selected.result.row.last_seen)}</div></div>
             </div>
-            <p className="meta-value" style={{marginTop:17}}>{showOriginal?(selected.result.row.description||'Дополнительное описание отсутствует.'):(selected.result.row.presentation_ru?.description_ru||'Описание на русском пока недоступно.')}</p>
+            <p className="meta-value" style={{marginTop:17}}>{showOriginal?(selected.result.row.description||t('Дополнительное описание отсутствует.')):(selected.result.row.presentation_ru?.description_ru||t('Описание на русском пока недоступно.'))}</p>
             {selected.result.row.sales_reason&&showOriginal&&<div className="note">{selected.result.row.sales_reason}</div>}
-            {!showOriginal&&selected.result.row.presentation_ru?.technical_analysis&&<div className="detail-section"><h3>Технический анализ документов</h3>
-              <p className="quiet">Прочитано страниц: {selected.result.row.presentation_ru.technical_analysis.coverage.pages_readable} из {selected.result.row.presentation_ru.technical_analysis.coverage.pages_total}. Проанализировано фрагментов: {selected.result.row.presentation_ru.technical_analysis.coverage.passages_analyzed}. {selected.result.row.presentation_ru.technical_analysis.coverage.limited_coverage?'Анализ ограничен выбранными фрагментами.':''}</p>
-              {selected.result.row.presentation_ru.technical_analysis.findings.map((f,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({technical:'Технические параметры',product:'Продукция',quantity:'Количество',standard:'Стандарты',supplier:'Условия поставщика',budget:'Бюджет',schedule:'Сроки',risk:'Риски',amendment:'Изменения'} as Record<string,string>)[f.category]||'Требование'}</strong><p>{f.value_ru}</p><details><summary>Оригинальная цитата · стр. {f.page}</summary><p>{f.quote}</p><a href={f.url} target="_blank" rel="noreferrer">Оригинальный документ</a></details></div></div>)}
-              {!selected.result.row.presentation_ru.technical_analysis.findings.length&&<p className="quiet">Подтверждённые цитатами технические сведения пока не найдены.</p>}
-              <p className="quiet">Интерпретация AI требует проверки; каталог продукции не подключён.</p></div>}
-            {selected.result.row.record_type==="tender"&&<div className="note">{selected.result.row.deadline_current_verified?"Актуальный срок подачи подтверждён.":selected.result.row.bid_deadline||selected.result.row.deadline_display_date||selected.docs?.document_schedule?.candidate?"Дата подачи найдена; возможные последующие изменения не подтверждены.":selected.result.row.deadline_last_review_at?"Не удалось подтвердить срок подачи.":"Актуальность срока ещё не проверена."}</div>}
-            {!!selected.docs?.document_schedule?.observations.length&&<div className="detail-section"><h3>Даты из оригинальных документов</h3>
-              {selected.docs.document_schedule.conflicting&&<p className="quiet">Найдено несколько возможных сроков; необходима сверка изменений.</p>}
-              {selected.docs.document_schedule.observations.map((d,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({submission:'Дата подачи предложений',extended_submission:'Продлённая подача',registration:'Регистрация',registration_start:'Начало регистрации',registration_end:'Окончание регистрации',documents_end:'Получение документации',physical_documents:'Приём физических документов',clarifications_end:'Окончание запросов',validity:'Срок действия предложения',publication:'Публикация',opening:'Вскрытие предложений',completion:'Завершение работ',clarifications:'Разъяснения',award:'Присуждение',submission_start:'Начало подачи'} as Record<string,string>)[d.date_type]||'Этап закупки'} · {d.calendar_days&&!d.deadline_date_proposed?d.calendar_days+' календарных дней':date(d.deadline_date_proposed)}{d.deadline_time_proposed?' '+d.deadline_time_proposed:''}</strong><div className="tiny">{d.method==='ocr'?'Распознано OCR':d.method==='original_description'?'Из оригинального описания':d.method==='source_excerpt'?'Из официального источника':'Извлечено из PDF'}{d.page>0?' · стр. '+d.page:''}{d.calculated?' · расчёт по указанному условию':''}{d.timezone_proposed==='unconfirmed'?' · часовой пояс не указан':''}</div><details><summary>Цитата из оригинала</summary><p>{d.original_excerpt}</p><a href={d.source_url} target="_blank" rel="noreferrer">Официальный документ</a></details></div></div>)}
-              <p className="quiet">Даты из документа не подтверждают отсутствие последующих изменений.</p></div>}
+            {!showOriginal&&selected.result.row.presentation_ru?.technical_analysis&&<div className="detail-section"><h3>{t("Технический анализ документов")}</h3>
+              <p className="quiet">{t("Прочитано страниц:")} {selected.result.row.presentation_ru.technical_analysis.coverage.pages_readable} {t("из")} {selected.result.row.presentation_ru.technical_analysis.coverage.pages_total}{t(". Проанализировано фрагментов:")} {selected.result.row.presentation_ru.technical_analysis.coverage.passages_analyzed}. {selected.result.row.presentation_ru.technical_analysis.coverage.limited_coverage?t('Анализ ограничен выбранными фрагментами.'):''}</p>
+              {selected.result.row.presentation_ru.technical_analysis.findings.map((f,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения')} as Record<string,string>)[f.category]||t('Требование')}</strong><p>{f.value_ru}</p><details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p><a href={f.url} target="_blank" rel="noreferrer">{t("Оригинальный документ")}</a></details></div></div>)}
+              {!selected.result.row.presentation_ru.technical_analysis.findings.length&&<p className="quiet">{t("Подтверждённые цитатами технические сведения пока не найдены.")}</p>}
+              <p className="quiet">{t("Интерпретация AI требует проверки; каталог продукции не подключён.")}</p></div>}
+            {selected.result.row.record_type==="tender"&&<div className="note">{selected.result.row.deadline_current_verified?t("Актуальный срок подачи подтверждён."):selected.result.row.bid_deadline||selected.result.row.deadline_display_date||selected.docs?.document_schedule?.candidate?t("Дата подачи найдена; возможные последующие изменения не подтверждены."):selected.result.row.deadline_last_review_at?t("Не удалось подтвердить срок подачи."):t("Актуальность срока ещё не проверена.")}</div>}
+            {!!selected.docs?.document_schedule?.observations.length&&<div className="detail-section"><h3>{t("Даты из оригинальных документов")}</h3>
+              {selected.docs.document_schedule.conflicting&&<p className="quiet">{t("Найдено несколько возможных сроков; необходима сверка изменений.")}</p>}
+              {selected.docs.document_schedule.observations.map((d,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({submission:t('Дата подачи предложений'),extended_submission:t('Продлённая подача'),registration:t('Регистрация'),registration_start:t('Начало регистрации'),registration_end:t('Окончание регистрации'),documents_end:t('Получение документации'),physical_documents:t('Приём физических документов'),clarifications_end:t('Окончание запросов'),validity:t('Срок действия предложения'),publication:t('Публикация'),opening:t('Вскрытие предложений'),completion:t('Завершение работ'),clarifications:t('Разъяснения'),award:t('Присуждение'),submission_start:t('Начало подачи')} as Record<string,string>)[d.date_type]||t('Этап закупки')} · {d.calendar_days&&!d.deadline_date_proposed?d.calendar_days+t(' календарных дней'):date(d.deadline_date_proposed)}{d.deadline_time_proposed?' '+d.deadline_time_proposed:''}</strong><div className="tiny">{d.method==='ocr'?t('Распознано OCR'):d.method==='original_description'?t('Из оригинального описания'):d.method==='source_excerpt'?t('Из официального источника'):t('Извлечено из PDF')}{d.page>0?t(' · стр. ')+d.page:''}{d.calculated?t(' · расчёт по указанному условию'):''}{d.timezone_proposed==='unconfirmed'?t(' · часовой пояс не указан'):''}</div><details><summary>{t("Цитата из оригинала")}</summary><p>{d.original_excerpt}</p><a href={d.source_url} target="_blank" rel="noreferrer">{t("Официальный документ")}</a></details></div></div>)}
+              <p className="quiet">{t("Даты из документа не подтверждают отсутствие последующих изменений.")}</p></div>}
 
           </div>
-          <div className="detail-section"><h3>Контакты закупки</h3>
+          <div className="detail-section"><h3>{t("Контакты закупки")}</h3>
             {selected.result.row.contacts?.length ? selected.result.row.contacts.map((c,i)=>
               <div className="doc-row" key={i}><BookOpen size={17} color="#08a08e"/><div className="grow">
-                <div className="meta-value">{c.name||'Контакт без имени'} · {c.email||c.phone||'Email не найден'}</div>
-                <span className={'pill '+(c.verified?'green':'amber')}>{c.verified?'Проверен по источнику':'Требует проверки'}</span></div></div>)
-            :<p className="quiet">Контакт отсутствует; запись сохранена для дальнейшего исследования.</p>}
+                <div className="meta-value">{c.name||t('Контакт без имени')} · {c.email||c.phone||t('Email не найден')}</div>
+                <span className={'pill '+(c.verified?'green':'amber')}>{c.verified?t('Проверен по источнику'):t('Требует проверки')}</span></div></div>)
+            :<p className="quiet">{t("Контакт отсутствует; запись сохранена для дальнейшего исследования.")}</p>}
           </div>
-          <div className="detail-section"><h3>Документы и перевод</h3>
-            {ocrLabel&&<div className="note" role="status">{ocrLabel}</div>}
+          <div className="detail-section"><h3>{t("Документы и перевод")}</h3>
+            {ocrLabel&&<div className="note" role="status">{t(ocrLabel)}</div>}
             {(selected.docs?.official_documents||[]).map((d,i)=><div className="doc-row" key={i}>
               <FileText size={19} color="#078c81"/><div className="grow">
-                <div className="meta-value">{d.title||'Документ'} · {d.kind||'other'}</div>
-                {d.url?<a href={d.url} target="_blank" rel="noreferrer">Открыть оригинал на сайте <ExternalLink size={12}/></a>:
-                <span className="quiet">Ссылка не подтверждена</span>}</div></div>)}
+                <div className="meta-value">{d.title||t('Документ')} · {d.kind||'other'}</div>
+                {d.url?<a href={d.url} target="_blank" rel="noreferrer">{t("Открыть оригинал на сайте")} <ExternalLink size={12}/></a>:
+                <span className="quiet">{t("Ссылка не подтверждена")}</span>}</div></div>)}
             {(selected.docs?.local_prepared||[]).map(d=><div key={d.sha256}>
               <div className="doc-row"><FileCheck2 size={19} color="#078c81"/><div className="grow">
-                <div className="meta-value">Локальный PDF · {d.pages||0} стр. · {d.languages||'язык не указан'}</div>
-                <span className="quiet">{d.extraction_complete?'Текст извлечён':'Извлечение текста не завершено'} · {d.ocr_pages?`OCR ${d.ocr_pages_complete||0}/${d.ocr_pages} стр.`:d.ocr_pages===0?'OCR не требовался':'Метод не указан'} · {d.translation_status==='completed_unverified'?'Перевод готов':d.translation_ru?'Перевод частичный':'Перевод не готов'}</span></div>
-                <button className="btn small" onClick={()=>selectDocument(selected.result.row.record_id,d.sha256,'ru')}>
-                  Читать <ChevronRight size={13}/></button></div>
+                <div className="meta-value">{t("Локальный PDF ·")} {d.pages||0} {t("стр. ·")} {d.languages||t('язык не указан')}</div>
+                <span className="quiet">{d.extraction_complete?t('Текст извлечён'):t('Извлечение текста не завершено')} · {d.ocr_pages?`OCR ${d.ocr_pages_complete||0}/${d.ocr_pages} стр.`:d.ocr_pages===0?t('OCR не требовался'):t('Метод не указан')} · {d.translation_status==='completed_unverified'?t('Перевод готов'):d.translation_ru?t('Перевод частичный'):t('Перевод не готов')}</span></div>
+                <button className="btn small" onClick={()=>selectDocument(selected.result.row.record_id,d.sha256,language)}>
+                  {t('Читать')} <ChevronRight size={13}/></button></div>
               {chosenDoc===d.sha256 && <>
                 <div className="button-row" style={{margin:'13px 0'}}>
                   {(['ru','en','original'] as const).map(lang=><button key={lang}
                     className={'btn small '+(documentLanguage===lang?'primary':'')}
                     onClick={()=>selectDocument(selected.result.row.record_id,d.sha256,lang)}>
-                    {lang==='ru'?'Русский':lang==='en'?'English':'OCR оригинала'}</button>)}
+                    {lang==='ru'?t('Русский'):lang==='en'?'English':t('OCR оригинала')}</button>)}
                 </div>
-                <div className="note">Машинный перевод не является источником официальных фактов. Сверяйте с PDF.</div>
-                <div className="reader">{documentLanguage==='original'&&<iframe title="Оригинальный документ"
+                <div className="note">{t("Машинный перевод не является источником официальных фактов. Сверяйте с PDF.")}</div>
+                <div className="reader">{documentLanguage==='original'&&<iframe title={t("Оригинальный документ")}
                   src={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+d.sha256+'/original'} />}
                   <div className="reader-text">{documentText?documentText.data.pages.map((p,i)=>
-                    <div key={i}><h4>Страница {p.page} · {p.status||p.method||'текст'}</h4>
-                      <p>{(documentLanguage==='original'?p.text:p.translation)||'Перевод страницы ещё не подготовлен.'}</p></div>)
-                    :<p>{documentLanguage==='ru'?'Русский перевод ещё не готов. Выберите оригинал, если он нужен до завершения обработки.':'Текст загружается или пока не подготовлен.'}</p>}</div></div>
+                    <div key={i}><h4>{t("Страница")} {p.page} · {p.status||p.method||t('текст')}</h4>
+                      <p>{(documentLanguage==='original'?p.text:p.translation)||t('Перевод страницы ещё не подготовлен.')}</p></div>)
+                    :<p>{documentLanguage==='ru'?t('Русский перевод ещё не готов. Выберите оригинал, если он нужен до завершения обработки.'):t('Текст загружается или пока не подготовлен.')}</p>}</div></div>
               </>}
             </div>)}
             {!selected.docs?.official_documents.length&&!selected.docs?.local_prepared.length&&
-              <p className="quiet">Подготовленных документов в локальном хранилище пока нет.</p>}
+              <p className="quiet">{t("Подготовленных документов в локальном хранилище пока нет.")}</p>}
           </div>
-          <div className="detail-section"><h3>История проверок и доказательства</h3>
-            <p className="quiet">Исходных доказательств: {selected.result.evidence.length} · AI-исследований: {selected.result.research.length}
-              {' '} · Ревизий: {selected.history?.observations.length||0}</p>
+          <div className="detail-section"><h3>{t("История проверок и доказательства")}</h3>
+            <p className="quiet">{t("Исходных доказательств:")} {selected.result.evidence.length} {t("· AI-исследований:")} {selected.result.research.length}
+              {' '} {t("· Ревизий:")} {selected.history?.observations.length||0}</p>
             {(selected.history?.observations||[]).slice(0,7).map(x=><div className="split-item" key={x.revision}>
               <span className="meta-value">{date(x.observed_at)} · {x.revision.slice(0,12)}</span>
-              {x.error?<span className="pill amber">Есть замечания</span>:<span className="pill green">Сохранена</span>}</div>)}
+              {x.error?<span className="pill amber">{t("Есть замечания")}</span>:<span className="pill green">{t("Сохранена")}</span>}</div>)}
             {(selected.history?.deadline_reviews||[]).slice(0,6).map((r,i)=><div key={i} className="split-item">
-              <span className="meta-value">Проверка дедлайна · {date(r.reviewed_at)}</span>
+              <span className="meta-value">{t("Проверка дедлайна ·")} {date(r.reviewed_at)}</span>
               <span className="pill blue">{String(r.outcome.decision||'reviewed')}</span></div>)}
           </div>
-          <div className="footer-note">Идентификатор: {selected.result.row.record_id}
-            <p>Результаты AI сохраняются отдельно. Central Active и проверки изменений документов контролируются существующими валидаторами.</p></div>
+          <div className="footer-note">{t("Идентификатор:")} {selected.result.row.record_id}
+            <p>{t("Результаты AI сохраняются отдельно. Central Active и проверки изменений документов контролируются существующими валидаторами.")}</p></div>
         </div>
       </section>
     </div>}

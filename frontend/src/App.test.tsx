@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, expect, test, vi } from 'vitest'
+import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App from './App'
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+beforeEach(() => { localStorage.setItem('tenderscout.language','ru') })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 
 const summary = {
   tenders:0, planned_projects:0, active:0, pending:0, future_deadline_candidates:0,
@@ -147,4 +148,20 @@ test('reopening an attempted card does not post another AI job and refresh is ex
   fireEvent.click(screen.getByRole('button',{name:'Обновить карточку'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0].refresh_card).toBe(true)
+})
+
+
+test('English is the default and RU selection persists without invoking AI', async()=>{
+  localStorage.clear()
+  const fetcher=fakeApi()
+  const {unmount}=render(<App/>)
+  expect(screen.getByText('Dashboard overview')).toBeTruthy()
+  expect(screen.getByRole('button',{name:'Tenders'})).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:'RU'}))
+  expect(screen.getByText('Панель управления')).toBeTruthy()
+  expect(localStorage.getItem('tenderscout.language')).toBe('ru')
+  unmount()
+  render(<App/>)
+  expect(screen.getByRole('button',{name:'Тендеры'})).toBeTruthy()
+  expect(fetcher.mock.calls.every(call=>!(call as unknown as [string,RequestInit?])[1]?.method)).toBeTruthy()
 })

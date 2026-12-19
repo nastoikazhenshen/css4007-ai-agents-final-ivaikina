@@ -1,3 +1,4 @@
+import { t, locale } from './i18n'
 export type TechnicalAnalysis={status:string;coverage:{pages_total:number;pages_readable:number;passages_analyzed:number;limited_coverage:boolean};findings:Array<{category:string;value_ru:string;quote:string;url:string;page:number;method?:string}>;catalog_match:string}
 export type PresentationRu={technical_analysis?:TechnicalAnalysis;title_ru:string;description_ru:string;summary_ru:string;relevance_ru:string;agent_attempted?:boolean;agent_status?:string;documents_complete?:boolean}
 export type RecordRow = {
@@ -45,11 +46,11 @@ export async function api<T>(path:string,init?:RequestInit):Promise<T>{
     const response=await fetch('/api/v1'+path,{...init,headers:{'Accept':'application/json',...init?.headers},signal:controller.signal})
     if(!response.ok){
       const body=await response.json().catch(()=>({detail:'Сервер недоступен'})) as {detail?:unknown}
-      throw new Error(typeof body.detail==='string'?body.detail:'Ошибка запроса: '+response.status)
+      throw new Error(typeof body.detail==='string'?t(body.detail):t('Ошибка запроса: ')+response.status)
     }
     return await response.json() as T
   }catch(e){
-    if(controller.signal.aborted)throw new Error('Локальный сервер не ответил за 30 секунд. Повторите запрос.')
+    if(controller.signal.aborted)throw new Error(t('Локальный сервер не ответил за 30 секунд. Повторите запрос.'))
     throw e
   }finally{window.clearTimeout(timer)}
 }
@@ -61,9 +62,9 @@ export function query(params: Record<string, string | number | undefined>): stri
   return '?' + values.toString()
 }
 export function date(value?: string|null) {
-  if (!value) return 'Не указана'
+  if (!value) return t('Не указана')
   const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat('ru-RU', { day:'2-digit', month:'short', year:'numeric' }).format(d)
+  return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat(locale(), { day:'2-digit', month:'short', year:'numeric' }).format(d)
 }
 export const COUNTRIES: Record<string,string> = {
   ID:'Индонезия', TH:'Таиланд', TR:'Турция', US:'США',
