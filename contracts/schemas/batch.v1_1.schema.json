@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://independent research.example/schemas/batch.v1_1.schema.json",
-  "title": "independent research TenderScout AI — batch v1.1.0",
+  "$id": "https://tenderscout.example/schemas/batch.v1_1.schema.json",
+  "title": "TenderScout AI — batch v1.1.0",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -704,8 +704,8 @@
         "audit"
       ],
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "$id": "https://independent research.example/schemas/tender.v1_1.schema.json",
-      "title": "independent research TenderScout AI — TenderRecord 1.1.0 (commercial relevance separated)",
+      "$id": "https://tenderscout.example/schemas/tender.v1_1.schema.json",
+      "title": "TenderScout AI — TenderRecord 1.1.0 (commercial relevance separated)",
       "description": "Additive commercial classification; source collectors remain on CollectorRun v1.0.0."
     }
   }

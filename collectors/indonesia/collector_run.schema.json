@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://independent research.example/schemas/collector_run.schema.json",
-  "title": "independent research TenderScout AI — collector_run 1.0.0",
+  "$id": "https://tenderscout.example/schemas/collector_run.schema.json",
+  "title": "TenderScout AI — collector_run 1.0.0",
   "description": "One run result. Valid JSON can contain zero tenders or partial coverage; it does not certify source completeness.",
   "type": "object",
   "additionalProperties": false,

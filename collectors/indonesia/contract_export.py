@@ -1,4 +1,4 @@
-"""Bridge existing Indonesia collector output to independent research collector_run JSON Schema v1.0.0.
+"""Bridge existing Indonesia collector output to TenderScout collector_run JSON Schema v1.0.0.
 
 Operates on local run data only. Does not make network requests or invent verification.
 """
