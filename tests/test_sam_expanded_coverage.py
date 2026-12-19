@@ -17,6 +17,8 @@ def test_profile_has_separate_titles_and_naics_not_one_word():
     assert len(focused)>=9 and len(expanded)>len(focused)
     assert {'kind':'naics','ncode':'237130'} in expanded
     assert expanded[0]=={'kind':'naics','ncode':'237130'}  # First preserve sector-specific recall.
+    assert expanded[1]=={'kind':'title','title':'transmission line'}
+    assert {'kind':'title','title':'bird diverter'} in expanded
     assert any(x.get('title')=='insulator' for x in expanded)
     assert any(x.get('title')=='OPGW' for x in expanded)
     assert len({tuple(sorted(x.items())) for x in expanded})==len(expanded)
@@ -150,10 +152,10 @@ def test_scoped_profile_rotates_and_marks_incomplete_coverage(monkeypatch,tmp_pa
             'max_pages':1,'output':str(tmp_path),'request_interval':0,
         },client=client,sleep=lambda _:None)
     assert len(requested)==2
-    assert len(sam.profile_scopes('expanded'))==20
-    assert report['sam_search']['profile_scope_total']==20
+    total = len(sam.profile_scopes('expanded'))
+    assert report['sam_search']['profile_scope_total']==total
     assert report['sam_search']['profile_scope_start']==2
-    assert report['sam_search']['profile_scopes_remaining']==16
+    assert report['sam_search']['profile_scopes_remaining']==total-4
     assert report['sam_search']['scopes_completed']==2
     assert not run['coverage']['verified_complete']
     assert run['run_status']=='unavailable'  # Empty sampled scopes cannot imply complete US coverage.

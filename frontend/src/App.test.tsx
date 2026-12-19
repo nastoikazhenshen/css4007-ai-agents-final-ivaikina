@@ -132,6 +132,41 @@ test('long untranslated title is shown only in original mode',async()=>{
   expect(screen.getByRole('heading',{name:row.title_original})).toBeTruthy()
 })
 
+test('opening a notice with new attachments starts a free check once and links to contact evidence', async()=>{
+  const evidence='https://prod1.seace.gob.pe/documents/bases.pdf'
+  const row={record_id:'tender_peru',record_type:'tender',title_original:'Peru transmission bid',country:'PE',
+    contacts:[{email:'bids@example.test',evidence_url:evidence,evidence_location:'Page 4',original_excerpt:'Consultas: bids@example.test'}]}
+  const requests:Record<string,unknown>[]=[]
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(url:string,init?:RequestInit)=>{
+    const path=String(url)
+    if(path.endsWith('/jobs')&&init?.method==='POST'){
+      requests.push(JSON.parse(String(init.body)))
+      return {ok:true,json:async()=>({id:'prepare-task',action:'prepare_document',record_id:row.record_id,status:'queued',countries:[]})}
+    }
+    const result=path.endsWith('/documents')?{official_documents:[],local_prepared:[],auto_prepare:true}:
+      path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
+      path.endsWith('/tenders/tender_peru')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
+      path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true}:null
+    return {ok:true,json:async()=>result}
+  })
+  const confirm=vi.fn();vi.stubGlobal('confirm',confirm)
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  await waitFor(()=>expect(requests).toHaveLength(1))
+  expect(requests[0]).toMatchObject({action:'prepare_document',authorize_paid:false,record_id:row.record_id})
+  expect(screen.getByRole('link',{name:'Источник контакта'}).getAttribute('href')).toBe(evidence)
+  expect(screen.getByText('Consultas: bids@example.test')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:'Закрыть карточку'}))
+  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  await screen.findByRole('link',{name:'Источник контакта'})
+  expect(requests).toHaveLength(1)
+  expect(confirm).not.toHaveBeenCalled()
+})
+
 test('reopening an attempted card does not post another AI job and refresh is explicit',async()=>{
   const row={record_id:'tender_reviewed',record_type:'tender',title_original:'Reviewed tender',country:'BR',card_attempted:true,card_paid_attempted:true,viewed_at:'2026-12-16',presentation_ru:{title_ru:'Проверенная закупка',description_ru:'Описание',summary_ru:'Резюме',relevance_ru:'Требуется проверка'}}
   const posts:Record<string,unknown>[]=[]

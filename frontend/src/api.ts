@@ -6,11 +6,12 @@ export type RecordRow = {
   presentation_ru?:PresentationRu; presentation_en?:PresentationEn; viewed_at?:string; shortlisted?:boolean; card_attempted?:boolean; card_paid_attempted?:boolean;
   record_id: string; record_type: string; country?: string; country_name?: string;
   title_original?: string; buyer?: string; description?: string; source_id?: string;
-  official_url?: string; official_page_url?: string; direct_tender_url?: string; pipeline_bucket?: string;
+  official_url?: string; official_page_url?: string; direct_tender_url?: string; official_source_url?: string; official_reference?: string; pipeline_bucket?: string;
   central_decision?: string; sales_status?: string; sales_reason?: string; commercial_scope?: string; commercial_subject?: string; bid_deadline?: string; deadline_display_date?: string;
   deadline_display_status?: string; deadline_display_elapsed?: boolean; deadline_current_verified?: boolean;
   deadline_current_reason?: string; deadline_last_review_at?: string; contact_verified?: boolean;
-  contacts?: Array<{ email?: string; name?: string; phone?: string; verified?: boolean }>;
+  contacts?: Array<{ email?: string; name?: string; phone?: string; verified?: boolean; role?: string;
+    evidence_url?: string; evidence_location?: string; original_excerpt?: string; method?: string }>;
   docs_count?: number; last_seen?: string; source_deadline_original?: string;
   planned_completion_text?: string; deadline_display_time?: string; deadline_display_timezone?: string;
 }
@@ -29,12 +30,12 @@ export type DocumentProgress={state:string;target?:'en'|'ru';document?:number;pa
 export type Job = {collection_progress?:{source?:string;country?:string;finished:number;total:number};stage?:string;document_progress?:DocumentProgress;revision_hash?:string;id:string;action:"collect"|"offline_ai"|"research_free"|"research_paid"|"prepare_document"|"translate_document_paid"|"card_free"|"card_paid";record_id?:string;countries:string[];status:string;
   created_at:string;finished_at?:string;message?:string;returncode?:number}
 export type RecordDetail = {row:RecordRow;canonical:Record<string,unknown>|null;
-  evidence:unknown[];research:unknown[];raw?:Record<string,unknown>;revision_hash?:string}
-export type DocumentInfo = {sha256:string;format?:string;pages:number;extraction_complete:boolean;
+  evidence:unknown[];research:unknown[];raw?:Record<string,unknown>;revision_hash?:string;source_details?:{url?:string;identifier?:string;error?:string}}
+export type DocumentInfo = {sha256:string;format?:string;pages:number;pages_processed?:number;source_url?:string;extraction_complete:boolean;
   languages?:string;issues:Array<{reason?:string}>;has_extracted_text?:boolean;translation_ru:boolean;translation_en:boolean;ocr_pages?:number;ocr_pages_complete?:number;translation_status?:string;translation_status_en?:string}
 export type DocumentDate={deadline_date_proposed:string|null;deadline_time_proposed?:string;calendar_days?:number;calculated?:boolean;anchor_date?:string;timezone_proposed:string;date_type:string;source_url:string;original_excerpt:string;page:number;method?:string;sha256:string}
 export type DocumentSchedule={observations:DocumentDate[];candidate?:DocumentDate|null;conflicting:boolean;pages_readable:number;pages_total:number;next_event?:DocumentDate|null}
-export type Documents = {document_schedule?:DocumentSchedule;official_documents:Array<{title:string;url?:string;kind?:string;access?:string}>;
+export type Documents = {auto_prepare?:boolean;document_schedule?:DocumentSchedule;official_documents:Array<{title:string;url?:string;kind?:string;access?:string}>;
   local_prepared:DocumentInfo[]}
 export type DocumentText = {data:{pages:Array<{page:number;locator?:string;text?:string;translation?:string;original?:string;
   method?:string;status?:string;needs_review?:boolean}>;status?:string;quality_warnings?:unknown[]};

@@ -68,6 +68,49 @@ def test_ocr_fills_textless_page_without_modifying_pdf(monkeypatch,tmp_path):
     assert bundle.joinpath("original.pdf").read_bytes()==src.read_bytes()
 
 
+def test_ocr_reads_scanned_body_below_embedded_heading_in_pdf_and_zip(monkeypatch, tmp_path):
+    from zipfile import ZipFile
+
+    heading = 'Licitacion publica para la red electrica'
+    body = 'Consultas: procurement@example.test. Potencia: 220 kV.'
+    src = tmp_path / 'bases.pdf'
+    with fitz.open() as raster:
+        scanned = raster.new_page(width=450, height=650)
+        scanned.insert_text((25, 100), body)
+        image = scanned.get_pixmap()
+        with fitz.open() as pdf:
+            page = pdf.new_page(width=500, height=720)
+            page.insert_text((25, 30), heading)
+            page.insert_image(fitz.Rect(20, 50, 470, 700), pixmap=image)
+            pdf.save(src)
+    archive = tmp_path / 'bases.zip'
+    with ZipFile(archive, 'w') as zipfile:
+        zipfile.write(src, 'Bases integradas.pdf')
+
+    monkeypatch.setattr(w, '_ocr', lambda *_: (f'{heading}\n{body}', None))
+    for path in (src, archive):
+        result, bundle = w.prepare_document(path, tmp_path / 'work', ocr_langs='spa+eng')
+        page = result['pages'][0]
+        assert result['extraction_complete'] and page['method'] == 'ocr'
+        assert page['text'].count(heading) == 1 and body in page['text']
+        assert translate_bundle(bundle, FakeTranslator())['status'] == 'completed_unverified'
+
+
+def test_contact_is_recovered_from_an_independent_ocr_read(monkeypatch, tmp_path):
+    source = pdf_file(tmp_path/'scan.pdf', [''])
+    correct = 'Consultas: licitaciones@example.test'
+    engines = []
+
+    def recognize(_, langs, timeout):
+        engines.append(langs)
+        return (correct if langs == 'eng' else 'Consultas: licitacionesWexample.test'), None
+
+    monkeypatch.setattr(w, '_ocr', recognize)
+    extracted, _ = prepare_pdf(source, tmp_path/'work', ocr_langs='spa+eng')
+    assert extracted['pages'][0]['text'] == correct
+    assert engines == ['spa+eng', 'eng']
+
+
 def test_ocr_missing_is_partial_and_never_promoted(monkeypatch,tmp_path):
     src=pdf_file(tmp_path/"empty.pdf",[""])
     monkeypatch.setattr(w.shutil,"which",lambda _:None)

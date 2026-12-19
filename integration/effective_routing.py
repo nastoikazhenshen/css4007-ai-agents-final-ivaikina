@@ -4,6 +4,8 @@ from datetime import datetime,timezone
 from contracts.validation.validate_tender import semantic_errors,END_STATES
 from integration.collector_to_tender import require_schema,deadline_expired
 from agent.official_research import SourcePolicy
+from collectors.common.relevance import explicit_exclusion, norm
+from integration.sales_priority import scope_text
 from integration.temporal_reliability import check_deadline
 
 def current_projection(record,snapshot,*,now=None,raw=None):
@@ -17,6 +19,14 @@ def current_projection(record,snapshot,*,now=None,raw=None):
     if a['decision']=='excluded' or p['status'] in END_STATES:
         return out,{'reason':'independent_business_or_terminal_status','deadline_current_verified':False,'proof':None}
     policy=SourcePolicy.load(s['source_id'])
+    subject = scope_text(out['project'].get('title'), out['project'].get('description'))
+    reason = explicit_exclusion(norm(subject))
+    if reason and s['tender_url'] and s['tender_url'] != s['source_url'] and policy.permitted(s['tender_url']):
+        a.update(decision='excluded', commercial_relevance='irrelevant', reason=reason)
+        out['evidence'].append({'field_path':'assessment.commercial_relevance', 'source_url':s['tender_url'],
+                                'location':'Original procurement subject', 'excerpt':subject,
+                                'checked_at':s['retrieved_at']})
+        return out, {'reason':'independent_business_or_terminal_status','deadline_current_verified':False,'proof':None}
     if snapshot is None:
         from integration.sales_priority import native_current_window
         check=native_current_window(record,raw,now) if raw else None

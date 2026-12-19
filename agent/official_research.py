@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Restricted SPSE and unverified feeds are deliberately absent.
 INDONESIA_LEGACY = {
     "pln_batam": ("ID", frozenset({"www.plnbatam.com"}), ("https://www.plnbatam.com/pengumuman-pengadaan/",)),
-    "world_bank": ("ID", frozenset({"search.worldbank.org"}), ("https://search.worldbank.org/api/v2/procnotices",)),
+    "world_bank": ("ID", frozenset({"search.worldbank.org", "projects.worldbank.org", "documents1.worldbank.org"}), ("https://search.worldbank.org/api/v2/procnotices",)),
 }
 EMAIL = re.compile(r'(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![\w-])')
 CONTACT_ROLE = re.compile(
@@ -114,8 +114,17 @@ class OfficialReader:
     def __init__(self, policy: SourcePolicy, *, client: httpx.Client | None = None,
                  max_requests: int = 4, max_bytes: int = 8_000_000):
         self.policy=policy
-        self.client=client or httpx.Client(timeout=12,follow_redirects=False,
-                                          headers={'User-Agent':'TenderScout/0.1 (+read-only official tender research)'})
+        if client is None:
+            options = {'timeout':12, 'follow_redirects':False,
+                       'headers':{'User-Agent':'TenderScout/0.1 (+read-only official tender research)'}}
+            try:
+                client = httpx.Client(**options)
+            except ImportError as exc:
+                if 'socksio' not in str(exc):
+                    raise
+                from collectors.common.runtime import CurlTransport
+                client = httpx.Client(**options, transport=CurlTransport(), trust_env=False)
+        self.client=client
         self.max_requests=max_requests
         self.max_bytes=max_bytes
         self.requests=0
@@ -135,7 +144,7 @@ class OfficialReader:
             except (httpx.HTTPError, ValueError):self._robots[host]=False
         return self._robots[host]
 
-    def get(self, url: str):
+    def get(self, url: str, *, public_redirects: int = 0):
         if not self.policy.permitted(url):raise ResearchBlocked('source_not_permitted')
         if self.requests>=self.max_requests:raise ResearchBlocked('request_budget')
         p=urlsplit(url);policy=self._robot(p.hostname)
@@ -144,15 +153,24 @@ class OfficialReader:
         self.requests+=1
         try:
             with self.client.stream('GET',url,follow_redirects=False,timeout=15) as r:
+                if r.status_code in (301, 302, 303, 307, 308):
+                    target = urljoin(url, r.headers.get('location', ''))
+                    if not public_redirects or target == url:
+                        raise ResearchBlocked('redirect_not_followed')
+                    r.close()
+                    return self.get(target, public_redirects=public_redirects-1)
                 if 300 <= r.status_code < 400:raise ResearchBlocked('redirect_not_followed')
                 if r.status_code in (401,403,429):raise ResearchBlocked('access_restricted')
                 if r.status_code != 200:raise ResearchBlocked('http_'+str(r.status_code))
                 mime=r.headers.get('content-type','').split(';')[0].lower()
+                disposition=r.headers.get('content-disposition','')
                 if mime not in ('text/html','text/plain','application/json','application/pdf',
                                 'image/png','image/jpeg','image/webp','application/octet-stream','application/zip',
+                                'binary/octet-stream','application/force-download','application/x-download',
                                 'application/x-zip-compressed','application/msword','application/vnd.ms-excel',
                                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'):
+                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') and not (
+                                    not mime and disposition.lower().startswith('attachment')):
                     raise ResearchBlocked('unsupported_content_type')
                 chunks=[];size=0
                 for x in r.iter_bytes():
@@ -161,6 +179,7 @@ class OfficialReader:
                     chunks.append(x)
                 payload=b''.join(chunks)
                 return {'url':url,'content':payload,'content_type':mime,
+                        'content_disposition':disposition,
                         'sha256':hashlib.sha256(payload).hexdigest(),
                         'status_code':200}
         except httpx.HTTPError:raise ResearchBlocked('network_unavailable') from None
@@ -316,3 +335,27 @@ def official_anchors(content:bytes, base_url:str, policy:SourcePolicy):
         if policy.permitted(url) and url!=base_url and url not in found:found.append(url)
         if len(found)>=2:break
     return found
+
+
+def attachment_links(content: bytes, base_url: str, policy: SourcePolicy) -> list[str]:
+    from lxml import etree, html
+
+    try:
+        tree = html.fromstring(content)
+    except (etree.ParserError, TypeError, ValueError):
+        return []
+    links = []
+    for anchor in tree.xpath('//a[@href] | //*[@data-download-url]'):
+        download_url = anchor.get('data-download-url')
+        url = urljoin(base_url, download_url or anchor.get('href') or '')
+        if url == base_url or url in links or not policy.permitted(url):
+            continue
+        path = urlsplit(url).path
+        label = ' '.join((anchor.text_content(), anchor.get('title') or '', anchor.get('aria-label') or ''))
+        if (download_url or 'download' in anchor.attrib or
+                re.search(r'\.(?:pdf|docx?|xlsx?|zip)(?:$|/)|/(?:download|descarga)[\w.-]*(?:$|/)', path, re.I) or
+                re.search(r'descarg\w*|download|bases integradas|bidding documents?|pliego|amendment|addendum|corrigendum|prorroga|retifica|adenda|modificaci[oó]n|perubahan|zeyilname|แก้ไข|ขยาย', label, re.I)):
+            links.append(url)
+        if len(links) == 6:
+            break
+    return links

@@ -1,6 +1,26 @@
 """Commercial visibility regressions; controlled source-shaped examples."""
 from datetime import datetime,timezone
 from integration.sales_priority import scope_match,annotate_row,published_submission
+from collectors.common.relevance import assess
+import pytest
+
+
+@pytest.mark.parametrize(('title', 'description', 'capture', 'commercial'), [
+    ('Reconstruction of a 230 kV transmission line', None, 'relevant', 'adjacent'),
+    ('Instalación de dispositivos antiaves en líneas de transmisión', None, 'relevant', 'adjacent'),
+    ('ปรับปรุงระบบส่งไฟฟ้า 115 กิโลโวลต์ เพื่อจ่ายไฟฟ้าให้สองจังหวัด', None, 'relevant', 'adjacent'),
+    ('เสริมความมั่นคงระบบไฟฟ้าในพื้นที่สองจังหวัด', None, 'needs_documents', 'adjacent'),
+    ('Rehabilitation of the 115-kV North–South line', None, 'needs_documents', 'adjacent'),
+    ('Grid reliability package', 'The works include reconstruction of a 115 kV transmission line.', 'relevant', 'adjacent'),
+    ('Construction of an underground cable and a 115 kV overhead line', None, 'relevant', 'direct'),
+    ('Supply of school stadium equipment', 'Part of the provincial transmission line upgrade.', 'excluded', 'out_of_scope'),
+    ('Supply of LED lamps for transmission line reconstruction', None, 'excluded', 'out_of_scope'),
+    ('Electrical installation for a supermarket', None, 'excluded', 'out_of_scope'),
+    ('Construction of a subsea power transmission line', None, 'excluded', 'out_of_scope'),
+])
+def test_line_scope_prioritizes_recall_without_obvious_non_target_purchases(title, description, capture, commercial):
+    assert assess(title, description)['verdict'] == capture
+    assert scope_match(title, description)['level'] == commercial
 NOW=datetime(2026,12,12,21,30,tzinfo=timezone.utc)
 def test_real_report_subject_examples():
     assert scope_match("Rekonduktoring SUTT 150 KV Batu Besar – Nongsa")['level']=='direct'

@@ -26,8 +26,89 @@ FITTING=re.compile(r'\b(?:line hardware|line fittings|ferragens?|herrajes|crossa
 WEAK=re.compile(r'\b(?:electrification|eletrificacao|electrificacion|substation\w*|subestac\w*|transmission and distribution|(?:electric(?:al|ity)?|eletric[ao]?)\s+(?:network|transmission)|rede\s+eletrica|(?:transmision|transporte)\s+electric[ao])\b|\bgardu\b')
 NON_GRID=re.compile(r'\b(?:overhead\s+(?:scanner|projector|cost|expense)|scanners?\s+(?:planetarios?|overhead)|canoa\s+havaiana|porta\s+de\s+vidro|door\s+hardware|playground|banheiros?\s+quimicos?|palco|gaming\s+grid|dental|odontolog\w*|impressoras?|printers?|photocopiers?)\b')
 BUILDING=re.compile(r'\b(?:lavanderia|hospital|escola|edificios?|building|pisos?|internal wiring|instalacoes\s+internas)\b')
-UNDERGROUND=re.compile(r'\b(?:underground|subterrane\w*|cable\s+connection|submarine|submarin\w*)\b|ใต้ดิน')
 OVERHEAD=re.compile(r'\b(?:overhead|aerial|aere[ao]s?|havai|saluran\s+udara|sutt|sutet)\b|สายส่งอากาศ|สายป้อนอากาศ|สายจำหน่ายอากาศ')
+TRANSMISSION_LINE = re.compile(
+    r'\b(?:transmission(?:\s+power)?\s+(?:lines?|towers?)|'
+    r'power\s+transmission\s+(?:lines?|towers?)|'
+    r'(?:linhas?|lineas?)\s+(?:aereas?\s+)?(?:de\s+)?(?:transmissao|transmision|alta tensao|alta tension)|'
+    r'jaringan\s+transmisi|(?:sutt|sutet|ohl)|enerji\s+(?:iletim|nakil)\s+hatt\w*)\b|'
+    r'สายส่ง(?:ไฟฟ้า)?|ระบบส่งไฟฟ้า'
+)
+LINE_WORK = re.compile(
+    r'\b(?:construct\w*|construc\w*|reconstruct\w*|reconstruc\w*|rebuild\w*|'
+    r'(?:reconduct|recondut|reconduc|rekondukt)\w*|rehabilitat\w*|reabilit\w*|'
+    r'renov\w*|upgrad\w*|uprat\w*|extens\w*|expan\w*|ampliac\w*|moderni[sz]\w*|'
+    r'replace\w*|reforc\w*|repotencia\w*|remanej\w*|refor[mz]\w*|instal\w*|ade[qc]uac\w*|'
+    r'pembangunan|penggantian|pemasangan|yapim\w*|tesisi|yenileme)\b|'
+    r'ก่อสร้าง|ปรับปรุง|ขยาย|ติดตั้ง|ทดแทน|พาดสาย|เพิ่มขีดความสามารถ'
+)
+BIRD_PROTECTION = re.compile(
+    r'\b(?:bird[ -]+(?:flight[ -]+)?(?:diverters?|guards?|deterrents?|protection)|'
+    r'(?:dispositivos?\s+)?anti[ -]?aves|salvapajaros|proteccion\s+(?:contra|para)\s+aves|'
+    r'sinalizadores?\s+(?:de|para)\s+aves|protecao\s+contra\s+aves|'
+    r'kus\s+(?:kovucu|koruyucu)|pelindung\s+burung)\b|อุปกรณ์ป้องกันนก|อุปกรณ์ไล่นก'
+)
+GRID_SCALE = re.compile(r'\b\d+(?:[.,]\d+)?[\s-]*(?:kv|kilovolts?)\b|กิโลโวลต์|เควี')
+VOLTAGE_LINE = re.compile(r'\b(?:lines?|lineas?|linhas?|feeders?|alimentador\w*|hat\w*)\b|สายส่ง|สายป้อน|สายจำหน่าย')
+REGIONAL_GRID = re.compile(
+    r'\b(?:provinc\w*|regions?|regional|interconnect\w*)\b|จังหวัด|ภูมิภาค|เชื่อมโยง'
+)
+ELECTRIC_NETWORK = re.compile(
+    r'\b(?:power\s+(?:grid|supply|network)|electric\w*\s+(?:supply|service|network|grid)|'
+    r'(?:power\s+)?transmission\s+(?:system|network)|'
+    r'redes?\s+eletricas?|suministro\s+electrico|abastecimiento\s+electrico)\b|'
+    r'ระบบไฟฟ้า|จ่ายไฟ|ระบบจำหน่าย'
+)
+UNDERWATER = re.compile(r'\b(?:submarin\w*|subaquatic\w*|subsea|undersea|underwater|kabel\s+bawah\s+laut)\b|ใต้น้ำ|ใต้ทะเล')
+UNDERGROUND = re.compile(
+    r'\b(?:underground|subterrane\w*|kabel\s+bawah\s+tanah|yer\s+alti|sktt)\b|ใต้ดิน'
+)
+EXPLICIT_AERIAL_LINE = re.compile(
+    r'\b(?:(?:overhead|aerial)\s+(?:(?:power|electric\w*|transmission|distribution)\s+)*lines?\b|'
+    r'(?:linhas?|lineas?|redes?)\s+aere[ao]s?|ohl|sutt|sutet|saluran\s+udara|havai\s+(?:hat|enerji))\b|'
+    r'สายส่งอากาศ|สายป้อนอากาศ|สายจำหน่ายอากาศ'
+)
+UNRELATED_PROCUREMENT = re.compile(
+    r'\b(?:light\s*bulbs?|led\s+lamps?|street\s*light\w*|street\s+lighting|'
+    r'lamparas?|lampadas?|bombillas?|alumbrado\s+publico|iluminacao\s+publica|'
+    r'lampposts?|sokak\s+aydinlatma|lampu\s+(?:jalan|led)|'
+    r'supermarkets?|retail\s+stores?|(?:store|shop)\s+(?:fixtures|supplies)|'
+    r'tiendas?\s+minoristas?|lojas?\s+de\s+varejo|'
+    r'school\s+(?:stadium|sports\s+field|gymnasium)|estadio\s+escolar|'
+    r'(?:cancha|quadra)\s+(?:deportiva\s+|esportiva\s+)?escolar|internal\s+wiring)\b|'
+    r'หลอดไฟ|ไฟถนน|สนามกีฬาโรงเรียน|ซูเปอร์มาร์เก็ต'
+)
+
+
+def explicit_exclusion(subject: str) -> str | None:
+    """Identify an incompatible procurement subject before scanning its background text."""
+    primary = re.split(r'\b(?:for|para)\b', subject, maxsplit=1)[0]
+    if UNRELATED_PROCUREMENT.search(subject) and not (
+        (EXPLICIT_AERIAL_LINE.search(primary) or TRANSMISSION_LINE.search(primary)) and LINE_WORK.search(primary)
+    ):
+        return 'Procurement subject is lighting, retail, school sports or internal wiring'
+    if UNDERWATER.search(subject):
+        if not (EXPLICIT_AERIAL_LINE.search(subject) and LINE_WORK.search(subject)):
+            return 'Underwater scope without explicit overhead line works'
+    return None
+
+
+def project_scope(text: str) -> str | None:
+    """Classify line works and nearby grid leads without relying on product names."""
+    if explicit_exclusion(text):
+        return None
+    line = EXPLICIT_AERIAL_LINE.search(text) or TRANSMISSION_LINE.search(text) or LINE.search(text)
+    if line and BIRD_PROTECTION.search(text):
+        return 'bird_protection'
+    if (EXPLICIT_AERIAL_LINE.search(text) or TRANSMISSION_LINE.search(text)) and LINE_WORK.search(text):
+        return 'transmission_works'
+    if (line and LINE_WORK.search(text) or
+            ELECTRIC_NETWORK.search(text) and REGIONAL_GRID.search(text) or
+            GRID_SCALE.search(text) and LINE_WORK.search(text) and (VOLTAGE_LINE.search(text) or ELECTRIC_NETWORK.search(text))):
+        return 'grid_lead'
+    return None
+
+
 ELECTRICAL_INSULATOR=re.compile(r'\b(?:(?:pin[ -]?post|spool|strain|suspension|disc|cap[ -]and[ -]pin)\s+insulators?|insulators?\s+(?:class\s+5[2367]|52[ -]))\b')
 LINE_PART=re.compile(r'\b(?:(?:full[ -]?tension|non[ -]?tension)\s+sleeves?|(?:steel|wood|concrete|polymeric)\s+crossarms?|(?:aluminum|aluminium|copper|acsr|aaac)\s+(?:wire\s+)?conductors?|(?:strain|suspension)\s+clamps?)\b')
 NETWORK_WORK=re.compile(r'\b(?:rebuild|reconstruct\w*|reconduct\w*|replace|replacement|upgrad\w*|construct\w*|reabilit\w*|reform\w*|reforc\w*|ampliac\w*|mejoram\w*|creacion|instal\w*)\b')
@@ -47,6 +128,8 @@ def assess(title,description=None):
     named_local_hardware=bool(re.search(r'\b(?:grampo(?:s)? de (?:suspensao|ancoragem|tensao)|conector(?:es)? de derivacao|manga(?:s)? de emenda|amortecedor(?:es)? de vibracao|grapa(?:s)? de (?:suspension|anclaje|retencion)|conector(?:es)? de derivacion|manguito(?:s)? de empalme|amortiguador(?:es)? de vibracion|aski klemensi|gergi klemensi|izolator zinciri|klem(?:en)? (?:gantung|tarik)|rantai isolator)\b|แคลมป์แขวน|แคลมป์จับสาย|ลูกถ้วยแขวน|ลูกถ้วยแรงดึง',body))
     conductor_connector=bool(re.search(r'\bsplit[ -]bolt\s+connectors?\b',body) and re.search(r'\b(?:awg|copper|cu|aluminium|aluminum|acsr|conductor\w*)\b',body))
     def result(verdict,reason):return dict(verdict=verdict,reason=reason,method='context_rules_v3; mixed-script and network vocabulary; not LLM',confirmed_product_fit=False,overhead_or_product_explicit=bool(OVERHEAD.search(body) or INSULATOR.search(body) and (ELECTRIC.search(body) or 'ลูกถ้วย' in body) or 'guy wire' in body or FITTING.search(body) and ELECTRIC.search(body) or ELECTRICAL_INSULATOR.search(body) or LINE_PART.search(body) or conductor_connector or named_local_hardware or optical_ground_wire))
+    if reason := explicit_exclusion(subject):
+        return result('excluded', reason)
     # Check electrical context in the tender scope, never infer it from a buyer name/footer.
     line=bool(LINE.search(body) and (ELECTRIC.search(body) or re.search(r'\blinhas?\s+de\s+transmissao|\blineas?\s+de\s+transmision|\boverhead\s+(?:line|conductors?)|\breconduct\w*|\b(?:linha|linea)\s+aerea|\b(?:power|transmission)\s+line|\b(?:eih|sutt|sutet)\b|enerji\s+(?:iletim|nakil)|สายส่ง|สายจำหน่าย',body)));ins=bool(INSULATOR.search(body) and ELECTRIC.search(body));fitting=bool(FITTING.search(body) and ELECTRIC.search(body))
     # These are specific electrical line components, unlike generic hardware or a buyer name.
@@ -66,8 +149,9 @@ def assess(title,description=None):
     if re.search(r'rede[s]? de distribuicao de (?:agua|gas)|abastecimento de agua|pocos?\s+tubulares?|sistema de bombeamento',t) and not re.search(r'(?:rede|linha)[^.;]{0,35}(?:energia eletrica|media tensao|aerea|transmissao)',body):return result('excluded','Water/gas infrastructure without an explicit electric-line scope')
     if re.search(r'fotovoltaic|microgeracao|minigeracao',t) and not re.search(r'(?:construcao|ampliacao|implantacao|remanejamento|extensao)[^.;]{0,55}(?:rede|linha)',body):return result('needs_documents','Solar generation/connection alone does not establish construction of a grid line')
     if NON_GRID.search(t) and not LINE.search(t):return result('excluded','Explicit unrelated equipment/work in project title')
-    if UNDERGROUND.search(t) and not OVERHEAD.search(t) and not ins:return result('excluded','Exclusively underground/submarine title; no OHL or insulator scope established')
-    if optical_ground_wire and not UNDERGROUND.search(t):
+    if UNDERGROUND.search(t) and not EXPLICIT_AERIAL_LINE.search(t) and not ins:
+        return result('excluded', 'Underground-only title; no overhead lines or insulators identified')
+    if optical_ground_wire and not (UNDERGROUND.search(t) or UNDERWATER.search(t)):
         return result('relevant','Explicit optical ground wire installation or transmission scope; verify industrial fitting requirements')
     if re.search(r'\bretenidas?\b',t) and re.search(r'\b(?:media|baja|alta)\s+(?:y\s+(?:media|baja|alta)\s+)?tension\b',t):
         return result('relevant','Explicit medium/low/high-voltage guy assembly procurement; verify product specifications')
@@ -87,7 +171,14 @@ def assess(title,description=None):
         if ins or fitting or re.search(r'\b(?:reconduct\w*|reconstruct\w*|rebuild|rekonduktoring|penggantian|replacement)\b',body):
             return result('needs_documents','Patrol/vegetation package also mentions line-component or reconstruction work; verify bill of materials')
         return result('excluded','Explicit patrol/vegetation service; no line construction or component supply established')
+    scope = project_scope(t) or project_scope(d)
+    if scope == 'transmission_works':
+        return result('relevant', 'Transmission line construction, expansion or upgrade')
+    if scope == 'bird_protection':
+        return result('relevant', 'Bird protection equipment or work for an electrical line')
     if line or ins or fitting:return result('relevant','Explicit electric-line, electrical insulator or line-component scope')
+    if scope == 'grid_lead' or BIRD_PROTECTION.search(t):
+        return result('needs_documents', 'Network works, regional supply or bird protection; verify the overhead line scope')
     if NETWORK_CONTEXT.search(body) and (NETWORK_WORK.search(body) or re.search(r'\b(?:yapim|tesis|tesisi)\b|ปักเสา|พาดสาย',body)):
         return result('needs_documents','Feeder/pole/network-service construction wording; exact OHL scope requires review')
     if re.search(r'\bslt\b',body) and ELECTRIC.search(body):return result('needs_documents','Official electrical project code SLT; exact line/component scope requires verification')

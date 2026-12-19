@@ -150,6 +150,8 @@ def _filtered(rows, country, status, search, voltage, work, date_from, date_to):
 
 def _records(kind, country, status, search, voltage, work, date_from, date_to, page, page_size):
     rows = [r for r in inventory() if (bool(r.get("shortlisted")) if kind=="shortlist" else _planned(r) == (kind == "plans"))]
+    if kind in ("tenders", "plans") and status != "excluded":
+        rows = [row for row in rows if not row.get("commercial_scope_exclusion")]
     rows = _filtered(rows, country, status, search, voltage, work, date_from, date_to)
     if kind == "documents":
         rows = [row for row in rows if (row.get("docs_count") or 0) > 0]
@@ -268,10 +270,33 @@ def _record(record_id: str, *, project: bool, include_raw: bool = False):
                              (storage_id,)).fetchone()
         evidence = canonical.get("evidence", []) if isinstance(canonical, dict) else []
         reviews = reg.last_research(record_id)
+        revision_hash = raw[1] if raw else None
+        source_details = next((item['facts'] for item in reversed(reviews)
+                               if item.get('tool') == 'official_notice_details'
+                               and (item.get('facts') or {}).get('source_revision') == revision_hash), {})
+        if not project and canonical:
+            match['official_reference'] = (canonical.get('procurement') or {}).get('tender_number')
+            match['description'] = source_details.get('text') or match.get('description')
+            match['buyer'] = source_details.get('buyer') or match.get('buyer')
+            contacts = list(match.get('contacts') or [])
+            for contact in contacts:
+                observation = next((e for e in evidence if e.get('field_path') == 'contacts.email'
+                                    and e.get('source_url') == contact.get('evidence_url')
+                                    and contact.get('email') and contact['email'].casefold() in (e.get('excerpt') or '').casefold()), {})
+                contact['original_excerpt'] = observation.get('excerpt')
+                contact['evidence_location'] = contact.get('evidence_location') or observation.get('location')
+            known = {((c.get('email') or c.get('phone') or '').casefold(), c.get('evidence_url'), c.get('evidence_location')) for c in contacts}
+            for lead in source_details.get('contacts') or []:
+                key = ((lead.get('email') or lead.get('phone') or '').casefold(), _safe_url(lead.get('evidence_url')), lead.get('evidence_location'))
+                if key not in known:
+                    contacts.append({**lead, 'evidence_url': key[1]})
+                    known.add(key)
+            match['contacts'] = contacts
         return {"row": _project_row(match), "canonical": canonical,
                 "raw": json.loads(raw[0]) if raw and raw[0] and include_raw else None,
-                "revision_hash": raw[1] if raw else None, "validation_error": raw[2] if raw else None,
-                "evidence": evidence, "research": reviews}
+                "revision_hash": revision_hash, "validation_error": raw[2] if raw else None,
+                "evidence": evidence, "research": reviews,
+                "source_details": {**source_details, 'url': _safe_url(source_details.get('url'))}}
 
 
 @app.get("/api/v1/tenders/{record_id}")
@@ -304,13 +329,21 @@ def _bundle_paths(record_id):
 
 @app.get("/api/v1/tenders/{record_id}/documents")
 def tender_documents(record_id: str):
+    from agent.document_workbench import stored_translation
+    from agent.official_research import SourcePolicy
+
     detail = _record(record_id, project=False)
     canonical = detail.get("canonical") or {}
-    originals = [{**x, "url": _safe_url(x.get("url"))} for x in canonical.get("documents", []) if isinstance(x, dict)]
+    details = detail['source_details']
+    candidates = (canonical.get('documents') or []) + (details.get('documents') or [])
+    originals = list({_safe_url(x.get('url')): {**x, 'url': _safe_url(x.get('url'))}
+                      for x in candidates if isinstance(x, dict)}.values())
     local = []; schedule_documents=[]
     for bundle, document_url in tender_bundles(WORKBENCH, record_id):
         extracted = bundle / "extracted.json"
         info = json.loads(extracted.read_text(encoding="utf-8")) if extracted.is_file() else {}
+        ru = stored_translation(bundle, 'ru', info)
+        en = stored_translation(bundle, 'en', info)
         if info.get("source_sha256")==bundle.name:
             url=_safe_url(document_url)
             if url:
@@ -318,16 +351,17 @@ def tender_documents(record_id: str):
                     bundle_original(bundle)
                     schedule_documents.append({**info,"url":url})
                 except (OSError,ValueError,TypeError):pass
-        local.append({"sha256": bundle.name, "format":info.get("source_format","pdf"), "pages": info.get("pages_total"),
+        local.append({"sha256": bundle.name, "source_url": _safe_url(document_url),
+                      "format":info.get("source_format","pdf"), "pages": info.get("pages_total"),
+                      "pages_processed": info.get('pages_processed'),
                       "extraction_complete": info.get("extraction_complete"),
                       "languages": info.get("ocr_langs"), "issues": info.get("issues", []),
                       "has_extracted_text":any(bool((p.get("text") or "").strip()) for p in info.get("pages",[])),
                       "ocr_pages":sum(p.get("method")=="ocr" for p in info.get("pages",[])),
                       "ocr_pages_complete":sum(p.get("method")=="ocr" and bool(p.get("complete")) for p in info.get("pages",[])),
-                      "translation_status":json.loads((bundle/"translated_ru.json").read_text(encoding="utf-8")).get("status") if (bundle/"translated_ru.json").is_file() else None,
-                      "translation_status_en":json.loads((bundle/"translated_en.json").read_text(encoding="utf-8")).get("status") if (bundle/"translated_en.json").is_file() else None,
-                      "translation_ru": (bundle / "translated_ru.json").is_file(),
-                      "translation_en": (bundle / "translated_en.json").is_file()})
+                      "translation_status":(ru or {}).get('status'),
+                      "translation_status_en":(en or {}).get('status'),
+                      "translation_ru": bool(ru), "translation_en": bool(en)})
     from agent.temporal_reasoning import original_documents,deterministic,summarize
     from agent.document_schedule import extract_schedule
     existing=extract_schedule(schedule_documents)
@@ -339,7 +373,15 @@ def tender_documents(record_id: str):
             break
     rows=existing["observations"]+deterministic(original_documents(detail["row"],canonical)+schedule_documents)+cached.get("observations",[])
     schedule={**summarize(rows),"pages_readable":existing["pages_readable"],"pages_total":existing["pages_total"]}
-    return {"official_documents": originals, "local_prepared": local,"document_schedule":schedule}
+    row = detail['row']
+    policy = SourcePolicy.load(row.get('source_id') or '')
+    should_check = (row.get('record_type') == 'tender' and not details.get('source_revision')
+                    and not row.get('commercial_scope_exclusion')
+                    and policy.permitted(row.get('direct_tender_url') or '')
+                    and (originals or not row.get('contact_verified') or
+                         policy.source_id == 'pe_oece' or policy.source_id.endswith('world_bank')))
+    return {"official_documents": originals, "local_prepared": local,"document_schedule":schedule,
+            'auto_prepare': bool(should_check)}
 
 
 def _bound_bundle(record_id, digest):
@@ -364,10 +406,10 @@ def original(record_id: str, digest: str):
 
 @app.get("/api/v1/tenders/{record_id}/documents/{digest}/text")
 def document_text(record_id: str, digest: str, target: Literal["original", "ru", "en"] = "en"):
+    from agent.document_workbench import stored_translation
+
     bundle = _bound_bundle(record_id, digest)
-    translation_path = bundle / f"translated_{target}.json"
-    translated = target != "original" and translation_path.is_file() and not translation_path.is_symlink()
-    path = translation_path if translated else bundle / "extracted.json"
+    path = bundle / "extracted.json"
     if not path.is_file() or path.is_symlink():
         raise HTTPException(404, "Текст пока не подготовлен")
     try:bundle_original(bundle)
@@ -375,10 +417,13 @@ def document_text(record_id: str, digest: str, target: Literal["original", "ru",
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("source_sha256") != digest:
         raise HTTPException(409, "Хэш оригинала не совпадает")
-    if target != "original" and not translated:
+    translation = stored_translation(bundle, target, data) if target != 'original' else None
+    if translation:
+        return {'data': translation, 'machine_translation_unverified': True}
+    if target != "original":
         data["status"] = "not_translated"
         data["pages"] = [{**page, "original":page.get("text")} for page in data.get("pages", [])]
-    return {"data": data, "machine_translation_unverified": translated}
+    return {"data": data, "machine_translation_unverified": False}
 
 
 @app.get("/api/v1/sources")

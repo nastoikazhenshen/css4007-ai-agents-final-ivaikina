@@ -5,8 +5,9 @@ import fitz
 from lxml import etree
 
 def extract(path,*,max_members=100,max_member_bytes=32_000_000,max_total_bytes=128_000_000,max_pages=500,
-            max_text_chars=2_000_000,max_rows=10_000,max_columns=256,max_cells=100_000):
+            max_text_chars=2_000_000,max_rows=10_000,max_columns=256,max_cells=100_000,pdf_page_reader=None):
     path=Path(path);parts=[];issues=[]
+    pdf_pages_remaining=max_pages
     def part(body,text,locator,kind,**metadata):
         if len(text)>max_text_chars:
             issues.append(dict(locator=locator,reason='text_budget'));text=text[:max_text_chars]
@@ -93,15 +94,22 @@ def extract(path,*,max_members=100,max_member_bytes=32_000_000,max_total_bytes=1
             if not identified:return False
             issues.append(dict(locator=locator,reason='invalid_or_unsupported_office_document',error=type(e).__name__));return True
     def pdf(body,locator):
+        nonlocal pdf_pages_remaining
         try:
             with fitz.open(stream=body,filetype='pdf') as d:
-                pages=min(len(d),max_pages);page_texts=[];sections=[];offset=0
+                pages=min(len(d),pdf_pages_remaining if pdf_page_reader else max_pages);page_texts=[];sections=[];offset=0
                 for i in range(pages):
-                    text=d[i].get_text()
-                    if len(text.strip())<20:issues.append(dict(locator=locator+f' / page {i+1}',reason='ocr_required'))
                     if offset>=max_text_chars:break
+                    method='embedded_text'
+                    if pdf_page_reader:
+                        text,method,issue=pdf_page_reader(d[i],len(d))
+                        pdf_pages_remaining-=1
+                    else:
+                        text=d[i].get_text()
+                        issue='ocr_required' if len(text.strip())<20 else None
+                    if issue:issues.append(dict(locator=locator+f' / page {i+1}',reason=issue))
                     kept=text[:max_text_chars-offset]
-                    sections.append(dict(page=i+1,start=offset,end=offset+len(kept),needs_ocr=len(text.strip())<20,locator=locator+f' / page {i+1}'))
+                    sections.append(dict(page=i+1,start=offset,end=offset+len(kept),needs_ocr=bool(issue),method=method,locator=locator+f' / page {i+1}'))
                     page_texts.append(kept);offset+=len(kept)+1
                     if len(kept)<len(text):issues.append(dict(locator=locator+f' / page {i+1}',reason='text_budget'));break
                 content='\n'.join(page_texts)
@@ -109,7 +117,7 @@ def extract(path,*,max_members=100,max_member_bytes=32_000_000,max_total_bytes=1
                 if len(d)>pages:issues.append(dict(locator=locator,reason='page_budget',pages_available=len(d),pages_read=pages))
             if len(content)>max_text_chars:issues.append(dict(locator=locator,reason='text_budget'));content=content[:max_text_chars]
             parts.append(dict(text=content,sha256=hashlib.sha256(body).hexdigest(),locator=locator,format='pdf',pages=pages,needs_ocr=any(x['needs_ocr'] for x in sections),page_sections=sections))
-            if len(content.strip())<20:issues.append(dict(locator=locator,reason='ocr_required'))
+            if not pdf_page_reader and len(content.strip())<20:issues.append(dict(locator=locator,reason='ocr_required'))
         except (ValueError,RuntimeError) as e:issues.append(dict(locator=locator,reason='invalid_pdf',error=type(e).__name__))
     with path.open('rb') as f:magic=f.read(8)
     if magic.startswith(b'%PDF'):
@@ -153,5 +161,5 @@ def text_sections(part):
     if part.get('format')=='pdf' and part.get('page_sections'):
         for section in part['page_sections']:
             yield {**part,'text':part['text'][section['start']:section['end']],
-                   'locator':section['locator'],'needs_ocr':section['needs_ocr']}
+                   'locator':section['locator'],'needs_ocr':section['needs_ocr'],'method':section.get('method','embedded_text')}
     else:yield part

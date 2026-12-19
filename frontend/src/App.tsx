@@ -33,7 +33,7 @@ const NAV: Array<{id:View; label:string; icon:typeof LayoutDashboard}> = [
 ]
 const LABELS: Record<View,{title:string;desc:string}> = {
   dashboard: {title:'Панель управления',desc:'Актуальная картина поиска тендеров и энергетических проектов'},
-  tenders: {title:'Реестр тендеров',desc:'Все сохранённые закупки, включая Pending, History и необработанные записи'},
+  tenders: {title:'Реестр тендеров',desc:'Закупки по линиям электропередачи и кандидаты на проверку'},
   plans: {title:'Будущие проекты',desc:'Планирование и финансирование — отдельно от опубликованных закупок'},
   shortlist: {title:'Отобранные закупки и проекты',desc:'Карточки, выбранные сотрудником для дальнейшей работы; официальный статус не меняется'},
   documents: {title:'Документы',desc:'Оригиналы, OCR и машинные переводы из локального хранилища'},
@@ -208,6 +208,15 @@ export default function App() {
   useEffect(()=>{if(!jobActive)return;const timer=window.setInterval(reload,5000);return ()=>window.clearInterval(timer)},[jobActive,reload])
   const selectedId=selected?.result.row.record_id
   const selectedRevision=selected?.result.revision_hash
+  const autoPrepare=selected?.docs?.auto_prepare
+  const automaticChecks=useRef(new Set<string>())
+  useEffect(()=>{
+    if(!autoPrepare||!selectedId||jobActive||submitting)return
+    const key=selectedId+':'+(selectedRevision||'')
+    if(automaticChecks.current.has(key))return
+    automaticChecks.current.add(key)
+    void startJob('prepare_document',selectedId)
+  },[autoPrepare,selectedId,selectedRevision,jobActive,submitting])
   const lastCardJob=jobs.find(j=>j.record_id===selectedId&&(!j.revision_hash||j.revision_hash===selectedRevision)&&
     ["card_free","card_paid","prepare_document","translate_document_paid"].includes(j.action))
   const cardRunning=!!lastCardJob&&['queued','running'].includes(lastCardJob.status)
@@ -520,11 +529,18 @@ export default function App() {
               {selected.docs?.document_schedule?.next_event&&<div><div className="meta-label">{t("Ближайший известный этап")}</div><div className="meta-value">{date(selected.docs.document_schedule.next_event.deadline_date_proposed)} {selected.docs.document_schedule.next_event.deadline_time_proposed||''}</div><div className="tiny">{t("Не обязательно срок подачи предложений")}</div></div>}
               <div><div className="meta-label">{t("Официальный источник")}</div><div className="meta-value">
                 {selectedOfficialUrl?<a href={selectedOfficialUrl} target="_blank" rel="noreferrer">
-                  {t('Открыть страницу')} <ExternalLink size={12}/></a>:t('Ссылка недоступна')}</div></div>
+                  {t('Открыть закупку')} <ExternalLink size={12}/></a>:t('Ссылка недоступна')}</div>
+                {selected.result.row.official_reference&&<div className="tiny">{t('Номер закупки')} · {selected.result.row.official_reference}</div>}
+                {selected.result.row.official_source_url&&selected.result.row.official_source_url!==selectedOfficialUrl&&
+                  <div className="tiny"><a href={selected.result.row.official_source_url} target="_blank" rel="noreferrer">{t('Реестр, где найдена закупка')}</a></div>}
+                {selected.result.source_details?.url&&selected.result.source_details.url!==selectedOfficialUrl&&
+                  selected.result.source_details.url!==selected.result.row.official_source_url&&
+                  <div className="tiny"><a href={selected.result.source_details.url} target="_blank" rel="noreferrer">{t('Оригинал данных закупки')}</a></div>}
+              </div>
               <div><div className="meta-label">{t("Последнее наблюдение")}</div>
                 <div className="meta-value">{date(selected.result.row.last_seen)}</div></div>
             </div>
-            <p className="meta-value" style={{marginTop:17}}>{showOriginal?(selected.result.row.description||t('Дополнительное описание отсутствует.')):(selectedDisplay?.description_ru||t('Описание на русском пока недоступно.'))}</p>
+            <p className="meta-value" style={{marginTop:17}}>{showOriginal||!selectedDisplay?(selected.result.row.description||t('Дополнительное описание отсутствует.')):selectedDisplay.description_ru}</p>
             {selected.result.row.sales_reason&&showOriginal&&<div className="note">{selected.result.row.sales_reason}</div>}
             {!showOriginal&&selectedDisplay?.technical_analysis&&<div className="detail-section"><h3>{t("Технический анализ документов")}</h3>
               <p className="quiet">{t("Прочитано страниц:")} {selectedDisplay.technical_analysis.coverage.pages_readable} {t("из")} {selectedDisplay.technical_analysis.coverage.pages_total}{t(". Проанализировано фрагментов:")} {selectedDisplay.technical_analysis.coverage.passages_analyzed}. {selectedDisplay.technical_analysis.coverage.limited_coverage?t('Анализ ограничен выбранными фрагментами.'):''}</p>
@@ -544,12 +560,17 @@ export default function App() {
           <div className="detail-section"><h3>{t("Контакты закупки")}</h3>
             {selected.result.row.contacts?.length ? selected.result.row.contacts.map((c,i)=>
               <div className="doc-row" key={i}><BookOpen size={17} color="#08a08e"/><div className="grow">
-                <div className="meta-value">{c.name||t('Контакт без имени')} · {c.email||c.phone||t('Email не найден')}</div>
-                <span className={'pill '+(c.verified?'green':'amber')}>{c.verified?t('Проверен по источнику'):t('Требует проверки')}</span></div></div>)
-            :<p className="quiet">{t("Контакт отсутствует; запись сохранена для дальнейшего исследования.")}</p>}
+                <div className="meta-value">{[c.name,c.email,c.phone].filter(Boolean).join(' · ')}</div>
+                {c.role&&<div className="tiny">{c.role}</div>}
+                <span className={'pill '+(c.verified?'green':'amber')}>{c.verified?t('Проверен по источнику'):t('Требует проверки')}</span>
+                {c.evidence_url&&<div className="tiny"><a href={c.evidence_url} target="_blank" rel="noreferrer">{t('Источник контакта')}</a>{c.evidence_location?' · '+c.evidence_location:''}{c.method==='ocr'?' · OCR':''}</div>}
+                {c.original_excerpt&&<details><summary>{t('Цитата из оригинала')}</summary><p>{c.original_excerpt}</p></details>}</div></div>)
+            :<p className="quiet">{t("Рабочий контакт закупки пока не найден.")}</p>}
           </div>
           <div className="detail-section"><h3>{t("Документы и перевод")}</h3>
             {ocrLabel&&<div className="note" role="status">{t(ocrLabel)}</div>}
+            {['access_restricted','robots_disallow_or_unavailable'].includes(selected.result.source_details?.error||'')&&
+              <p className="quiet">{t('Официальный сайт ограничил автоматический доступ. Откройте закупку на сайте источника.')}</p>}
             {(selected.docs?.official_documents||[]).map((d,i)=><div className="doc-row" key={i}>
               <FileText size={19} color="#078c81"/><div className="grow">
                 <div className="meta-value">{d.title||t('Документ')} · {d.kind||'other'}</div>
@@ -558,7 +579,8 @@ export default function App() {
             {(selected.docs?.local_prepared||[]).map(d=><div key={d.sha256}>
               <div className="doc-row"><FileCheck2 size={19} color="#078c81"/><div className="grow">
                 <div className="meta-value">{(language==="en"?"Local ":"Локальный ")+(d.format||"pdf").toUpperCase()} · {d.pages||0} {d.format&&d.format!=="pdf"?(language==="en"?"sections ·":"разделов ·"):t("стр. ·")} {d.languages||t('язык не указан')}</div>
-                <span className="quiet">{d.extraction_complete?t('Текст извлечён'):t('Извлечение текста не завершено')} · {d.ocr_pages?`OCR ${d.ocr_pages_complete||0}/${d.ocr_pages} стр.`:d.ocr_pages===0?t('OCR не требовался'):t('Метод не указан')} · {(language==='en'?d.translation_status_en:d.translation_status)==='completed_unverified'?t('Перевод готов'):(language==='en'?d.translation_en:d.translation_ru)?t('Перевод частичный'):t('Перевод не готов')}</span></div>
+                <span className="quiet">{d.extraction_complete?t('Текст извлечён'):t('Извлечение текста не завершено')}{!d.extraction_complete&&d.pages_processed!==undefined?` (${d.pages_processed}/${d.pages})`:''} · {d.ocr_pages?`OCR ${d.ocr_pages_complete||0}/${d.ocr_pages}`:d.ocr_pages===0?t('OCR не требовался'):t('Метод не указан')} · {(language==='en'?d.translation_status_en:d.translation_status)==='completed_unverified'?t('Перевод готов'):(language==='en'?d.translation_en:d.translation_ru)?t('Перевод частичный'):t('Перевод не готов')}</span>
+                {d.source_url&&<div className="tiny"><a href={d.source_url} target="_blank" rel="noreferrer">{t('Официальный документ')}</a></div>}</div>
                 <button className="btn small" onClick={()=>selectDocument(selected.result.row.record_id,d.sha256,language)}>
                   {t('Читать')} <ChevronRight size={13}/></button></div>
               {chosenDoc===d.sha256 && <>
@@ -585,7 +607,9 @@ export default function App() {
                   <div className="reader-text">{documentText?documentText.data.pages.map((p,i)=>
                     <div key={i}><h4>{p.locator||t("Страница")+" "+p.page} · {p.status||p.method||t('текст')}</h4>
                       {documentLanguage!=='original'&&!p.translation&&p.original&&<span className="quiet">{t('Исходный текст')}</span>}
-                      <p>{(documentLanguage==='original'?p.text:p.translation||p.original)||t('Текст страницы недоступен.')}</p></div>)
+                      <p>{(documentLanguage==='original'?p.text:p.translation||p.original)||t('Текст страницы недоступен.')}</p>
+                      {documentLanguage!=='original'&&p.translation&&p.original&&p.status!=='translated'&&
+                        <details><summary>{t('Оригинал всей страницы')}</summary><p>{p.original}</p></details>}</div>)
                     :<p>{documentLanguage==='ru'?t('Русский перевод ещё не готов. Выберите оригинал, если он нужен до завершения обработки.'):t('Текст загружается или пока не подготовлен.')}</p>}</div></div>
               </>}
             </div>)}

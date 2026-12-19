@@ -101,6 +101,39 @@ def test_unknown_email_is_not_required_for_retention():
     assert tools.verify_status_and_deadline().facts['central_routing']=='pending_verification'
     tools.close()
 
+
+def test_world_bank_reads_exact_notice_and_attributes_the_contact_to_its_api():
+    identifier = 'OP00231428'
+    url = 'https://projects.worldbank.org/en/projects-operations/procurement-detail/' + identifier
+    record = tender(country='PE', source='pe_world_bank')
+    record['source']['tender_url'] = url
+    record['procurement']['tender_number'] = identifier
+    record['documents'] = []
+    policy = SourcePolicy.load('pe_world_bank')
+
+    def handle(request):
+        if request.url.path == '/robots.txt':
+            return httpx.Response(404)
+        assert request.url.host == 'search.worldbank.org'
+        assert request.url.params['id'] == identifier
+        return httpx.Response(200, json={'procnotices': [
+            {'id': 'OP99999999', 'notice_text': 'Unrelated procurement'},
+            {'id': identifier, 'notice_text': '<p>Reconstrucción de la línea 220 kV</p>',
+             'contact_email': 'bids@example.test', 'contact_name': 'Procurement Office'},
+        ]})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        tools = TenderTools(record, reader=OfficialReader(policy, client=client), enable_network=True)
+        try:
+            detail = tools.inspect_tender().facts
+            assert detail['description'] == 'Reconstrucción de la línea 220 kV'
+            contact = tools.search_official_contact().facts['new_contact_candidates'][0]
+            assert contact['email'] == 'bids@example.test'
+            assert contact['evidence_url'] == detail['details_source_url']
+            assert tools.reader.requests == 1
+        finally:
+            tools.close()
+
 def test_confirmed_deadline_without_email_stays_pending_by_existing_rules():
     t=tender(email=None);t['evidence']=[{'source_url':t['source']['tender_url'],
         'field_path':'procurement.deadline_date','excerpt':'Bids close 18 December 2026 at 14:00'}]

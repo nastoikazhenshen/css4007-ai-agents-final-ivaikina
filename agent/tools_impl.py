@@ -21,8 +21,9 @@ from urllib.parse import urlsplit, urljoin
 from .tool_contract import ToolResult
 from .official_research import (
     SourcePolicy, OfficialReader, ResearchBlocked, visible_text, contact_evidence,
-    parse_dates_with_evidence, classify_dates_with_evidence, official_anchors, STATUS_TERMINAL, PHONE,
+    parse_dates_with_evidence, classify_dates_with_evidence, official_anchors, attachment_links, STATUS_TERMINAL, PHONE,
 )
+from .notice_details import oece_attachments, world_bank_notice, world_bank_url
 
 
 def _valid_https(url):
@@ -125,27 +126,70 @@ class TenderTools:
             return None,'not_linked_to_candidate'
         try:
             if url not in self._fetch_cache:
-                self._fetch_cache[url]=self.reader.get(url)
+                number = (self.tender.get('procurement') or {}).get('tender_number')
+                lookup = world_bank_url(self.policy.source_id, url, number) if url == self._direct_url() else None
+                obj = None
+                if lookup:
+                    try:
+                        obj = world_bank_notice(self.reader, lookup, url)
+                    except ResearchBlocked:
+                        pass  # The visible public page may still carry the notice.
+                self._fetch_cache[url] = obj if obj is not None else self.reader.get(url)
                 self._fetch_cache[url]['checked_at']=datetime.now(timezone.utc).isoformat()
             return self._fetch_cache[url],None
         except ResearchBlocked as exc:return None,str(exc)
+
+    def source_details(self, *, contact_fallback=False):
+        url = self._direct_url()
+        obj, error = self._fetch(url)
+        details = dict(obj.get('notice_details') or {}) if obj else {}
+        details.setdefault('url', url)
+        details.setdefault('contacts', [])
+        details.setdefault('documents', [])
+        details['error'] = error
+        if not obj:
+            return details
+        number = (self.tender.get('procurement') or {}).get('tender_number')
+        if self.policy.source_id == 'pe_oece' and obj['content_type'] == 'application/json':
+            details['documents'] = oece_attachments(obj, number, self.policy)
+        if obj['content'].startswith((b'%PDF', b'PK')):
+            details['documents'] = [{'url': url, 'title': 'Official tender document', 'kind': 'tender_notice'}]
+        if obj['content_type'] == 'text/html':
+            documents, _ = self._discover_notice_media(obj['content'], url)
+            details['documents'] = [{'url': link, 'title': 'Official attachment', 'kind': 'other'} for link in documents]
+            contacts = contact_evidence(visible_text(obj['content'], 'text/html'), url, notice_specific=True)
+            details['contacts'] = [{**lead, 'verified': False, 'evidence_location': 'Official procurement page'} for lead in contacts]
+            if contact_fallback and not contacts and not any(c.get('verified') for c in self.tender.get('contacts') or []):
+                self._linked_contact_urls = official_anchors(obj['content'], url, self.policy)
+                for link in self._linked_contact_urls[:1]:
+                    linked, _ = self._fetch(link, allow_extra=True)
+                    if linked:
+                        other = contact_evidence(visible_text(linked['content'], linked['content_type']), link, notice_specific=False)
+                        details['contacts'].extend({**lead, 'verified': False, 'generic': True,
+                                                   'evidence_location': 'Official contact page'} for lead in other)
+        self._linked_docs = list(dict.fromkeys(self._linked_docs + [d['url'] for d in details['documents']]))
+        return details
 
     def inspect_tender(self):
         planned=self.tender.get('record_type')=='planned_project_proposal'
         p=self.tender.get('project') or {}
         s=self.tender.get('source') or {}
+        world_bank = world_bank_url(self.policy.source_id, self._direct_url(), (self.tender.get('procurement') or {}).get('tender_number'))
+        details = self.source_details() if self.reader and world_bank else {}
+        documents = list(self.tender.get('documents') or []) + (details.get('documents') or [])
         return ToolResult('success',self._evidence() or list(self.tender.get('evidence') or [])[:10],{
             'record_type':'planned_project_proposal' if planned else 'tender',
             'title_original':self.tender.get('title_original') if planned else p.get('title'),
             'country':self.tender.get('country_code') if planned else p.get('country_code'),
-            'buyer':self.tender.get('company') if planned else p.get('buyer_name'),
+            'buyer':self.tender.get('company') if planned else details.get('buyer') or p.get('buyer_name'),
             'official_url':self._direct_url(),
-            'description':(p.get('description') or '')[:5500],
+            'description':(details.get('text') or p.get('description') or '')[:16000],
+            'details_source_url':details.get('url'),
             'documents':[{'title':d.get('title'),'url':d.get('url'),'kind':d.get('kind')}
-                         for d in (self.tender.get('documents') or [])][:30],
-            'has_email':any(c.get('email') for c in self.tender.get('contacts',[])),
+                         for d in documents][:30],
+            'has_email':any(c.get('email') for c in [*(self.tender.get('contacts') or []), *(details.get('contacts') or [])]),
             'deadline':(self.tender.get('procurement') or {}).get('deadline_date'),
-            'recommended_tools':['search_official_contact','verify_status_and_deadline','assess_commercial_relevance'] + (['inspect_document','translate_and_extract'] if self.tender.get('documents') else []),
+            'recommended_tools':['search_official_contact','verify_status_and_deadline','assess_commercial_relevance'] + (['inspect_document','translate_and_extract'] if documents else []),
             'missing_fields':(self.tender.get('assessment') or {}).get('missing_fields',[]),
             'central_route':(self.tender.get('assessment') or {}).get('decision') if not planned else 'planned_projects',
             'contact_missing_does_not_drop_candidate':True,
@@ -391,16 +435,10 @@ class TenderTools:
             })
 
     def _discover_notice_media(self,blob,base_url):
-        from lxml import html
+        from lxml import etree, html
         try:doc=html.fromstring(blob)
-        except (ValueError,TypeError):return [],[]
-        documents=[];images=[]
-        for a in doc.xpath('//a[@href]'):
-            link=urljoin(base_url,a.get('href'))
-            label=' '.join(a.text_content().split())
-            amendment=re.search(r'amendment|addendum|corrigendum|prorroga|retifica|adenda|modificaci[oó]n|perubahan|addendum|zeyilname|แก้ไข|ขยาย',label,re.I)
-            if ((re.search(r'\.(?:pdf|docx|xlsx|zip)(?:$|\?)',urlsplit(link).path,re.I) or amendment) and
-                    self.policy.permitted(link) and link not in documents):documents.append(link)
+        except (etree.ParserError,ValueError,TypeError):return [],[]
+        documents=attachment_links(blob,base_url,self.policy);images=[]
         for img in doc.xpath('//img[@src]'):
             parent=img.getparent()
             # MEA renders the label in one table cell and the email image in another.
@@ -411,7 +449,7 @@ class TenderTools:
             if re.search(r'e-?mail|correio|อีเมล|อีเมล์|почт',context,re.I):
                 link=urljoin(base_url,img.get('src'))
                 if self.policy.permitted(link) and link not in images:images.append(link)
-        return documents[:3],images[:2]
+        return documents,images[:2]
 
     def search_official_contact(self):
         existing=[]
@@ -425,8 +463,11 @@ class TenderTools:
             if err:errors.append({'url':url,'reason':err})
             if page:
                 searched.append(url)
-                body=visible_text(page['content'],page['content_type'])
-                leads.extend(contact_evidence(body,url,notice_specific=True))
+                details = self.source_details()
+                found_url = details.get('url') or url
+                body = details.get('text') or visible_text(page['content'],page['content_type'])
+                leads.extend({**lead,'checked_at':page['checked_at']} for lead in
+                             details.get('contacts') or contact_evidence(body,found_url,notice_specific=True))
                 if page['content'].startswith((b'%PDF',b'PK')):
                     direct=self.inspect_document(url)
                     leads.extend(direct.facts.get('contact_leads',[]))

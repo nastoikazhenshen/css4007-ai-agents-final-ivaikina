@@ -93,6 +93,88 @@ def test_real_registry_api_preserves_plans_separate_and_read_only(live_client):
     assert database.read_bytes() == before
 
 
+def test_tenders_default_view_keeps_grid_leads_and_hides_explicit_noise(monkeypatch):
+    from integration.sales_priority import annotate_row
+
+    rows = [
+        annotate_row({'record_id': 'grid', 'record_type': 'tender',
+                      'title_original': 'Regional power supply upgrade in two provinces'}),
+        annotate_row({'record_id': 'lamps', 'record_type': 'tender',
+                      'title_original': 'Supply of LED lamps for a transmission line project'}),
+    ]
+    monkeypatch.setattr(module, 'inventory', lambda: rows)
+    client = TestClient(module.app)
+    assert [item['record_id'] for item in client.get('/api/v1/tenders').json()['items']] == ['grid']
+    excluded = client.get('/api/v1/tenders', params={'status': 'excluded'}).json()['items']
+    assert [item['record_id'] for item in excluded] == ['lamps']
+
+
+def test_oece_document_is_discovered_downloaded_and_attributed_without_manual_upload(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import fitz
+    import httpx
+    from agent.official_research import OfficialReader
+    from scripts.local_operator import prepare_documents
+
+    run = json.loads((ROOT / 'collectors/fixtures/runs/pe_oece.json').read_text())
+    notice = run['tenders'][0]
+    url = notice['tender_url']
+    attachment = 'https://prod1.seace.gob.pe/bases/123'
+    file_url = 'https://prod1.seace.gob.pe/files/123'
+    record_api = {'ocid': notice['source_tender_id'], 'compiledRelease': {'tender': {'documents': [
+        {'url': attachment, 'title': 'Bases integradas'}, {'url': 'https://unrelated.example/file.pdf'}]}}}
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((40, 60), 'Consultas de licitacion: procurement@example.test')
+        content = pdf.tobytes()
+    requests = []
+
+    def handle(request):
+        target = str(request.url)
+        requests.append(target)
+        if request.url.path == '/robots.txt':
+            return httpx.Response(404)
+        if target == url:
+            return httpx.Response(200, json=record_api)
+        if target == attachment:
+            return httpx.Response(200, text='<button data-download-url="/get/123">Descargar</button>', headers={'content-type': 'text/html'})
+        if request.url.path == '/get/123':
+            return httpx.Response(302, headers={'location': file_url})
+        if target == file_url:
+            return httpx.Response(200, content=content, headers={'content-type': 'application/force-download',
+                                                                  'content-disposition': 'attachment; filename="bases.pdf"'})
+        raise AssertionError(target)
+
+    init_reader = OfficialReader.__init__
+
+    def mock_reader(self, policy, **options):
+        init_reader(self, policy, client=httpx.Client(transport=httpx.MockTransport(handle)), **options)
+
+    monkeypatch.setattr(OfficialReader, '__init__', mock_reader)
+    monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)
+    db, workbench = tmp_path / 'registry.sqlite3', tmp_path / 'workbench'
+    monkeypatch.setattr(module, 'DB_PATH', db)
+    monkeypatch.setattr(module, 'WORKBENCH', workbench)
+    with UnifiedRegistry(db) as reg:
+        assert reg.ingest_run(run, now=NOW)['valid'] == 1
+        record_id = reg.inventory(now=NOW)[0]['record_id']
+    client = TestClient(module.app)
+    base = '/api/v1/tenders/' + record_id
+    assert client.get(base + '/documents').json()['auto_prepare']
+    args = SimpleNamespace(record_id=record_id, db=db, captures=tmp_path/'captures', documents=workbench, out=tmp_path/'report.json')
+    report = {'records': []}
+    prepare_documents(args, report)
+    found = client.get(base + '/documents').json()
+    assert not found['auto_prepare'] and found['local_prepared'][0]['extraction_complete']
+    assert found['official_documents'][0]['url'] == attachment
+    assert client.get(base).json()['row']['official_reference'] == notice['source_tender_id']
+    contact = client.get(base).json()['row']['contacts'][0]
+    assert contact['email'] == 'procurement@example.test' and contact['evidence_location'] == 'Page 1'
+    assert contact['evidence_url'] == 'https://prod1.seace.gob.pe/get/123' and not contact['verified']
+    assert 'procurement@example.test' in contact['original_excerpt']
+    assert file_url in requests and not any('unrelated.example' in target for target in requests)
+
+
 def test_document_access_is_bound_to_tender_id(live_client):
     client, rid, _, root = live_client
     contents = b"%PDF-1.7\nprivate-test-content\n"
