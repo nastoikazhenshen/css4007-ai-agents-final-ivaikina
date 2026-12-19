@@ -51,7 +51,7 @@ jobs:
             --db var/classroom/integration.sqlite3 \
             --run-dir collectors/indonesia/fixtures/collector_runs \
             --output var/classroom/reports
-          python scripts/final_acceptance.py \
+          python -m scripts.final_acceptance \
             --db var/classroom/integration.sqlite3 \
             --output var/classroom/reports/final_acceptance.json \
             --min-canonical 67
