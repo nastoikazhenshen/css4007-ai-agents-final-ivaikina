@@ -82,6 +82,8 @@ def test_ar_opening_not_accepted_as_submission_cutoff():
     r['tender_url']='https://contratar.gob.ar/example'
     assert decide(r,'ar_contratar',now=NOW)['state']=='pending_verification'
     r['deadline_text']='2026-12-14T11:00:00';r['raw_payload']['verified_detail'].update(submission_deadline=r['deadline_text'],deadline_basis='physical_documents_submission')
+    assert decide(r,'ar_contratar',now=NOW)['state']=='pending_verification'
+    r['raw_payload']['verified_detail']['deadline_basis']='explicit_offer_submission'
     assert decide(r,'ar_contratar',now=NOW)['state']=='open_verified'
 
 def test_thai_year_and_bid_closing_time_are_explicit():

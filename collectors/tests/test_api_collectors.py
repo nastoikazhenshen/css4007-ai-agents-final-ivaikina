@@ -47,6 +47,23 @@ def test_sam_offsets_are_pages():
  p=sam.page({'opportunitiesData':[{'noticeId':'one'}],'totalRecords':2001},sam.API+'?offset=1&limit=1000')
  assert 'offset=2' in p.next_url
 
+def test_sam_uses_sanitized_request_urls(monkeypatch):
+ from collectors.common.runtime import safe_url
+ monkeypatch.setenv('SAM_API_KEY','offline-test-key-never-real')
+ url=sam.listing({'start':'2026-12-01','end':'2026-12-10','page_size':25},None)
+ assert 'offline-test-key-never-real' in url
+ assert 'offline-test-key-never-real' not in safe_url(url)
+ assert 'api_key=REDACTED' in safe_url(url)
+
+
+def test_sam_participates_in_full_and_targeted_us_collection():
+ from scripts.tenderscout_sync import COUNTRY_SOURCES
+ from scripts.agent_tools_live_country import SOURCES
+ assert set(COUNTRY_SOURCES)=={'ID','TH','TR','US','MX','BR','AR','PE'}
+ assert 'us_sam' in COUNTRY_SOURCES['US']
+ assert 'us_nypa' in COUNTRY_SOURCES['US'] and 'us_okanogan' in COUNTRY_SOURCES['US']
+ assert SOURCES['US']==('current','us_sam')
+
 @pytest.mark.parametrize('source',['br_pncp','pe_oece'])
 def test_integration_canonical_no_email_and_repeat(source,tmp_path):
  row=dict(numeroControlePNCP='12345678000190-1-000001/2026',anoCompra=2026,sequencialCompra=1,orgaoEntidade={'cnpj':'12345678000190','razaoSocial':'Buyer'},objetoCompra='Construction overhead line 10 kV',informacaoComplementar=' ')
@@ -85,3 +102,18 @@ def test_synthetic_control_runs_validate_against_canonical_contract():
  for p in files:
   if p.name=='README.json':continue
   run=json.loads(p.read_text());schema(run,'collector_run.schema.json');validate_run(run)
+
+
+def test_world_bank_current_discovery_keeps_explicit_filters_on_pagination():
+    from urllib.parse import parse_qs,urlsplit
+    from collectors.common import world_bank
+    args={'world_bank_current':True,'start':'2026-12-06','page_size':10}
+    url=world_bank.listing(args,'Peru');q=parse_qs(urlsplit(url).query)
+    assert q['project_ctry_name']==['Peru'] and q['deadline_strdate']==['2026-12-06']
+    assert q['srt']==['submission_deadline_date'] and q['order']==['desc']
+    assert 'Invitation for Bids' in q['notice_type_exact'][0]
+    next_url=world_bank.page({'procnotices':[{'id':str(i)} for i in range(10)],'total':20,'os':0},url).next_url
+    q2=parse_qs(urlsplit(next_url).query)
+    assert q2['os']==['10'] and q2['deadline_strdate']==q['deadline_strdate']
+    assert q2['notice_type_exact']==q['notice_type_exact']
+    assert 'deadline_strdate' not in parse_qs(urlsplit(world_bank.listing({},'Peru')).query)
