@@ -17,27 +17,32 @@ import json
 import subprocess
 import sys
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, timedelta, datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from integration.unified_registry import UnifiedRegistry
+from integration.source_health import report_digest,fresh_report,summarize as summarize_health
 
 # Independent country connectors; do not replace their pagination, access or
 # source-specific extraction semantics. BR and US include multiple sources.
 COUNTRY_SOURCES={
     'ID':['indonesia'],
     'BR':['br_pncp','br_compras'],
-    'PE':['pe_oece'],
+    'PE':['pe_oece','pe_world_bank'],
     'TR':['tr_tredas'],
     'TH':['th_mea'],
     'MX':['mx_sidof'],
     'AR':['ar_contratar','ar_energia_tenders'],
-    'US':['us_nypa','us_okanogan'],
+    'US':['us_sam','us_nypa','us_okanogan'],
 }
 PLANNING={'US':'us_caiso_plan','TR':'tr_sbb_plan','AR':'ar_energia_plan'}
+# Already implemented and permission-approved World Bank planning adapters.
+# Explicit --include-plans opts into these distinct future-project feeds.
+PLANNING_EXTRA={'BR':'br_wb_projects','TR':'tr_wb_projects','TH':'th_wb_projects',
+                'MX':'mx_wb_projects','PE':'pe_wb_projects','AR':'ar_wb_projects'}
 
 
 def find_runs(paths: Iterable[str|Path]):
@@ -87,8 +92,9 @@ def ingest(args, *, existing=None):
         for file in find_plans((args.plan_file or [])+(args.plan_dir or [])):
             try:result['plans'].append({'file':str(file),'result':db.ingest_plan_file(file)})
             except Exception as exc:result['errors'].append(f'plan:{file}: {type(exc).__name__}: {str(exc)[:250]}')
-        result['enrichment']=enrich(db, limit=args.enrich_limit, network=args.allow_network)
-        result['llm']=run_free_llm(db, model=args.free_model, limit=args.llm_limit)
+        capture_root=getattr(args,'capture_root',None)
+        result['enrichment']=enrich(db, limit=args.enrich_limit, network=args.allow_network,capture_root=capture_root)
+        result['llm']=run_free_llm(db, model=args.free_model, limit=args.llm_limit, network=getattr(args,'allow_network',False), paid=getattr(args,'paid_luna',False), budget_path=getattr(args,'paid_budget_db',None),capture_root=capture_root)
         result['snapshot']=db.export(args.output)
         result['sqlite_integrity']=db.db.execute('PRAGMA integrity_check').fetchone()[0]
         result['candidate_inbox_count']=db.db.execute('SELECT COUNT(*) FROM candidate_inbox').fetchone()[0]
@@ -100,7 +106,7 @@ def ingest(args, *, existing=None):
         if owned:db.close()
 
 
-def enrich(db: UnifiedRegistry, *, limit=0, network=False):
+def enrich(db: UnifiedRegistry, *, limit=0, network=False,capture_root=None):
     """Use the *real* 7 tools, but store proposals separately from source truth.
 
     With network disabled tools use downloaded originals/evidence only. Model
@@ -109,15 +115,17 @@ def enrich(db: UnifiedRegistry, *, limit=0, network=False):
     results=[]
     if limit<=0:return results
     from agent.tools_impl import TenderTools
+    from agent.local_evidence import verified_local_documents,verified_local_contact_images
     desired=[r for r in db.inventory() if r['record_type']=='tender'
-             and r['pipeline_bucket'] in {'future_bid_evidenced','future_bid_unverified',
-                                'today_time_unverified','deadline_unknown'}]
+             and r['pipeline_bucket'] in {'future_bid_evidenced','future_bid_source_verified','future_bid_unverified',
+                                'today_time_unverified','deadline_unknown','past_deadline_review'}]
     desired.sort(key=lambda x:(x.get('contact_needed',True) is False,
                                x['pipeline_bucket']!='future_bid_evidenced', x['record_id']))
     for row in desired[:limit]:
-        record=db.get(row['record_id'])
+        record=db.get_enriched(row['record_id'])
         if not record:continue
-        tools=TenderTools(record,enable_network=network)
+        local=verified_local_documents(db,row['record_id'],capture_root)
+        tools=TenderTools(record,enable_network=network,document_files=local,document_root=capture_root,contact_images=verified_local_contact_images(db,row['record_id'],capture_root))
         try:
             for name in ('inspect_tender','search_official_contact',
                          'verify_status_and_deadline','assess_commercial_relevance'):
@@ -126,38 +134,60 @@ def enrich(db: UnifiedRegistry, *, limit=0, network=False):
                     db.store_research(row['record_id'],name,resp.status,resp.facts,resp.evidence)
                     results.append({'record_id':row['record_id'],'tool':name,
                                     'status':resp.status,'evidence_count':len(resp.evidence)})
+                    if name=='verify_status_and_deadline' and network:
+                        review=db.review_current_deadline(row['record_id'],tools)
+                        results.append({'record_id':row['record_id'],'tool':'deadline_reliability','status':review['decision'],'reason':review['reason']})
                 except Exception as exc:
                     results.append({'record_id':row['record_id'],'tool':name,
                                     'status':'error','error':type(exc).__name__})
         finally:tools.close()
+    # Independent exact-image review is separate from model extraction and does
+    # not depend on provider availability. Only reviewed hash-bound MEA images.
+    if capture_root:
+        from integration.reviewed_contact_image import evaluate
+        label=json.loads((ROOT/'reports/mea_contact_independent_2026-12-06.json').read_text())
+        for row in db.inventory():
+            if row.get('direct_tender_url')!=label['notice_url']:continue
+            try:result=evaluate(db,row['record_id'],capture_root,label)
+            except (OSError,ValueError,TypeError,KeyError) as exc:result={'status':'pending','accepted':False,'reason':type(exc).__name__}
+            results.append({'record_id':row['record_id'],'tool':'independent_contact_image_review',**result})
     return results
 
 
 
-def run_free_llm(db: UnifiedRegistry, *, model=None, limit=0):
+def run_free_llm(db: UnifiedRegistry, *, model=None, limit=0, network=False, paid=False, budget_path=None,capture_root=None):
     # This is strictly opt-in. No paid-model or automatic fallback policy.
+    if paid:raise ValueError('Paid tests are isolated in scripts.luna_live_acceptance; no automatic fallback')
     if not model or limit<=0:return {'status':'not_requested','attempted':0}
     from agent.openrouter_client import FREE_MODELS, OpenRouterClient
     from agent.orchestrator import BoundedOrchestrator, AgentLimits
+    from agent.local_evidence import verified_local_documents,verified_local_contact_images
     if model not in FREE_MODELS:raise ValueError('Only explicitly allowed :free models')
     client=OpenRouterClient(timeout=30)
     agent=BoundedOrchestrator(client,limits=AgentLimits(
-        max_actions=4,max_tokens=6000,max_seconds=100,max_documents=2,
-        max_cost_usd=0.0,max_completions=5))
+        max_actions=8,max_tokens=32000,max_seconds=180,max_documents=3,
+        max_cost_usd=0.0,max_completions=9))
     wanted=[r for r in db.inventory() if r.get('record_type')=='tender'
-            and r.get('pipeline_bucket') in {'future_bid_evidenced','future_bid_unverified',
-                                             'today_time_unverified','deadline_unknown'}]
-    wanted.sort(key=lambda r:(r['pipeline_bucket']!='future_bid_evidenced',
-                               not r.get('contact_needed',True),r['record_id']))
+            and r.get('pipeline_bucket') in {'future_bid_evidenced','future_bid_source_verified','future_bid_unverified',
+                                             'today_time_unverified','deadline_unknown','past_deadline_review'}]
+    from collectors.common.relevance import assess
+    wanted.sort(key=lambda r:({'relevant':0,'needs_documents':1,'excluded':2}.get(assess(r.get('title_original'),r.get('description'))['verdict'],2),
+                               not r.get('contact_needed',True), not r.get('docs_count'),
+                               r['pipeline_bucket'] not in {'future_bid_evidenced','future_bid_source_verified','future_bid_unverified'},r['record_id']))
+    # Interleave countries, without excluding any collected raw candidates.
+    groups={c:[x for x in wanted if x['country']==c] for c in sorted({x['country'] for x in wanted})}
+    wanted=[group[i] for i in range(max((len(v) for v in groups.values()),default=0)) for group in groups.values() if i<len(group)]
     reports=[]
     for row in wanted[:limit]:
-        tender=db.get(row['record_id'])
+        tender=db.get_enriched(row['record_id'])
         if not tender:continue
         try:
-            result=agent.run(tender,model,enable_network=False)
+            local=verified_local_documents(db,row['record_id'],capture_root)
+            result=agent.run(tender,model,enable_network=network,documents=local,root=capture_root,contact_images=verified_local_contact_images(db,row['record_id'],capture_root))
+            free_report=result
             review=db.review_ai_facts(row['record_id'],result.get('facts_model_proposed'),
                     tool_evidence=result.get('research_evidence') or [],
-                    model=model)
+                    model=result.get('requested_model',model))
             db.store_research(row['record_id'],'llm_orchestrator',result['status'],
                    {'proposed_facts':result.get('facts_model_proposed'),
                     'central_decision_unchanged':result.get('validated_central_decision'),
@@ -165,18 +195,22 @@ def run_free_llm(db: UnifiedRegistry, *, model=None, limit=0):
                     'cost_reported_usd':result.get('cost_reported_usd'),
                     'native_tool_call_count':sum(x.get('native_tool_call_count',0)
                                                  for x in result.get('calls',[])),
-                    'model_claims_not_auto_accepted':True},
+                    'model_claims_not_auto_accepted':True,'translations_unverified':result.get('translations_unverified',{}),'translation_passages':result.get('translation_passages',{}),'ocr_observations_unverified':result.get('ocr_observations_unverified',[])},
                     result.get('research_evidence') or [])
             reports.append({'record_id':row['record_id'],'status':result['status'],
                             'native_tool_calls':sum(x.get('native_tool_call_count',0)
                                                  for x in result.get('calls',[])),
                             'central_route_unchanged':result.get('canonical_record_modified') is False,
+                            'free_report':free_report,'selected_report':result,
+                            'tools':result.get('tools',[]),'usage':result.get('usage'),
+                            'cost_reported_usd':result.get('cost_reported_usd'),
+                            'cost_data_complete':result.get('cost_data_complete'),'error':result.get('error'),
                             'verified_ai_facts_applied':review['accepted'],
                             'ai_fact_rejection_reasons':review['rejected']})
         except Exception as exc:
             reports.append({'record_id':row['record_id'],
                             'status':'error','error_type':type(exc).__name__})
-    return {'status':'executed','model':model,'attempted':len(reports),'reports':reports}
+    return {'status':'executed','model':model,'attempted':len(reports),'reports':reports,'openai_ledger':[]}
 
 
 def collect(args):
@@ -190,16 +224,19 @@ def collect(args):
     today=date.today()
     start=(today-timedelta(days=args.lookback_days)).isoformat()
     end=today.isoformat()
-    limits=[]
+    limits=[];health_entries=[]
     scope_pages=(None if args.scope=='full' else args.max_pages)
     for country in args.countries:
-        for source in COUNTRY_SOURCES[country]:
+        sources=list(COUNTRY_SOURCES[country])
+        supplemental={'BR':'br_world_bank','AR':'ar_world_bank','MX':'mx_world_bank','TR':'tr_world_bank','TH':'th_world_bank'}
+        if getattr(args,'supplemental_sources',False) and country in supplemental:sources.append(supplemental[country])
+        for source in sources:
             if source=='indonesia':
                 target=output/'ID'/'indonesia'
                 target.mkdir(parents=True,exist_ok=True)
                 cmd=[sys.executable,'collectors/indonesia/indonesia.py',
                      '--output',str(target),'--state-dir',str(output/'ID'/'indonesia_state'),
-                     '--bank-pages',str(min(15,scope_pages or 15))]
+                     '--bank-pages',str(min(15,scope_pages or 15)),'--ocr']
             else:
                 # PNCP open-proposal endpoint uses a FUTURE submission window.
                 # Publication-window sources use the historical end=today.
@@ -210,40 +247,85 @@ def collect(args):
                      '--start',start,'--end',source_end,'--output',str(output/country),
                      '--document-limit',str(args.document_limit),
                      '--request-interval','1']
-                if scope_pages:cmd+=['--max-pages',str(scope_pages)]
+                if scope_pages:
+                    regional=getattr(args,'priority_max_pages',None) if source in {'br_pncp','pe_oece','ar_contratar','ar_energia_tenders'} else None
+                    cmd+=['--max-pages',str(regional or scope_pages)]
                 if source=='br_pncp':
-                    cmd+=['--modalities','4','6','--item-limit',str(args.item_limit)]
+                    cmd+=['--modalities','4','6','8','--source-time-budget',str(max(5,args.timeout_seconds-45)),
+                          '--item-limit',str(min(args.item_limit,3)),'--item-max-pages','1','--document-list-limit','3','--resume']
                 if source=='br_compras':
-                    cmd+=['--modalities','3','5']
+                    cmd+=['--modalities','3','5','--source-time-budget',str(max(5,args.timeout_seconds-30)),
+                          '--item-limit',str(min(args.item_limit,4)), '--item-max-pages','1',
+                          '--document-list-limit','3','--resume']
+                if source.endswith('_world_bank'):
+                    cmd+=['--world-bank-current','--page-size','100','--resume','--source-time-budget',str(max(5,args.timeout_seconds-30))]
+                if source=='us_sam':
+                    # Low daily quotas apply to some personal SAM keys. A full
+                    # backend run is NOT an exhaustive SAM.gov backfill.
+                    # Rotate remaining scopes on later authorized manual batches.
+                    cmd+=['--sam-profile','expanded','--sam-scope-start',str(args.sam_scope_start),
+                          '--sam-scope-count',str(args.sam_scope_count),'--sam-description-limit','1',
+                          '--sam-description-per-scope','1','--max-pages',str(min(scope_pages or 1,5)),
+                          '--page-size','1000','--source-time-budget',str(max(5,args.timeout_seconds-30)),
+                          '--resume']
                 if source=='pe_oece':
-                    cmd+=['--oece-pagination','cursor','--page-size','50']
+                    cmd+=['--oece-pagination','cursor','--page-size','50','--source-time-budget',str(max(5,args.timeout_seconds-30))]
+            run_path=output/country/source/'collector_run.json'
+            previous_digest=report_digest(run_path)
+            id_reports={name:output/'ID'/'indonesia'/'collector_runs'/(name+'.json') for name in ('pln_batam','world_bank','pln_vms','pln_eproc','spse_esdm','spse_jabarprov')} if source=='indonesia' else {}
+            id_digests={name:report_digest(path) for name,path in id_reports.items()}
+            launched=datetime.now(timezone.utc)
             try:
                 proc=subprocess.run(cmd,cwd=ROOT,timeout=args.timeout_seconds,
                                     capture_output=True,text=True)
-                limits.append({'source_id':source,'country':country,
-                               'status':'completed' if proc.returncode==0 else 'collector_error',
-                               'returncode':proc.returncode,
-                               'message':(proc.stderr or '')[-300:]})
+                entry={'source_id':source,'country':country,
+                       'status':'completed' if proc.returncode==0 else 'collector_error',
+                       'returncode':proc.returncode,'checked_at':datetime.now(timezone.utc).isoformat(),
+                       'message':(proc.stderr or '')[-300:]}
+                data,reason=fresh_report(run_path,previous_digest,launched)
+                entry['fresh_report']=data is not None
+                if data and data.get('source_id')==source and data.get('country_code')==country:
+                    entry.update(run_id=data.get('run_id'),run_status=data.get('run_status'),coverage_complete=data.get('coverage',{}).get('verified_complete'),metrics=data.get('metrics'),source_errors=data.get('errors',[]))
+                else:
+                    entry['fresh_report']=False
+                    entry['report_error']=reason or 'source_identity_mismatch'
+                    if source=='indonesia':entry['report_error']='aggregate_connector_reports_require_separate_health_review'
+                limits.append(entry)
+                if id_reports:
+                    for name,path in id_reports.items():
+                        detail,why=fresh_report(path,id_digests[name],launched)
+                        if detail and (detail.get('source_id')!=name or detail.get('country_code')!='ID'):detail=None;why='source_identity_mismatch'
+                        health_entries.append({'source_id':name,'country':'ID','status':entry['status'],'fresh_report':detail is not None,'report_error':why,'run_status':(detail or {}).get('run_status'),'coverage_complete':(detail or {}).get('coverage',{}).get('verified_complete'),'metrics':(detail or {}).get('metrics'),'run_id':(detail or {}).get('run_id')})
+                else:health_entries.append(entry)
             except subprocess.TimeoutExpired:
-                limits.append({'source_id':source,'country':country,'status':'timeout'})
-        if args.include_plans and country in PLANNING:
-            plan=PLANNING[country]
-            cmd=[sys.executable,'-m','collectors.planning.run','--source',plan,
-                 '--output',str(output/'plans')]
-            if scope_pages:cmd+=['--max-pages',str(scope_pages)]
-            try:
-                res=subprocess.run(cmd,cwd=ROOT,timeout=args.timeout_seconds,
-                                   capture_output=True,text=True)
-                limits.append({'source_id':plan,'country':country,
-                               'status':'completed' if res.returncode==0 else 'planner_error'})
-            except subprocess.TimeoutExpired:
-                limits.append({'source_id':plan,'country':country,'status':'timeout'})
+                failed={'source_id':source,'country':country,'status':'timeout','checked_at':datetime.now(timezone.utc).isoformat(),'fresh_report':False}
+                limits.append(failed);health_entries.append(failed)
+        if args.include_plans:
+            # Independent future-project feeds; never merge their output into
+            # tender Active status. Disabled/restricted sources still fail closed.
+            plans=([PLANNING[country]] if country in PLANNING else [])
+            if country in PLANNING_EXTRA:plans.append(PLANNING_EXTRA[country])
+            for plan in plans:
+                cmd=[sys.executable,'-m','collectors.planning.run','--source',plan,
+                     '--output',str(output/'plans')]
+                if scope_pages:cmd+=['--max-pages',str(scope_pages)]
+                try:
+                    res=subprocess.run(cmd,cwd=ROOT,timeout=args.timeout_seconds,
+                                       capture_output=True,text=True)
+                    item={'source_id':plan,'country':country,'record_type':'planned_project',
+                          'status':'completed' if res.returncode==0 else 'planner_error'}
+                    limits.append(item);health_entries.append(item)
+                except subprocess.TimeoutExpired:
+                    item={'source_id':plan,'country':country,'record_type':'planned_project','status':'timeout'}
+                    limits.append(item);health_entries.append(item)
     # Use the same SQLite path every time; never reset on failed fetches.
     args.run_dir=list(args.run_dir or [])+[output]
     if args.include_plans:args.plan_dir=list(args.plan_dir or [])+[output/'plans']
     result=ingest(args)
     result['live_sources']=limits
+    result['source_health']=summarize_health(health_entries)
     Path(args.output).mkdir(parents=True,exist_ok=True)
+    (Path(args.output)/'source_health.json').write_text(json.dumps(result['source_health'],ensure_ascii=False,indent=2)+'\n')
     (Path(args.output)/'live_sources.json').write_text(json.dumps(limits,indent=2)+'\n')
     return result
 
@@ -255,6 +337,9 @@ def main():
         a=sub.add_parser(name)
         a.add_argument('--db',default='var/tenderscout/unified_registry.sqlite3')
         a.add_argument('--output',default='var/tenderscout/reports')
+        a.add_argument('--capture-root',default='var/tenderscout/captures',help='Private downloaded originals for evidence tools')
+        a.add_argument('--backup-dir',default=__import__('os').environ.get('TENDERSCOUT_BACKUP_DIR'),
+                       help='Private persistent backup directory; enable for local/server runs only')
         a.add_argument('--run',action='append',default=[])
         a.add_argument('--run-dir',action='append',default=[])
         a.add_argument('--plan-file',action='append',default=[])
@@ -266,25 +351,33 @@ def main():
                        help='Only source-approved URLs, robots respected; off by default')
         a.add_argument('--free-model',default=None,
                        help='Optional explicit :free OpenRouter model; no paid fallback')
+        a.add_argument('--paid-luna',action='store_true',help='Disabled in normal pipeline; use isolated manual Luna acceptance')
+        a.add_argument('--paid-budget-db',default='var/tenderscout/paid_budget.sqlite3')
         a.add_argument('--llm-limit',type=int,default=0,
                        help='At most N agent candidates; opt-in and free-only')
         if name=='collect':
             a.add_argument('--countries',nargs='+',choices=sorted(COUNTRY_SOURCES),required=True)
-            a.add_argument('--capture-root',default='var/tenderscout/captures')
             a.add_argument('--scope',choices=['bounded','full'],default='bounded')
             a.add_argument('--max-pages',type=int,default=2)
+            a.add_argument('--priority-max-pages',type=int,default=None,help='Optional bounded depth for PNCP, OECE and Argentina')
             a.add_argument('--lookback-days',type=int,default=365)
+            a.add_argument('--sam-scope-start',type=int,default=0,help='SAM expanded profile first scope (rotate manual batches)')
+            a.add_argument('--sam-scope-count',type=int,default=3,help='SAM profile scopes per quota-bounded manual batch')
             a.add_argument('--pncp-forward-days',type=int,default=90,
                            help='Future bid-submission search horizon for PNCP open-proposals endpoint')
             a.add_argument('--document-limit',type=int,default=2)
             a.add_argument('--item-limit',type=int,default=10)
             a.add_argument('--timeout-seconds',type=int,default=480)
             a.add_argument('--include-plans',action='store_true')
+            a.add_argument('--supplemental-sources',action='store_true',help='Also collect approved World Bank country feeds; not national coverage')
     args=p.parse_args()
+    if args.paid_luna:p.error('Use the manual luna-live-acceptance workflow; automatic paid fallback is disabled')
     if args.enrich_limit<0 or args.llm_limit<0:p.error('enrich-limit/llm-limit cannot be negative')
     if args.free_model and not args.free_model.endswith(':free'):
         p.error('Only explicitly allowed free-model IDs')
     if args.command=='collect':
+        if args.priority_max_pages is not None and not 1<=args.priority_max_pages<=20:p.error('priority-max-pages must be 1..20')
+        if not 0<=args.sam_scope_start<=100 or not 1<=args.sam_scope_count<=5:p.error('Invalid SAM scope start/count')
         if args.lookback_days<1 or args.max_pages<1 or args.timeout_seconds<30 or not 1<=args.pncp_forward_days<=365:
             p.error('lookback days/max-pages positive; timeout>=30')
         result=collect(args)
@@ -294,6 +387,22 @@ def main():
                       'inbox_rows':result['candidate_inbox_count'],
                       'ingestion_errors':len(result['errors']),
                       'live_sources':result.get('live_sources',[])},ensure_ascii=False))
+    if args.backup_dir:
+        from scripts.durable_backup import make_backup
+        from datetime import datetime,timezone
+        import os
+        capture=Path(getattr(args,'capture_root','var/tenderscout/captures'))
+        archive=Path(args.backup_dir)/(
+            datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')+'-'+str(os.getpid())+
+            '.tenderscout-backup.zip')
+        backup=make_backup(args.db,capture,archive)
+        summary={'archive':str(archive),'file_count':backup['file_count'],
+                 'total_uncompressed_bytes':backup['total_uncompressed_bytes'],
+                 'verified':True,'private':True}
+        Path(args.output).mkdir(parents=True,exist_ok=True)
+        (Path(args.output)/'backup_receipt.json').write_text(
+            json.dumps(summary,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+        print(json.dumps({'backup':summary},ensure_ascii=False))
     if result['snapshot']['total'] < result['candidate_inbox_count'] or result['sqlite_integrity']!='ok':
         raise SystemExit(2)
 
