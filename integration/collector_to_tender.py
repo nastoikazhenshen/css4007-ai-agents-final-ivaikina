@@ -28,6 +28,10 @@ MONTHS = {"januari": 1, "februari": 2, "maret": 3, "april": 4, "mei": 5, "juni":
 END_STATES = {"closed", "cancelled", "awarded"}
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=16)
 def validator(name: str):
     schema = json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
@@ -67,6 +71,33 @@ def deadline_from_raw(t: dict):
     return None, None, None
 
 
+def mea_submission_proof(run,t):
+    """Map actual published MEA submission field, not a listing day or sale cutoff."""
+    if run.get('source_id')!='th_mea':return None
+    raw=t.get('raw_payload') or {};detail=raw.get('verified_detail') or {}
+    identifier=t.get('source_tender_id')
+    if not isinstance(identifier,str) or not re.fullmatch(r'[0-9a-fA-F-]{36}',identifier):return None
+    url='https://procurement.mea.or.th/Procurement/Detail/'+identifier
+    fields=detail.get('fields') or {}
+    if (t.get('tender_url')!=url or raw.get('detail_url')!=url
+        or detail.get('source_id')!=identifier or detail.get('title')!=t.get('title_original')
+        or fields.get('ชื่อโครงการที่จัดซื้อจัดจ้าง')!=t.get('title_original')
+        or detail.get('deadline_basis')!='MEA กำหนดเสนอราคา published closing time'):return None
+    if not isinstance(raw.get('detail_checked_at'),str):return None
+    try:
+        observed=datetime.fromisoformat(raw['detail_checked_at'].replace('Z','+00:00'))
+        if not observed.tzinfo:return None
+        from collectors.thailand.mea import submission_schedule
+        quote=fields.get('กำหนดเสนอราคา')
+        stamp=submission_schedule(quote)
+        if not stamp or stamp!=detail.get('submission_deadline') or stamp!=t.get('deadline_text'):return None
+        dt=datetime.fromisoformat(stamp).astimezone(ZoneInfo('Asia/Bangkok'))
+    except (ValueError,TypeError,KeyError):return None
+    return (dt.date().isoformat(),dt.strftime('%H:%M'),'Asia/Bangkok',
+            {'field_path':'procurement.deadline_date','source_url':url,'location':'MEA official detail / กำหนดเสนอราคา',
+             'excerpt':'กำหนดเสนอราคา: '+quote,'checked_at':raw['detail_checked_at']})
+
+
 def source_host(url):
     return (urlparse(url or "").hostname or "").lower()
 
@@ -87,6 +118,28 @@ def confirmed_official_award(run: dict, notice: dict) -> dict | None:
     `processing_status='archived'`. Pin the primary official API, notice id
     in the structured locator, and original excerpt before setting awarded.
     """
+    if run.get("source_id") == "mx_sidof":
+        notice_id = notice.get("source_tender_id")
+        if not isinstance(notice_id, str) or not re.fullmatch(r"\d+", notice_id):
+            return None
+        raw = notice.get("raw_payload") or {}
+        detail = raw.get("verified_detail")
+        url = f"https://sidof.segob.gob.mx/notas/{notice_id}"
+        if (notice.get("tender_url") != url or not isinstance(detail, dict)
+            or str(detail.get("codNota")) != notice_id
+            or raw.get("detail_url") != f"https://sidof.segob.gob.mx/dof/sidof/notas/nota/{notice_id}"):
+            return None
+        heading = re.search(r"\bAVISO\s+(?:M[UÚ]LTIPLE\s+)?DE\s+(?:ADJUDICACI[OÓ]N\s+DE\s+CONTRATOS?|FALLOS)\b",
+                            (notice.get("description_original") or "")[:250], re.I)
+        if not heading:
+            return None
+        for ev in raw.get("evidence") or []:
+            if (ev.get("source_url") == url
+                and ev.get("locator") == f"SIDOF nota codNota={notice_id} / award heading"
+                and ev.get("observed_at")
+                and ev.get("original_excerpt") == heading.group(0)):
+                return ev
+        return None
     if run.get("source_id") != "world_bank":
         return None
     notice_id = notice.get("source_tender_id")
@@ -109,6 +162,8 @@ def to_tender(run: dict, t: dict, *, now: datetime | None = None) -> dict:
     retrieved = t["fetched_at"]
     direct_url = t.get("tender_url")
     deadline_date, deadline_time, deadline_tz = deadline_from_raw(t)
+    mea_proof=mea_submission_proof(run,t)
+    if mea_proof:deadline_date,deadline_time,deadline_tz=mea_proof[:3]
     published = parse_date_original(raw.get("published_at_original")) or t.get("published_on")
     text = ((t.get("title_original") or "") + " " + (t.get("description_original") or "")).lower()
 
@@ -145,6 +200,7 @@ def to_tender(run: dict, t: dict, *, now: datetime | None = None) -> dict:
                 "source_url": ev["source_url"], "location": ev.get("locator"),
                 "excerpt": ev.get("original_excerpt"), "checked_at": ev["observed_at"]})
 
+    if mea_proof:mapped_evidence.append(mea_proof[3])
     # Explicitly sourced line-type classification; not an LLM determination.
     if line_type == "underground" and direct_url and t.get("title_original"):
         mapped_evidence.append({

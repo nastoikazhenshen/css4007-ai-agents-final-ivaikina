@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://independent research.example/schemas/source_config.schema.json",
-  "title": "independent research TenderScout AI — source_config 1.0.0",
+  "$id": "https://tenderscout.example/schemas/source_config.schema.json",
+  "title": "TenderScout AI — source_config 1.0.0",
   "description": "Source registry/configuration, not authorization to scrape. Do not run prohibited/unverified automated access.",
   "type": "object",
   "additionalProperties": false,

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://independent research.example/schemas/sheets_row.schema.json",
-  "title": "independent research TenderScout AI — sheets_row 1.0.0",
+  "$id": "https://tenderscout.example/schemas/sheets_row.schema.json",
+  "title": "TenderScout AI — sheets_row 1.0.0",
   "description": "Deterministically derived from validated tender record; do NOT ask LLM to create Sheets row independently.",
   "type": "object",
   "additionalProperties": false,
