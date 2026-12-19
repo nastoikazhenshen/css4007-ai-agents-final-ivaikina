@@ -26,5 +26,6 @@ with sqlite3.connect(sys.argv[1]) as db:
     assert db.execute("SELECT count(*) FROM candidate_inbox").fetchone()[0] == 67
 print("SQLite integrity OK; 67 saved candidates.")
 PY
+"$PYTHON" -m scripts.academic_demo --output "$work/academic_demo.json"
 (cd frontend && npm run build && npm test)
 echo "Local deterministic checks passed: $work"

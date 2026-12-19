@@ -67,3 +67,16 @@ def test_shared_budget_atomic_reservation_from_parallel_workers(tmp_path):
             assert sum(pool.map(lambda _: reserve(), range(6))) == 3
     finally:
         budget.db.close()
+
+
+def test_future_project_is_researched_but_never_promoted(tmp_path):
+    from collectors.planning.models import project
+    item = project({"country_code":"US","source_id":"us_caiso_plan"}, "New transmission line",
+                   "https://www.caiso.com/documents/plan.pdf", "Planned transmission line")
+    before = deepcopy(item)
+    model = FakeModel(call("inspect_tender"), answer())
+    result = run_research_graph(BoundedOrchestrator(model), item, FREE_MODELS[0],
+                                checkpoint_db=tmp_path/"plan.sqlite")
+    assert result["status"] == "completed"
+    assert result["validated_central_decision"] == "planned_projects"
+    assert item == before and not result["canonical_record_modified"]

@@ -39,6 +39,8 @@ class ResearchState(TypedDict, total=False):
 def build_graph(record, agent=None, model=None, *, options=None, checkpointer=None):
     # The source record and provider credentials are not graph input channels.
     record = deepcopy(record)
+    if isinstance(record, dict) and record.get('record_type')=='planned_project_proposal' and record.get('not_an_open_tender') is True and isinstance(record.get('project_key'),str) and record['project_key'].strip():
+        record['record_id']='plan_'+record['project_key']
     options = dict(options or {})
     extra_goal = str(options.pop("research_goal", ""))[:1000]
 

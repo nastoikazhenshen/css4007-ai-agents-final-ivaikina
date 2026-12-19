@@ -80,9 +80,9 @@ test('card displays immediately and remains closable while detail is pending',as
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-test('opening a tender starts one paid card job without confirmation',async()=>{
+test('opening a tender is free until explicit session opt-in, then starts one job',async()=>{
   const row={record_id:'tender_auto',record_type:'tender',title_original:'Auto tender',country:'BR'}
-  const confirm=vi.fn(()=>false);vi.stubGlobal('confirm',confirm)
+  const confirm=vi.fn(()=>true);vi.stubGlobal('confirm',confirm)
   const posts:unknown[]=[]
   const job={id:'auto-job',record_id:row.record_id,action:'card_paid',status:'running',countries:[]}
   const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
@@ -95,9 +95,16 @@ test('opening a tender starts one paid card job without confirmation',async()=>{
   render(<App/>)
   fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
   fireEvent.click(await screen.findByRole('button',{name:'Auto tender'}))
+  await screen.findByText('Автоматический платный анализ отключён. Разрешите его в AI-агенте или обновите карточку вручную.')
+  expect(posts).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button',{name:'Закрыть карточку'}))
+  fireEvent.click(screen.getByRole('button',{name:'AI-агент'}))
+  fireEvent.click(screen.getByLabelText('Разрешить автоматический платный анализ'))
+  expect(confirm).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Auto tender'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0]).toMatchObject({action:'card_paid',authorize_paid:true,record_id:'tender_auto'})
-  expect(confirm).not.toHaveBeenCalled()
   expect(screen.queryByText('Проверить AI бесплатно')).toBeNull()
   expect(screen.queryByText('Подготовить OCR')).toBeNull()
 })
@@ -136,6 +143,7 @@ test('reopening an attempted card does not post another AI job and refresh is ex
   fireEvent.click(await screen.findByRole('button',{name:'Проверенная закупка'}))
   await waitFor(()=>expect(screen.getByText('AI-резюме',{exact:true})).toBeTruthy())
   expect(posts).toHaveLength(0)
+  vi.stubGlobal('confirm',vi.fn(()=>true))
   fireEvent.click(screen.getByRole('button',{name:'Обновить карточку'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0].refresh_card).toBe(true)

@@ -229,6 +229,8 @@ class BoundedOrchestrator:
         checkpoint = Path(checkpoint) if checkpoint else None
         specs=TOOL_SPECS+([BROWSER_TOOL] if enable_browser and enable_network else [])
         allowed_names={s["function"]["name"] for s in specs}
+        if isinstance(tender, dict) and tender.get('record_type')=='planned_project_proposal' and tender.get('not_an_open_tender') is True and isinstance(tender.get('project_key'),str) and tender['project_key'].strip():
+            tender={**tender,'record_id':'plan_'+tender['project_key']}
         if not isinstance(tender, dict) or not isinstance(tender.get('record_id'), str) or not tender['record_id'].strip():
             return {'status':'invalid_input','stopping_reason':'invalid_input','trace':[],'tools':[], 'facts_model_proposed':None, 'approval_policy':'read_only_no_external_write_tools'}
         identifier = tender['record_id']

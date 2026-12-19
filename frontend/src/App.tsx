@@ -93,6 +93,8 @@ export default function App() {
   const [budget,setBudget] = useState<{reserved_usd:number;estimated_standard_usd:number;remaining_reserved_budget_usd:number;stop_reason?:string}|null>(null)
   const [keys,setKeys] = useState<Record<string,boolean>>({})
   const [showOriginal,setShowOriginal]=useState(false)
+  // Consent is deliberately session-only: a new browser session starts unpaid.
+  const [autoPaid,setAutoPaid]=useState(false)
   const attemptedCards=useRef(new Set<string>())
   const [cardNotice,setCardNotice]=useState("")
 
@@ -173,6 +175,7 @@ export default function App() {
   }
   const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,automatic=false,refreshCard=false) => {
     const paid=action==='research_paid'||action==='translate_document_paid'||action==='card_paid'
+    if(paid&&automatic&&!autoPaid)return
     if(paid&&!automatic&&!window.confirm('Разрешить платный OpenAI для этой операции? Общий отдельный локальный лимит — $1 на анализ и перевод, без сброса.'))return
     setSubmitting(true)
     try {
@@ -191,6 +194,7 @@ export default function App() {
   const selectedRevision=selected?.result.revision_hash
   useEffect(()=>{
     if(!selected||detailLoading||submitting||!selectedRevision)return
+    if(!autoPaid){setCardNotice('Автоматический платный анализ отключён. Разрешите его в AI-агенте или обновите карточку вручную.');return}
     const r=selected.result.row
     if(!["tender","planned_project"].includes(r.record_type))return
     if(r.card_attempted||r.presentation_ru)return
@@ -204,7 +208,7 @@ export default function App() {
     attemptedCards.current.add(key)
     setCardNotice("AI автоматически готовит русский перевод, проверку и документы.")
     void startJob("card_paid",r.record_id,undefined,r.record_type==="planned_project",true)
-  },[selectedId,selectedRevision,detailLoading,jobActive,submitting,keys,budget,selected?.result.row.card_attempted,selected?.result.row.presentation_ru])
+  },[autoPaid,selectedId,selectedRevision,detailLoading,jobActive,submitting,keys,budget,selected?.result.row.card_attempted,selected?.result.row.presentation_ru])
   const lastCardJob=jobs.find(j=>j.record_id===selectedId&&(!j.revision_hash||j.revision_hash===selectedRevision)&&(j.action==="card_free"||j.action==="card_paid"))
   const cardRunning=!!lastCardJob&&['queued','running'].includes(lastCardJob.status)
   const progress=lastCardJob?.document_progress
@@ -412,9 +416,10 @@ export default function App() {
           <div className="panel"><div className="panel-title"><div><h2>AI Tools и обработка</h2><p>Нативная оркестрация и независимая проверка</p></div><Sparkles size={19} color="#009b8a"/></div>
             <p className="quiet" style={{lineHeight:1.9}}>Существующий TenderTools исследует локально доступные данные, проверяет контакты, сроки и релевантность, сохраняя результаты как отдельные research-записи. Предложения AI не меняют Active автоматически.</p>
             <div className="split-list">{['inspect_tender','inspect_document','extract_image_text','translate_and_extract',
-            'verify_status_and_deadline','search_official_contact','assess_commercial_relevance'].map(name=>
+            'verify_status_and_deadline','search_official_contact','assess_commercial_relevance','browse_official_source'].map(name=>
               <div className="split-item" key={name}><span className="title">{name}</span><span className="pill green">Подключён в backend</span></div>)}</div>
-            <div className="note">OpenAI автоматически обрабатывает открытые карточки в рамках общего лимита $1. Повторный просмотр готовой карточки не запускает AI.</div>
+            <label className="check"><input type="checkbox" checked={autoPaid} onChange={e=>{if(!e.target.checked){setAutoPaid(false);return}if(window.confirm('Разрешить автоматический платный анализ в этой сессии? Общий локальный лимит $1 не сбрасывается.'))setAutoPaid(true)}}/> Разрешить автоматический платный анализ</label>
+            <div className="note">Автоматический анализ включается только с согласия пользователя. Повторный просмотр готовой карточки не запускает AI.</div>
 <div className="note">Общий локальный резерв: {"$"+(budget?.reserved_usd||0).toFixed(4)} / $1.0000. Оценка токенов: {"$"+(budget?.estimated_standard_usd||0).toFixed(6)}. Новый запуск не сбрасывает лимит. {budget?.stop_reason&&"Платный режим остановлен защитой бюджета."}</div>
 <div className="footer-note">Ключи только в локальном .env: SAM {keys.SAM_API_KEY?"✓":"—"}, OpenAI {keys.OPENAI_API_KEY?"✓":"—"}. Автоматический анализ ограничен общим резервом $1.</div>
           </div>
@@ -459,7 +464,7 @@ export default function App() {
             <span className="pill">{COUNTRIES[selected.result.row.country||'']||selected.result.row.country}</span></div>
           <div className="detail-section"><h3>Основные сведения</h3>
             {(cardNotice||detailLoading)&&<div className="note" role="status">{lastCardJob&&["queued","running"].includes(lastCardJob.status)?<Loader2 size={15}/>:null} {lastCardJob&&["queued","running"].includes(lastCardJob.status)?({official_source:'Проверяем официальный источник…',document_download:'Получаем документы…',card_translation:'Переводим карточку…',official_research:'AI исследует закупку и официальные страницы…',temporal_reasoning:'AI определяет сроки и этапы закупки…',technical_analysis:'AI извлекает технические требования…',document_translation:'Готовим и переводим документы…'} as Record<string,string>)[lastCardJob.stage||'']||"AI проверяет закупку, переводит и готовит документы…":cardNotice||"Загрузка карточки…"}</div>}
-            <div className="button-row"><button className="btn small" onClick={()=>setShowOriginal(x=>!x)}>{showOriginal?"Русский":"Оригинал"}</button>{['tender','planned_project'].includes(selected.result.row.record_type)&&<><button className="btn small" disabled={jobActive||submitting||!keys.OPENAI_API_KEY||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0} onClick={()=>{const r=selected.result.row;setCardNotice('Обновляем сведения…');void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',true,true)}}><RefreshCw size={14}/> Обновить карточку</button><button className="btn small" disabled={savingSelection} onClick={()=>{setSavingSelection(true);void updateOperator(selected.result.row,!selected.result.row.shortlisted).finally(()=>setSavingSelection(false))}}>{selected.result.row.shortlisted?'Убрать из отобранных':'Добавить в отобранные'}</button></>}</div>
+            <div className="button-row"><button className="btn small" onClick={()=>setShowOriginal(x=>!x)}>{showOriginal?"Русский":"Оригинал"}</button>{['tender','planned_project'].includes(selected.result.row.record_type)&&<><button className="btn small" disabled={jobActive||submitting||!keys.OPENAI_API_KEY||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0} onClick={()=>{const r=selected.result.row;setCardNotice('Обновляем сведения…');void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',false,true)}}><RefreshCw size={14}/> Обновить карточку</button><button className="btn small" disabled={savingSelection} onClick={()=>{setSavingSelection(true);void updateOperator(selected.result.row,!selected.result.row.shortlisted).finally(()=>setSavingSelection(false))}}>{selected.result.row.shortlisted?'Убрать из отобранных':'Добавить в отобранные'}</button></>}</div>
             {!selected.result.row.presentation_ru&&<p className="quiet">Русский перевод пока недоступен. Оригинал можно посмотреть отдельно.</p>}
             {!showOriginal&&selected.result.row.presentation_ru&&<><h3>AI-резюме</h3><p>{selected.result.row.presentation_ru.summary_ru}</p><h3>Коммерческая релевантность</h3><p>{selected.result.row.presentation_ru.relevance_ru}</p><p className="quiet">Машинный перевод и резюме; не подтверждают сроки или Active.</p></>}
             <div className="detail-meta">
