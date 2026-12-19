@@ -1029,3 +1029,8 @@ A-level projects add two further expectations:
 The objective is not to reward the largest application or the most complicated framework.
 
 The objective is to develop students who can design, implement, evaluate, and understand useful AI systems.
+
+
+## TenderScout AI — local academic application (migration branch)
+
+Python 3.12, Node.js 22+, optional Tesseract and Chromium are required for the full local research workflow. Run `bash scripts/start_local.sh --setup` to install dependencies and build the React UI, then open http://127.0.0.1:8000. This is a localhost-only prototype. The database starts empty; do not import private source data. Use `.env.example` to configure credentials locally, never commit actual keys. Paid research requires an explicit opt-in and a persistent reservation cap of USD 1. Offline tests do not require any API keys. The feature branch is an unaccepted migration until regression results are verified. See `reports/week-16.md`.

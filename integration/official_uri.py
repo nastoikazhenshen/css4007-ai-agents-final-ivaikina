@@ -59,3 +59,12 @@ def normalized_ar_collector_run(run):
         for contact in notice.get('contact_hints') or []:
             if isinstance(contact,dict):contact['source_url']=encoded_official_uri(contact.get('source_url'))
     return value
+
+
+def discovery_identity(row):
+    """Compare only the recognized official source's encoded URI token."""
+    from urllib.parse import unquote
+    url = row.get("official_url") or ""
+    if row.get("source_id") == "ar_contratar":
+        url = unquote(url)
+    return row.get("source_id"), url

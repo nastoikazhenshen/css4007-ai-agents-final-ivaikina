@@ -5,7 +5,7 @@ from PIL import Image
 from lxml import html
 from agent.local_evidence import verified_local_contact_images
 from collectors.thailand.mea_contact import inline_contact_images
-from scripts.production_tool_acceptance import discovery_identity
+from integration.official_uri import discovery_identity
 
 def test_only_email_row_inline_image_captured(tmp_path):
     b=io.BytesIO();Image.new('RGBA',(12,4),(0,0,0,0)).save(b,format='PNG')
