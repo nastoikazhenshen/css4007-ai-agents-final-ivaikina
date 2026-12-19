@@ -284,6 +284,8 @@ class BoundedOrchestrator:
         report['approval_policy'] = 'read_only_no_external_write_tools'
         consecutive_failures = 0
         final_requested=False
+        final_format_retries=0
+        report['final_format_retries']=0
         last_image=None
         final_cap=1600
         report['proposal_method']=None
@@ -318,9 +320,14 @@ class BoundedOrchestrator:
                 break
             final_mode=final_mode and allow_final
             options=evidence_options(tender,report['research_evidence']) if final_mode else {}
-            structured=final_mode and bool(options or report['translation_passages'] or last_image)
+            strict_provider=getattr(self.client,'supports_response_schema',False)
+            # Always use a constrained evidence selection for a strict provider,
+            # even with zero candidates. Empty selection is a legitimate abstention.
+            structured=final_mode and bool(strict_provider or options or report['translation_passages'] or last_image)
             if structured:
                 request_messages=selection_messages(tender,options,report['translation_passages'],ocr=bool(last_image))
+                if final_format_retries:
+                    request_messages[0]['content'] += ' Previous final response was rejected. Return the exact schema only; if uncertain, select no evidence. Never invent IDs or add fields.'
                 if last_image:request_messages.append(last_image)
             else:request_messages=compact_final_messages(tender,report,last_image) if final_mode else compact_decision_context(base_messages,report,last_exchange,tender)
             request_tools=None if final_mode else available_specs
@@ -345,7 +352,7 @@ class BoundedOrchestrator:
             try:
                 # A model's advertised tools capability is not proof of actual tool_calls.
                 bounds={'remaining_tokens':remaining-final_reserve,'wall_deadline':start+self.limits.max_seconds} if getattr(self.client,'supports_bounded_completion',False) else {}
-                if structured and getattr(self.client,'supports_response_schema',False):
+                if structured and strict_provider:
                     bounds['response_schema']=selection_schema(options,report['translation_passages'],ocr=bool(last_image))
                 resp = self.client.complete(model, request_messages, tools=request_tools,
                                             image=any(isinstance(m.get('content'), list) for m in request_messages),
@@ -406,10 +413,13 @@ class BoundedOrchestrator:
                         report['facts_model_proposed']=None
                         raw=resp.message.get('content')
                         parsed=parse_selection_json(raw)
-                        report['final_response_diagnostics']={'content_chars':len(raw) if isinstance(raw,str) else 0,'json_object':parsed is not None,'keys':sorted(parsed)[:12] if parsed else [],'finish_reason':resp.finish_reason}
+                        report['final_response_diagnostics']={'mode':'evidence_selection','content_chars':len(raw) if isinstance(raw,str) else 0,'json_object':parsed is not None,'expected_keys':sorted(selection_schema(options,report['translation_passages'],ocr=bool(last_image))['required']),'unexpected_key_count':len(set(parsed)-set(selection_schema(options,report['translation_passages'],ocr=bool(last_image))['required'])) if parsed is not None else None,'candidate_count':len(options),'finish_reason':resp.finish_reason}
                 else:
                     report['facts_model_proposed']=parse_final(resp.message.get('content')) if resp.finish_reason!='length' else None
                     if report['facts_model_proposed'] is not None:report['proposal_method']='model_free_extraction'
+                    else:
+                        raw=resp.message.get('content');parsed=parse_selection_json(raw)
+                        report['final_response_diagnostics']={'mode':'free_extraction','content_chars':len(raw) if isinstance(raw,str) else 0,'json_object':parsed is not None,'unexpected_key_count':len(set(parsed)-set(FINAL_SCHEMA['properties'])) if parsed is not None else None,'finish_reason':resp.finish_reason}
                 if report['facts_model_proposed'] is not None:
                     p=report['facts_model_proposed']
                     # Independently validate before keeping a partial proposal; never
@@ -433,6 +443,14 @@ class BoundedOrchestrator:
                         continue
                     report['status']='completed'
                 elif allow_final and not final_mode and attempt<self.limits.max_completions:
+                    final_requested=True
+                    continue
+                elif final_mode and strict_provider and final_format_retries==0 and attempt<self.limits.max_completions and resp.finish_reason!='length' and parse_selection_json(resp.message.get('content')) is not None:
+                    # One explicitly bounded schema correction, never another tool
+                    # call or a fabricated successful answer. Existing token/time/
+                    # monetary preflights still apply to the next completion.
+                    final_format_retries+=1
+                    report['final_format_retries']=final_format_retries
                     final_requested=True
                     continue
                 else:

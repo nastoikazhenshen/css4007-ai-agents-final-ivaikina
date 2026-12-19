@@ -53,3 +53,68 @@ def test_fenced_selection_and_exact_schema():
     assert set(schema['required'])=={'selected_evidence_ids','translations','ocr_observations'}
     assert schema['properties']['selected_evidence_ids']['items']['enum']==['ev_valid']
     assert not schema['additionalProperties']
+
+
+def test_strict_final_with_no_candidates_is_schema_bound(monkeypatch):
+    """Real provider capability path, no actual API or source access."""
+    monkeypatch.setattr("agent.orchestrator.evidence_options", lambda *a, **k: {})
+    class StrictProvider:
+        supports_finalization=True
+        supports_response_schema=True
+        def __init__(self):self.calls=[]
+        def complete(self,model,messages,**kwargs):
+            self.calls.append(kwargs)
+            if kwargs.get("tools"):
+                name=kwargs["tools"][0]["function"]["name"]
+                msg=answer_tool(name)
+            else:
+                assert kwargs["response_schema"]["required"]==["selected_evidence_ids"]
+                assert "NO eligible evidence IDs" in messages[0]["content"]
+                msg={"content":'{"selected_evidence_ids":[]}'}
+            return Completion(model,msg,"stop",{"prompt_tokens":20,"completion_tokens":10,"total_tokens":30},0.,.01,"test")
+    client=StrictProvider()
+    result=BoundedOrchestrator(client,limits=AgentLimits(max_actions=2,max_completions=3)).run(tender(),FREE_MODELS[0])
+    assert result["status"]=="completed" and result["executed_tool_calls"]==2
+    assert result["proposal_method"]=="model_evidence_selection"
+    assert result["facts_model_proposed"]["deadline"] is None
+    assert result["facts_model_proposed"]["contact_email"] is None
+    assert result["canonical_record_modified"] is False
+
+
+def test_strict_final_format_correction_is_bounded_and_never_executes_tools(monkeypatch):
+    monkeypatch.setattr("agent.orchestrator.evidence_options", lambda *a, **k: {})
+    class StrictProvider:
+        supports_finalization=True
+        supports_response_schema=True
+        def __init__(self,valid):self.calls=[];self.valid=valid
+        def complete(self,model,messages,**kwargs):
+            self.calls.append(kwargs)
+            if kwargs.get("tools"):msg=answer_tool("inspect_tender")
+            else:
+                assert kwargs.get("response_schema")
+                msg={"content":'{"selected_evidence_ids":[]}' if self.valid and len(self.calls)==3 else '{"selected_evidence_ids":["invented"]}'}
+            return Completion(model,msg,"stop",{"prompt_tokens":20,"completion_tokens":10,"total_tokens":30},0.,.01,"test")
+    for valid in (True,False):
+        client=StrictProvider(valid)
+        report=BoundedOrchestrator(client,limits=AgentLimits(max_actions=1,max_completions=4)).run(tender(),FREE_MODELS[0])
+        assert len(client.calls)==3 and report["final_format_retries"]==1
+        assert all(c["tools"] is None for c in client.calls[1:])
+        assert report["executed_tool_calls"]==1
+        assert report["status"]==("completed" if valid else "invalid_final_json")
+        if not valid:assert report["facts_model_proposed"] is None
+
+
+def test_strict_final_no_extra_completion_beyond_budget(monkeypatch):
+    monkeypatch.setattr("agent.orchestrator.evidence_options",lambda *a,**k:{})
+    class StrictProvider:
+        supports_finalization=True
+        supports_response_schema=True
+        def __init__(self):self.calls=0
+        def complete(self,model,messages,**kwargs):
+            self.calls+=1
+            msg=answer_tool("inspect_tender") if kwargs.get("tools") else {"content":'{"selected_evidence_ids":["invented"]}'}
+            return Completion(model,msg,"stop",{"prompt_tokens":20,"completion_tokens":10,"total_tokens":30},0.,.01,"test")
+    client=StrictProvider()
+    result=BoundedOrchestrator(client,limits=AgentLimits(max_actions=1,max_completions=2)).run(tender(),FREE_MODELS[0])
+    assert result["status"]=="invalid_final_json" and client.calls==2
+    assert result["final_format_retries"]==0
