@@ -8,7 +8,7 @@ CATEGORIES=('technical','product','quantity','standard','supplier','budget','sch
 TERMS=re.compile(r'insulat|isolador|aislador|izolat|isolator|арматур|изолятор|fitting|hardware|herraje|ferragem|k\s*v\b|k\s*n\b|iec\b|astm|iso\s*\d|quantity|quantidade|cantidad|technical|especifica|supplier|fornecedor|certif|budget|orçamento|presupuesto|retifica|amendment|addendum|สายส่ง|ลูกถ้วย|มาตรฐาน|จำนวน',re.I)
 ANALYSIS_VERSION=3
 TOPICS={
-    'technical':re.compile(r'\b\d+(?:[.,]\d+)?\s*(?:kv|kva|mva|km)\b|red(?:es)? (?:primaria|secundaria)|l[ií]neas? (?:a[eé]rea|de transmisi[oó]n)|distribution network|subestaci[oó]n|electricidad domiciliaria',re.I),
+    'technical':re.compile(r'\b\d+(?:[.,]\d+)?\s*(?:kv|kva|mva|km|hz)\b|\b(?:AAAC|ACSR|AAC)\b|red(?:es)? (?:primaria|secundaria)|l[ií]neas? (?:a[eé]rea|de transmisi[oó]n)|distribution network|subestaci[oó]n|electricidad domiciliaria',re.I),
     'product':re.compile(r'aislador\w*|insulator\w*|herraje\w*|crucet\w*|pararrayo\w*|conductores? (?:de|tipo)|postes? de|recloser',re.I),
     'quantity':re.compile(r'metrados?\s+(?:total|de obra)|\b\d+(?:[.,]\d+)?\s*(?:unidades?|piezas?|postes?|aisladores?|und\.)',re.I),
     'budget':re.compile(r'(?:s/\.?|usd|pen|r\$)\s*[\d,.]+|valor referencial|presupuesto de obra|budget amount',re.I),
@@ -119,7 +119,11 @@ def original_findings(documents, *, limit=12, retrieval=None):
             if not 12<=len(quote)<=600 or TEMPLATE.search(quote) or normalize(quote) in seen:
                 continue
             topic=next((key for key,pattern in TOPICS.items() if pattern.search(quote)),None)
-            if not topic or any(f['category']==topic and f['page']==passage['page'] and f['sha256']==passage['sha256'] for f in findings):
+            if not topic:
+                continue
+            matching=sum(f['category']==topic and f['page']==passage['page'] and f['sha256']==passage['sha256']
+                         for f in findings)
+            if matching>=(3 if topic=='technical' else 1):
                 continue
             findings.append(_finding(passage,topic,quote,quote,original_only=True))
             seen.add(normalize(quote))

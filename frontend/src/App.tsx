@@ -45,11 +45,22 @@ const LABELS: Record<View,{title:string;desc:string}> = {
 }
 
 function displayCard(row:RecordRow|undefined,language:Language):PresentationRu|undefined {
-  if(language==='ru')return row?.presentation_ru?.title_ru?row.presentation_ru:undefined
+  const ru=row?.presentation_ru
+  const notice=ru?.display_translations?.notice?.[language]
+  if(language==='ru'){
+    if(ru?.title_ru)return ru
+    return notice?.description||notice?.title?{title_ru:notice.title||'',description_ru:notice.description||'',summary_ru:'',relevance_ru:''}:undefined
+  }
   const en=row?.presentation_en
-  if(!en)return undefined
+  if(!en)return notice?.description||notice?.title?{title_ru:notice.title||'',description_ru:notice.description||'',summary_ru:'',relevance_ru:''}:undefined
   return {title_ru:en.title_en,description_ru:en.description_en,summary_ru:en.summary_en,relevance_ru:en.relevance_en,
           technical_analysis:en.technical_analysis?{...en.technical_analysis,findings:en.technical_analysis.findings.map(f=>({...f,value_ru:f.value_en}))}:undefined}
+}
+const SCOPE_EXPLANATIONS:Record<string,string> = {
+  direct:'Предмет закупки соответствует профилю ЛЭП или комплектующих.',
+  adjacent:'Смежный проект электросетей. Проверьте, предусмотрены ли воздушные линии, изоляторы или линейная арматура.',
+  out_of_scope:'В доступных сведениях нет работ или поставок в рамках профиля ЛЭП.',
+  review:'По доступным сведениям пока нельзя определить, подходит ли закупка по профилю ЛЭП.',
 }
 function tag(status?:string, decision?:string) {
   const name = status || decision || 'unknown'
@@ -244,9 +255,9 @@ export default function App() {
   const freeTranslation=keys.OPENROUTER_API_KEY===true
   const rowPresentation=selected?.result.row.presentation_ru
   const needsOverview=freeTranslation&&selected?.result.row.record_type==='tender'
-    &&(!rowPresentation?.title_ru||!selected?.result.row.presentation_en?.title_en)
+    &&(!rowPresentation?.display_translations||!rowPresentation.title_ru||!selected?.result.row.presentation_en?.title_en)
   const needsInsights=preparedDocs?.some(d=>d.has_extracted_text&&
-    (rowPresentation?.document_workflow_version!==1||!rowPresentation.technical_analysis?.documents?.includes(d.sha256)))
+    (rowPresentation?.document_workflow_version!==2||!rowPresentation.technical_analysis?.documents?.includes(d.sha256)))
   const needsTranslation=freeTranslation&&preparedDocs?.some(d=>d.has_extracted_text&&
     (d.translation_status!=='completed_unverified'||d.translation_status_en!=='completed_unverified'))
   const needsOpenAI=autoPaid&&preparedDocs?.some(d=>d.has_extracted_text)&&
@@ -308,9 +319,17 @@ export default function App() {
   },[lastCardJob?.id,lastCardJob?.status,selectedId])
   const selectedDisplay=displayCard(selected?.result.row,language)
   const technicalAnalysis=selectedDisplay?.technical_analysis||rowPresentation?.technical_analysis
-  const technicalOriginalFallback=language==='en'&&!selectedDisplay?.technical_analysis
   const documentAssessment=rowPresentation?.document_assessment
   const documentOverviewCurrent=!rowPresentation?.document_context_hash||rowPresentation.document_context_hash===rowPresentation.document_overview_hash
+  const cardTranslations=rowPresentation?.display_translations
+  const translatedNotice=cardTranslations?.notice?.[language]
+  const originalDescription=selected?.result.row.description
+  const modelDescription=selectedDisplay?.description_ru
+  const usableModelDescription=modelDescription&&modelDescription!==originalDescription?modelDescription:undefined
+  const useDocumentDescription=!!rowPresentation?.document_overview_hash&&documentOverviewCurrent&&!!usableModelDescription&&
+    !!selectedDisplay?.summary_ru&&(!translatedNotice?.description||(originalDescription?.length||0)<120)
+  const translatedDescription=useDocumentDescription?usableModelDescription:translatedNotice?.description||usableModelDescription
+  const scopeExplanation=t(SCOPE_EXPLANATIONS[selected?.result.row.commercial_scope||'review']||SCOPE_EXPLANATIONS.review)
   const selectedOfficialUrl=selected?.result.row.official_page_url||selected?.result.row.official_url
   const toggleAutomaticOpenAI=(enabled:boolean)=>{
     if(enabled&&!window.confirm(t('Разрешить автоматический OpenAI после обработки документов? Общий резерв $5, до $0,05 на закупку.')))return
@@ -608,10 +627,12 @@ export default function App() {
             </details>}
             {!selectedDisplay&&!showOriginal&&<p className="quiet">{t(language==='en'?'Английский обзор пока не готов.':'Русский обзор пока не готов.')}</p>}
             {translationFailed&&needsTranslation&&!cardRunning&&<p className="quiet">{t('Сервис перевода не завершил работу. Обновление карточки продолжит перевод с сохранённого места.')}</p>}
-            {!showOriginal&&selectedDisplay&&documentOverviewCurrent&&<><h3>{t("AI-резюме")}</h3><p>{selectedDisplay.summary_ru}</p><h3>{t("Коммерческая релевантность")}</h3><p>{selectedDisplay.relevance_ru}</p><p className="quiet">{t("Машинный перевод и резюме; не подтверждают сроки или Active.")}</p></>}
+            {!showOriginal&&selectedDisplay?.summary_ru&&documentOverviewCurrent&&<><h3>{t("AI-резюме")}</h3><p>{selectedDisplay.summary_ru}</p></>}
+            <h3>{t("Коммерческая релевантность")}</h3>
+            <p>{!showOriginal&&documentOverviewCurrent&&selectedDisplay?.relevance_ru||scopeExplanation}</p>
             {!showOriginal&&documentAssessment?.level&&<details>
               <summary>{t(documentAssessment.translation_only?'Оценка по машинному переводу · требуется сверка':'В оценке учтён документ')} · {t('Страница')} {documentAssessment.page}</summary>
-              {documentAssessment.quote&&<p>{documentAssessment.quote}</p>}
+              {documentAssessment.quote&&<p>{cardTranslations?.snippets?.[documentAssessment.quote]?.[language]||documentAssessment.quote}</p>}
               {documentAssessment.url?<a href={documentAssessment.url} target="_blank" rel="noreferrer">{t('Оригинальный документ')}</a>:
                 documentAssessment.sha256&&<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+documentAssessment.sha256+'/original'} download>{t('Скачать оригинал')}</a>}
             </details>}
@@ -634,13 +655,22 @@ export default function App() {
               <div><div className="meta-label">{t("Последнее наблюдение")}</div>
                 <div className="meta-value">{date(selected.result.row.last_seen)}</div></div>
             </div>
-            <p className="meta-value" style={{marginTop:17}}>{showOriginal||!selectedDisplay?(selected.result.row.description||t('Дополнительное описание отсутствует.')):selectedDisplay.description_ru}</p>
+            {!showOriginal&&originalDescription&&!translatedDescription&&<p className="quiet" style={{marginTop:17}}>{t('Перевод описания пока недоступен. Показан оригинал.')}</p>}
+            {!showOriginal&&!useDocumentDescription&&translatedNotice?.method==='structured_summary'&&<p className="quiet" style={{marginTop:17}}>{t('Разбор исходного объявления')}</p>}
+            <p className="meta-value" style={{marginTop:17}}>{(!showOriginal&&translatedDescription)||originalDescription||t('Дополнительное описание отсутствует.')}</p>
             {selected.result.row.sales_reason&&showOriginal&&<div className="note">{selected.result.row.sales_reason}</div>}
             {!showOriginal&&technicalAnalysis&&<div className="detail-section"><h3>{t("Технический анализ документов")}</h3>
               <p className="quiet">{t("Прочитано страниц:")} {technicalAnalysis.coverage.pages_readable} {t("из")} {technicalAnalysis.coverage.pages_total}{t(". Проанализировано фрагментов:")} {technicalAnalysis.coverage.passages_analyzed}. {technicalAnalysis.coverage.limited_coverage?t('Анализ ограничен выбранными фрагментами.'):''}</p>
-              {technicalAnalysis.findings.map((f,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения'),contact:t('Контакт из документа')} as Record<string,string>)[f.category]||t('Требование')}</strong><p>{technicalOriginalFallback?f.quote:f.value_ru}</p><details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p>
+              {technicalAnalysis.findings.map((f,i)=>{
+                const hasInterpretation=language==='ru'&&!f.original_only||language==='en'&&!!selectedDisplay?.technical_analysis&&f.value_ru!==f.quote
+                const snippet=cardTranslations?.snippets?.[f.quote]?.[language]
+                const translation=f.category==='contact'?f.value_ru:(f.original_only&&snippet)||(hasInterpretation&&f.value_ru)||snippet
+                return <div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения'),contact:t('Контакт из документа')} as Record<string,string>)[f.category]||t('Требование')}</strong>
+                {translation?<p>{translation}</p>:<p className="quiet">{t('Перевод фрагмента пока недоступен.')}</p>}
+                <details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p>
                 {f.manual_upload&&f.sha256?<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+f.sha256+'/original'} download>{t('Загружено вручную')} · {t('Скачать оригинал')}</a>:
-                  f.url&&<a href={f.url} target="_blank" rel="noreferrer">{t("Оригинальный документ")}</a>}</details></div></div>)}
+                  f.url&&<a href={f.url} target="_blank" rel="noreferrer">{t("Оригинальный документ")}</a>}</details></div></div>
+              })}
               {!technicalAnalysis.findings.length&&<p className="quiet">{t("Подтверждённые цитатами технические сведения пока не найдены.")}</p>}
               <p className="quiet">{t("Интерпретация AI требует проверки; каталог продукции не подключён.")}</p></div>}
             {selected.result.row.record_type==="tender"&&<div className="note">{selected.result.row.deadline_current_verified?t("Актуальный срок подачи подтверждён."):selected.result.row.bid_deadline||selected.result.row.deadline_display_date||selected.docs?.document_schedule?.candidate?t("Дата подачи найдена; возможные последующие изменения не подтверждены."):selected.result.row.deadline_last_review_at?t("Не удалось подтвердить срок подачи."):t("Актуальность срока ещё не проверена.")}</div>}

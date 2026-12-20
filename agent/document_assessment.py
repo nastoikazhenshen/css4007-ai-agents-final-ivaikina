@@ -7,7 +7,7 @@ from agent.document_workbench import stored_translation
 from integration.sales_priority import scope_match
 
 
-WORKFLOW_VERSION = 1
+WORKFLOW_VERSION = 2
 MATCH_LEVEL = {'direct': 2, 'adjacent': 1}
 
 
