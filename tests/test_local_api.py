@@ -7,7 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -64,6 +64,49 @@ def test_missing_database_is_not_seeded(tmp_path, monkeypatch):
     assert client.get("/api/v1/dashboard/summary").json()["tenders"] == 0
     assert client.get("/api/v1/tenders").json()["items"] == []
     assert not target.exists()
+
+
+def test_current_official_notice_upgrades_ais_relevance_in_list_and_card(tmp_path, monkeypatch):
+    from agent.card_presentation import revision
+    from agent.notice_details import world_bank_url
+
+    database = tmp_path / 'registry.sqlite3'
+    monkeypatch.setattr(module, 'DB_PATH', database)
+    run = json.loads((ROOT / 'collectors/fixtures/runs/tr_world_bank.json').read_text(encoding='utf-8'))
+    notice = run['tenders'][0]
+    notice.update(source_tender_id='OP00486054', title_original='400/154/33 kV Bayramiç Havza Substation',
+                  description_original='Invitation for bids for the substation.',
+                  tender_url='https://projects.worldbank.org/en/projects-operations/procurement-detail/OP00486054')
+    url, identifier = world_bank_url(run['source_id'], notice['tender_url'], notice['source_tender_id'])
+    with UnifiedRegistry(database) as registry:
+        assert registry.ingest_run(run, now=NOW)['valid'] == 1
+        original = registry.inventory(now=NOW)[0]
+        assert original['commercial_scope'] == 'review'
+        record_id = original['record_id']
+        source_revision = revision(registry.db, original)
+        details = {'text': 'The contract covers the 400/154/33 kV Bayramiç Havza air-insulated substation. '
+                           'The works include design and construction of the 400/154/33 kV Bayramiç Havza substation.',
+                   'url': url, 'identifier': identifier, 'source_revision': source_revision}
+        for offset, changed in enumerate(({'source_revision': 'stale'}, {'identifier': 'OP00999999'},
+                                          {'url': 'https://unapproved.example/notice'})):
+            registry.store_research(record_id, 'official_notice_details', 'observed', {**details, **changed}, [],
+                                    now=NOW + timedelta(seconds=offset))
+            assert registry.inventory(now=NOW)[0]['commercial_scope'] == 'review'
+        registry.store_research(record_id, 'official_notice_details', 'observed', details, [],
+                                now=NOW + timedelta(seconds=3))
+        assert registry.inventory(now=NOW)[0]['description'] == original['description']
+
+    client = TestClient(module.app)
+    listing = client.get('/api/v1/tenders').json()['items'][0]
+    card = client.get('/api/v1/tenders/' + record_id).json()['row']
+    for row in (listing, card):
+        assert row['commercial_scope'] == 'adjacent'
+        assert row['commercial_category'] == 'ais_substation'
+        assert row['sales_status'] == 'deadline_review'
+        assert row['central_decision'] == original['central_decision']
+        assert row['bid_deadline'] == original['bid_deadline']
+        assert row['contacts'] == original['contacts']
+    assert card['description'] == details['text']
 
 
 def test_openrouter_probe_checks_translation_and_never_calls_without_key(live_client,monkeypatch):

@@ -67,7 +67,7 @@ const SCOPE_EXPLANATIONS:Record<string,string> = {
 }
 const RELEVANCE_EVIDENCE_LABELS:Record<string,string> = {
   overhead_line:'Работы на воздушной ЛЭП', grid_project:'Работы на электросетях',
-  insulators:'Изоляторы', line_fittings:'Линейная арматура',
+  insulators:'Изоляторы', line_fittings:'Линейная арматура', ais_substation:'Работы на подстанции AIS',
 }
 
 function relevanceEvidence(assessment:PresentationRu['document_assessment']){
@@ -87,9 +87,11 @@ function CommercialRelevance({row,docs,language,sourceUrl,showOriginal}:{
   const readable=assessment?.pages_readable ?? presentation?.technical_analysis?.coverage.pages_readable ?? 0
   const total=assessment?.pages_total ?? presentation?.technical_analysis?.coverage.pages_total ?? 0
   const scope=row.commercial_scope||'review'
+  const aisProject=scope==='adjacent'&&row.commercial_category==='ais_substation'
   return <div className="detail-section">
     <h3>{t('Коммерческая релевантность')}</h3>
-    <p>{t(SCOPE_EXPLANATIONS[scope]||SCOPE_EXPLANATIONS.review)}</p>
+    <p>{t(aisProject?'Релевантный сетевой проект. В закупку входят работы на высоковольтной подстанции с воздушной изоляцией (AIS).':
+      SCOPE_EXPLANATIONS[scope]||SCOPE_EXPLANATIONS.review)}</p>
     {!evidence.length&&sourceUrl&&<p><a href={sourceUrl} target="_blank" rel="noreferrer">{t('Объявление, использованное для оценки')}</a></p>}
     {evidence.map((item,i)=>{
       const original=item.quote
@@ -460,7 +462,9 @@ export default function App() {
           <td className="numeric">{['planned_project','reported_plan','quarantine_plan'].includes(row.record_type) ? (row.planned_completion_text||t('Закупка не объявлена')) : date(row.deadline_display_date||row.bid_deadline)}{row.record_type==='tender'&&row.deadline_display_time&&<div className="tiny">{row.deadline_display_time} {row.deadline_display_timezone||t('зона не указана')}</div>}
             {row.deadline_display_elapsed&&<div className="pill red">{t('Срок прошёл')}</div>}
             {row.deadline_display_status==='document_date_current_unverified'&&<div className="tiny">{t('Дата из документа · актуальность не подтверждена')}</div>}</td>
-          <td>{tag(row.sales_status||row.pipeline_bucket,row.central_decision)}{row.commercial_scope&&SCOPE_LABEL[row.commercial_scope]&&<div className="tiny">{t(SCOPE_LABEL[row.commercial_scope])}</div>}{row.shortlisted&&<div className="tiny">{t("Выбрана вручную")}</div>}{row.viewed_at&&<div className="tiny">{t("Просмотрена")}</div>}</td>
+          <td>{tag(row.sales_status||row.pipeline_bucket,row.central_decision)}{row.commercial_scope&&SCOPE_LABEL[row.commercial_scope]&&<div className="tiny">
+            {t(row.commercial_scope==='adjacent'&&row.commercial_category==='ais_substation'?'Релевантный сетевой проект':SCOPE_LABEL[row.commercial_scope])}
+          </div>}{row.shortlisted&&<div className="tiny">{t("Выбрана вручную")}</div>}{row.viewed_at&&<div className="tiny">{t("Просмотрена")}</div>}</td>
           <td>{row.contact_verified?<span className="pill green"><CheckCircle2 size={12}/> {t("Проверен")}</span>
             :<span className="quiet">{t("Не подтверждён")}</span>}</td>
           <td><button className="btn small" title={t("Открыть карточку")} onClick={()=>openDetail(row)}><ChevronRight size={14}/></button></td>
