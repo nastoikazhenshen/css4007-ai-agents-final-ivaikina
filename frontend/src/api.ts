@@ -45,7 +45,7 @@ export type Documents = {auto_prepare?:boolean;document_schedule?:DocumentSchedu
   local_prepared:DocumentInfo[];uploaded_deadline?:DocumentDate|null;uploaded_deadline_conflicting?:boolean;
   calendar_reference?:{source_url:string;page:number;original_excerpt:string}|null}
 export type DocumentText = {data:{pages:Array<{page:number;locator?:string;text?:string;translation?:string;original?:string;
-  method?:string;status?:string;needs_review?:boolean}>;status?:string;quality_warnings?:unknown[]};
+  method?:string;status?:string;needs_review?:boolean}>;status?:string;quality_warnings?:unknown[];interrupted_by_error?:string|null};
   machine_translation_unverified:boolean}
 
 export async function api<T>(path:string,init?:RequestInit):Promise<T>{

@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from agent.openai_provider import MODEL, ProviderError
-from agent.release_paid import ReleasePaidProvider, paid_snapshot, safe_model_trace
+from agent.release_paid import DOCUMENT_TRANSLATION_LIMIT, TENDER_LIMIT, ReleasePaidProvider, paid_snapshot, safe_model_trace
 
 
 def test_explicit_authorization_and_shared_cap(tmp_path):
@@ -65,6 +65,20 @@ def test_durable_usage_and_shared_fail_closed(tmp_path,monkeypatch):
     assert not paid_snapshot(path)['all_usage_measured']
     with pytest.raises(ProviderError,match='paid_budget_stopped'):
         a.complete(MODEL,[{'role':'user','content':'OK'}],max_tokens=64)
+
+
+def test_document_translation_after_card_budget_uses_same_reservations(tmp_path):
+    path=tmp_path/'paid.sqlite3'
+    for limit,new_reservation in ((TENDER_LIMIT,'0.05'),(DOCUMENT_TRANSLATION_LIMIT,'0.05')):
+        provider=ReleasePaidProvider(path,authorize_paid=True,record_id='tender_a',record_limit=limit)
+        provider.budget.reserve(Decimal(new_reservation))
+        with pytest.raises(ProviderError,match='paid_tender_budget_exhausted'):
+            provider.budget.reserve(Decimal('0.000001'))
+        provider.budget.db.close()
+    snapshot=paid_snapshot(path,record_id='tender_a')
+    assert snapshot['per_tender_limit_usd']==0.05
+    assert snapshot['document_translation_limit_usd']==snapshot['tender_reserved_usd']==0.10
+    assert snapshot['remaining_reserved_budget_usd']==4.90
 
 
 def test_trace_preserves_actual_tool_and_verifier_separation():

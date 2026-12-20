@@ -1060,6 +1060,34 @@ def test_existing_ocr_document_exposes_schedule_without_paid_job(live_client):
     assert client.get('/api/v1/jobs').json()==[]
 
 
+def test_retrieved_deadline_is_rechecked_on_its_original_pdf_page(live_client,tmp_path):
+    import fitz
+    from agent.card_presentation import revision, store
+    from agent.document_workbench import prepare_pdf, store_tender_binding
+
+    client,rid,db_path,root=live_client
+    url='https://www.plnbatam.com/official-bid-document.pdf'
+    source=tmp_path/'notice.pdf'
+    quote='Bid submission deadline: 22 January 2030 at 12:00.'
+    with fitz.open() as pdf:
+        pdf.new_page().insert_text((40,50),'Invitation to bid for construction of a power line.')
+        pdf.new_page().insert_text((40,50),quote)
+        pdf.save(source)
+    original,bundle=prepare_pdf(source,root,max_pages=1)
+    store_tender_binding(bundle,rid,url)
+    findings=[{'category':'schedule','quote_matched':True,'sha256':bundle.name,'url':url,'page':2,'quote':quote},
+              {'category':'schedule','quote_matched':True,'sha256':bundle.name,'url':url,'page':2,
+               'quote':'Bid submission deadline: 30 January 2030 at 12:00.'}]
+    with UnifiedRegistry(db_path) as db:
+        row=db.inventory(record_ids=(rid,))[0]
+        store(db.db,row,revision(db.db,row),{'technical_analysis':{'findings':findings}})
+    base=f'/api/v1/tenders/{rid}'
+    result=client.get(base+'/documents').json()['document_schedule']
+    assert original['pages_processed']==1 and result['candidate']['page']==2
+    assert result['candidate']['deadline_date_proposed']=='2030-01-22'
+    assert not result['conflicting'] and not client.get(base).json()['row']['deadline_current_verified']
+
+
 def test_document_filter_precedes_pagination(monkeypatch):
     rows = [{"record_id": f"tender_{i:024x}", "record_type": "tender",
              "country": "BR", "title_original": f"Notice {i}", "docs_count": i % 2,

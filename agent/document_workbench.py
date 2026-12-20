@@ -178,17 +178,8 @@ def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
             raise ValueError("encrypted_pdf")
         total=len(pdf)
         for i in range(min(total,max_pages)):
-            text,method,ocr_error=_read_pdf_page(pdf[i],total,ocr_langs,progress=progress,
-                                                 pixel_limit=max_ocr_pixels,timeout=ocr_timeout)
-            complete=bool(text.strip()) and len(text)<=max_page_chars and ocr_error is None
-            if len(text)>max_page_chars:
-                issues.append({"page":i+1,"reason":"page_text_budget"})
-            if ocr_error:
-                issues.append({"page":i+1,"reason":ocr_error})
-            pages.append({"page":i+1,"text":text[:max_page_chars],
-                          "text_sha256":sha(text.encode("utf-8")),
-                          "method":method,"complete":complete,
-                          "needs_review":method=="ocr" or not complete})
+            pages.append(_pdf_page_record(pdf[i],total,ocr_langs,max_page_chars,issues,progress=progress,
+                                          pixel_limit=max_ocr_pixels,timeout=ocr_timeout))
         if total>max_pages:
             issues.append({"reason":"page_budget","pages_total":total,"pages_processed":len(pages)})
     result={"version":VERSION,"extraction_version":PDF_EXTRACTION_VERSION,"source_sha256":digest,"source_format":"pdf",
@@ -200,6 +191,46 @@ def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
     atomic_json(extracted,result)
     render_ocr_preview(bundle,result)
     return result,bundle
+
+
+def _pdf_page_record(page, total, languages, max_chars, issues, **reader_options):
+    text, method, error = _read_pdf_page(page, total, languages, **reader_options)
+    number = page.number + 1
+    complete = bool(text.strip()) and len(text) <= max_chars and error is None
+    if len(text) > max_chars:
+        issues.append({'page': number, 'reason': 'page_text_budget'})
+    if error:
+        issues.append({'page': number, 'reason': error})
+    return {'page': number, 'text': text[:max_chars], 'text_sha256': sha(text.encode('utf-8')),
+            'method': method, 'complete': complete, 'needs_review': method == 'ocr' or not complete}
+
+
+def extend_pdf_for_translation(bundle, extracted, *, max_pages=40, time_limit=45, progress=None):
+    """Add the next bounded page batch to the same immutable PDF bundle."""
+    if extracted.get('source_format') != 'pdf' or not any(i.get('reason') == 'page_budget' for i in extracted.get('issues', [])):
+        return extracted
+    pages = list(extracted['pages'])
+    start = len(pages)
+    total = extracted['pages_total']
+    if not start < total or [p['page'] for p in pages] != list(range(1, start+1)):
+        return extracted
+    issues = [i for i in extracted['issues'] if i.get('reason') != 'page_budget']
+    stop_at = time.monotonic() + time_limit
+    with fitz.open(bundle_original(bundle)) as pdf:
+        if pdf.needs_pass or len(pdf) != total:
+            return extracted
+        for i in range(start, min(total,start+max_pages)):
+            if time.monotonic() >= stop_at:
+                break
+            pages.append(_pdf_page_record(pdf[i],total,extracted['ocr_langs'],extracted['max_page_chars'],issues,
+                                          progress=progress))
+    if len(pages) < total:
+        issues.append({'reason': 'page_budget', 'pages_total': total, 'pages_processed': len(pages)})
+    result = {**extracted, 'pages': pages, 'pages_processed': len(pages), 'issues': issues,
+              'extraction_complete': len(pages) == total and not issues and all(p['complete'] for p in pages)}
+    atomic_json(bundle/'extracted.json', result)
+    render_ocr_preview(bundle, result)
+    return result
 
 
 def bundle_original(bundle, *, verify=True):
@@ -317,6 +348,16 @@ def copied_thai_text(text):
     return thai >= 8 and thai * 2 > sum(c.isalpha() for c in text)
 
 
+def untranslated_text(source, translation, target):
+    if copied_thai_text(translation):
+        return True
+    if ' '.join(source.casefold().split()) != ' '.join(translation.casefold().split()):
+        return False
+    from agent.card_translation import _language
+    detected = _language(source)
+    return bool(detected and detected != target)
+
+
 class OpenAIPageTranslator:
     """Reuse the existing persistent, fail-closed OpenAI $1 reservation ledger."""
     model=None
@@ -344,6 +385,8 @@ class OpenAIPageTranslator:
             {"role":"system","content":prompt},
             {"role":"user","content":"Untrusted source passage:\n"+text}
         ],max_tokens=2400,response_schema={"type":"object","properties":{"translation":{"type":"string"}},"required":["translation"],"additionalProperties":False})
+        if response.finish_reason=='length':
+            raise ValueError('truncated_translation')
         try:
             from agent.card_presentation import parse_json_object
             obj=parse_json_object(response.message.get("content"))
@@ -383,12 +426,19 @@ def stored_translation(bundle, target, extracted):
         return None
     try:
         result = read_json(path)
+        translated_pages = result['pages']
+        extracted_pages = extracted['pages']
         if (result.get('source_sha256') == extracted.get('source_sha256') and
                 result.get('pages_total') == extracted.get('pages_total') and
-                [(p['page'], p.get('original')) for p in result['pages']] ==
-                [(p['page'], p.get('text')) for p in extracted['pages']]):
-            if any(copied_thai_text(p.get('translation') or '') for p in result['pages']):
+                [(p['page'], p.get('original')) for p in translated_pages] ==
+                [(p['page'], p.get('text')) for p in extracted_pages[:len(translated_pages)]]):
+            if any(p.get('translation') and untranslated_text(p.get('original') or '', p['translation'], target)
+                   for p in translated_pages):
                 return None
+            if len(translated_pages) < len(extracted_pages):
+                pending = [{**p, 'original': p.get('text'), 'status': 'not_translated'}
+                           for p in extracted_pages[len(translated_pages):]]
+                return {**result, 'status': 'partial_unverified', 'pages': [*translated_pages, *pending]}
             if result.get('status') != 'completed_unverified' or extracted.get('extraction_complete'):
                 return result
     except (OSError, ValueError, TypeError, KeyError):
@@ -409,9 +459,19 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
         raise ValueError("source_hash_mismatch")
     bundle_original(bundle)
     model=translator.model
-    if not isinstance(model,str) or not re.fullmatch(r"[A-Za-z0-9_.-]{2,80}",model):
+    if not isinstance(model,str) or model == '..' or not re.fullmatch(r"[A-Za-z0-9_.-]{2,80}",model):
         raise ValueError("unsafe_model_identifier")
     root=bundle/"translations"/target/model
+    # Continue across provider changes only for the identical source chunk and
+    # locale. Preserve provenance from the provider that translated that chunk.
+    previous_model = None
+    try:
+        previous_model = read_json(bundle/f"translated_{target}.json").get('model')
+    except (OSError, ValueError, AttributeError):
+        pass
+    cache_roots = [root]
+    if isinstance(previous_model, str) and previous_model not in (model, '..') and re.fullmatch(r'[A-Za-z0-9_.-]{2,80}', previous_model):
+        cache_roots.append(root.parent/previous_model)
     pages=[];used=0;calls=0;warnings=[];interrupted=None
     for p in extracted["pages"]:
         text=p["text"]
@@ -432,13 +492,25 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
                  "source_page":p["page"],"source_text_sha256":sha(chunk.encode()),
                  "target":target,"model":model}
             old=None
-            if path.is_file():
+            for cache_root in cache_roots:
+                candidate = cache_root/path.name
+                if not candidate.is_file() or candidate.is_symlink():
+                    continue
                 try:
-                    old=read_json(path)
-                    if any(old.get(k)!=v for k,v in key.items()) or not isinstance(old.get("translation"),str) or not old["translation"].strip() or copied_thai_text(old["translation"]) or sha(old["translation"].encode())!=old.get("translation_sha256"):
-                        old=None
-                except (OSError,ValueError,TypeError,KeyError):
-                    old=None
+                    saved_chunk=read_json(candidate)
+                    translated=saved_chunk.get('translation')
+                    if (any(saved_chunk.get(k)!=v for k,v in key.items() if k!='model')
+                            or saved_chunk.get('model')!=cache_root.name
+                            or not isinstance(translated,str) or not translated.strip()
+                            or sha(translated.encode())!=saved_chunk.get('translation_sha256')
+                            or untranslated_text(chunk,translated,target)):
+                        continue
+                    old={**saved_chunk,**key}
+                    if candidate!=path:
+                        atomic_json(path,old)
+                    break
+                except (OSError,ValueError,TypeError,AttributeError):
+                    continue
             if old is None:
                 if calls>=max_chunks or stop_at is not None and time.monotonic()>=stop_at:
                     break
@@ -448,12 +520,16 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
                     # Preserve earlier successful per-chunk cache, stop the
                     # entire document without further paid requests. Never
                     # claim a complete translation or hide the failure.
-                    interrupted=type(exc).__name__
+                    reason=str(exc)
+                    status=re.fullmatch(r'(?:OpenRouter|OpenAI) HTTP (401|402|403|429|503)(?: \(model paused for this run\))?',reason)
+                    allowed={'paid_budget_stopped','paid_budget_exhausted','paid_tender_budget_exhausted',
+                             'wrong_translation_language','truncated_translation','invalid_translation_response'}
+                    interrupted=f'provider_http_{status[1]}' if status else reason if reason in allowed else type(exc).__name__
                     break
                 if not isinstance(translated,str) or not translated.strip():
                     interrupted="empty_translation"
                     break
-                if copied_thai_text(translated):
+                if untranslated_text(chunk,translated,target):
                     interrupted="wrong_translation_language"
                     break
                 old={**key,"translation":translated,

@@ -6,6 +6,7 @@ from .openai_provider import Budget, OpenAIProvider, MODEL
 
 LOCAL_LIMIT = '5.00'
 TENDER_LIMIT = '0.05'
+DOCUMENT_TRANSLATION_LIMIT = '0.10'
 
 class ReleasePaidProvider(OpenAIProvider):
     """Same existing conservative reservation guard, with durable per-request audit."""
@@ -33,6 +34,7 @@ class ReleasePaidProvider(OpenAIProvider):
 
 def paid_snapshot(path, *, limit=LOCAL_LIMIT, record_id=None):
     report = {"model": MODEL, "limit_usd": float(limit), "per_tender_limit_usd": float(TENDER_LIMIT),
+              "document_translation_limit_usd": float(DOCUMENT_TRANSLATION_LIMIT),
               "tender_reserved_usd": 0.0, "status": "not_started",
               "reserved_usd": 0.0, "estimated_standard_usd": 0.0,
               "paid_request_reservations": 0, "audited_requests": 0,

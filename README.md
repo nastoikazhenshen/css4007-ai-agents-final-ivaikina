@@ -1039,6 +1039,8 @@ Use the heart beside a tender or Add to shortlist in its card to put it in the A
 
 Choose **OpenAI analysis** in the card for an explicitly approved paid review. To authorize automatic reviews of newly prepared evidence, enable **Automatically run OpenAI after processing documents** once per browser session. The shared $5 and per-tender $0.05 reservation limits apply. Reopening or uploading an identical document reuses the previous attempt. The AI Tools page can run a free OpenRouter test translation using the local key.
 
+In the reader, choose English or Russian to open or start a free translation of the selected document. **Translate document pages** resumes an incomplete translation. **Translate document with OpenAI** requires separate approval and allows the tender's cumulative reservations to reach $0.10 within the same shared $5 limit. Resuming reuses translated chunks when their original text and target language match. The original document remains available alongside the translation.
+
 
 ## Academic final candidate — TenderScout
 

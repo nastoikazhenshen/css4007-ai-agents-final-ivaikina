@@ -283,6 +283,44 @@ def test_verified_local_tender_binding_is_deduped_and_not_official_amendment_pro
         store_tender_binding(bundle,record,"http://example.com/unsafe")
 
 
+def test_long_pdf_translation_resumes_existing_pages_across_providers(tmp_path):
+    src=pdf_file(tmp_path/"multi-page.pdf",[
+        "La entidad publicara las especificaciones tecnicas para la linea electrica de alta tension.",
+        "Las ofertas se presentan en el portal de adquisiciones antes del cierre del procedimiento.",
+    ])
+    extracted,bundle=prepare_pdf(src,tmp_path/"work",max_pages=1)
+    first=FakeTranslator()
+    first.model='free-example'
+    assert translate_bundle(bundle,first)['status']=='partial_unverified'
+    assert len(first.calls)==1
+    extended=w.extend_pdf_for_translation(bundle,extracted)
+    assert extended['extraction_complete'] and extended['pages_processed']==2
+    preview=w.stored_translation(bundle,'ru',extended)
+    assert [p['status'] for p in preview['pages']]==['translated','not_translated']
+    second=FakeTranslator()
+    second.model='paid-example'
+    result=translate_bundle(bundle,second)
+    assert result['status']=='completed_unverified'
+    assert result['cached_chunks_used']==1 and len(second.calls)==1
+    saved=w.read_json(bundle/'translations'/'ru'/'paid-example'/'00001_0000.json')
+    assert saved['provider']['model']=='free-example'
+    assert second.calls[0][0]==extended['pages'][1]['text']
+
+
+def test_verbatim_spanish_is_not_saved_as_english(tmp_path):
+    text="La entidad contratante publica el procedimiento de contratación pública con las condiciones y los documentos requeridos."
+    src=pdf_file(tmp_path/"spanish.pdf",[text])
+    _,bundle=prepare_pdf(src,tmp_path/"work")
+
+    class CopiesText(FakeTranslator):
+        def translate(self,text,target):
+            return text,{}
+
+    result=translate_bundle(bundle,CopiesText(),target='en')
+    assert result['interrupted_by_error']=='wrong_translation_language'
+    assert result['pages'][0]['translation'] is None
+
+
 def test_ocr_local_preview_escapes_untrusted_pdf_text(tmp_path):
     src=pdf_file(tmp_path/"attack.pdf",["Procurement for 69 kV lines <script>alert(7)</script>"])
     _,bundle=prepare_pdf(src,tmp_path/"work")
