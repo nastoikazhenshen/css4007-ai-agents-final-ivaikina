@@ -23,3 +23,26 @@ def test_cursor_corruption_fails_closed(tmp_path):
     path.parent.mkdir()
     path.write_text('invalid')
     assert reserve_sam_batch(tmp_path,key_available=True)['reason']=='sam_cursor_unavailable'
+
+
+def test_selected_country_does_not_run_other_connectors(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from subprocess import CompletedProcess
+    from scripts import tenderscout_sync
+
+    args = SimpleNamespace(capture_root=tmp_path/'captures',output=tmp_path/'reports',
+                           automatic=True,automatic_country='TH',automatic_lookback_days=2,countries=['ID','US'],
+                           run_dir=[],plan_dir=[])
+    commands = []
+    def run(argv, **kwargs):
+        commands.append(argv)
+        return CompletedProcess(argv, 0, stdout='', stderr='')
+    monkeypatch.setattr(tenderscout_sync.subprocess,'run',run)
+    monkeypatch.setattr(tenderscout_sync,'ingest',lambda args:{})
+    result = tenderscout_sync.collect(args)
+    assert args.countries == ['TH']
+    assert args.lookback_days == 2
+    assert {entry['country'] for entry in result['live_sources']} == {'TH'}
+    assert [argv[argv.index('--source')+1] for argv in commands] == [
+        'th_egp','th_mea','th_world_bank','th_wb_projects',
+    ]

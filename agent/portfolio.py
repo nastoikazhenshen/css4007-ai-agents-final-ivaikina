@@ -50,6 +50,7 @@ def report_row(tender, raw_notice=None):
         if c.get('email') or c.get('name') or c.get('phone'):
             contacts.append({'email':c.get('email'),'name':c.get('name'),
               'phone':c.get('phone'),'verified':c.get('verified') is True,
+              'role':c.get('role'),'evidence_location':c.get('evidence_location'),
               'evidence_url':c.get('evidence_url') or c.get('source_url')})
     return {'record_id':tender.get('record_id') or tender.get('project_key'),
         'opportunity_group_id':group_id,'record_type':'planned_project' if planned else 'tender',

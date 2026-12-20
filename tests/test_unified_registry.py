@@ -22,6 +22,29 @@ def sample():
     return json.loads(FIX.read_text(encoding='utf-8'))
 
 
+@pytest.mark.parametrize(("source","payload","expected"),[
+    ("br_compras",{"source_record":{"idCompra":"16014203000422026"}},
+     "https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/public/compras/acompanhamento-compra?compra=16014203000422026"),
+    ("br_pncp",{"verified_detail":{"linkSistemaOrigem":"https://example.test/untrusted"}},
+     "https://pncp.gov.br/app/editais/00394452000103/2026/24501"),
+])
+def test_brazil_inventory_exposes_public_page_for_existing_api_tender(tmp_path,source,payload,expected):
+    run=sample()
+    api_url="https://pncp.gov.br/api/consulta/v1/orgaos/00394452000103/compras/2026/24501"
+    run.update(source_id=source,country_code="BR")
+    tender=run["tenders"][0]
+    tender.update(country_code="BR",tender_url=api_url,listing_url=api_url,raw_payload=payload)
+    db=UnifiedRegistry(tmp_path/"registry.sqlite3")
+    try:
+        db.ingest_run(run)
+        row,=db.inventory()
+        assert row["official_page_url"]==expected
+        assert row["direct_tender_url"]==api_url
+        assert db.get(row["record_id"])["source"]["tender_url"]==api_url
+    finally:
+        db.close()
+
+
 def fake_future():
     run=sample()
     run['run_id']='future_synthetic_bid_no_email'

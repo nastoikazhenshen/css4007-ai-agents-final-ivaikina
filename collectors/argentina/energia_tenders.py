@@ -15,7 +15,12 @@ def page(body,url):
     return Page([dict(id=url,url=url,body=body)],urljoin(url,nxt[0]) if nxt else None,None)
 
 def parse(config,row,observed):
-    h=html.fromstring(row['body']);main=(h.xpath('//main') or [h])[0];title=text(h.xpath('//h1')[0].text_content());description=text(main.text_content());url=row['url']
+    h=html.fromstring(row['body'])
+    main=(h.xpath('//main') or [h])[0]
+    headings=main.xpath('.//h1') or h.xpath('//h1')
+    title=text(headings[0].text_content())
+    description=text(main.text_content())
+    url=row['url']
     contacts=[]
     for a in main.xpath('.//a[starts-with(@href,"mailto:")]'):
         email=a.get('href')[7:].split('?')[0]

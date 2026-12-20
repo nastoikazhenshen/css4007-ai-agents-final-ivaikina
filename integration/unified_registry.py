@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from integration.collector_to_tender import require_schema, to_tender
 from integration.collector_validation import validate_run
 from integration.deadline_display import deadline_display_fields
+from integration.official_uri import brazil_public_tender_page
 from contracts.validation.validate_tender import semantic_errors
 
 
@@ -423,7 +424,9 @@ class UnifiedRegistry:
         item={'tool':name,'status':status,'facts':facts,'evidence':evidence,
               'model_facts_are_unverified':True}
         key=_sha(item)
-        self.db.execute('INSERT OR IGNORE INTO research VALUES (?,?,?,?,?,?)',
+        self.db.execute('''INSERT INTO research VALUES (?,?,?,?,?,?)
+                        ON CONFLICT(record_id,evidence_hash) DO UPDATE SET researched_at=excluded.researched_at
+                        WHERE excluded.tool_name='document_schedule' ''',
                         (record_id,key,(now or utcnow()).isoformat(),name,status,_json(item)))
         self.db.commit()
         return key
@@ -594,13 +597,18 @@ class UnifiedRegistry:
         now=now or utcnow()
         items=[]
         sql = '''SELECT record_id,kind,source_id,country,first_seen,last_seen,
-                 raw_json,canonical_json,validation_error FROM leads'''
+                 raw_json,canonical_json,validation_error,
+                 (SELECT proposal_json FROM research r WHERE r.record_id=leads.record_id
+                  AND r.tool_name='document_schedule'
+                  AND json_extract(r.proposal_json, '$.facts.source_revision')=leads.revision_hash
+                  ORDER BY r.researched_at DESC, r.rowid DESC LIMIT 1)
+                 FROM leads'''
         params = tuple(record_ids) if record_ids is not None else ()
         if record_ids is not None:
             if not params:return []
             sql += ' WHERE record_id IN (' + ','.join('?' for _ in params) + ')'
         for row in self.db.execute(sql + ' ORDER BY record_id', params):
-            rid,kind,src,country,first,last,raw_text,canon_text,error=row
+            rid,kind,src,country,first,last,raw_text,canon_text,error,schedule_json=row
             raw=json.loads(raw_text) if raw_text else {}
             obj=json.loads(canon_text) if canon_text else {}
             if kind=='tender' and obj:
@@ -620,7 +628,8 @@ class UnifiedRegistry:
                 # A sourced date can be displayed even when canonical
                 # procurement.deadline_date is intentionally still unknown.
                 # Never use display fields for Active eligibility/routing.
-                item.update(deadline_display_fields(item,raw,temporal))
+                schedule = json.loads(schedule_json).get("facts") if schedule_json else None
+                item.update(deadline_display_fields(item, raw, temporal, schedule=schedule, now=now))
                 item['central_decision']=obj['assessment']['decision']
                 from integration.sales_priority import annotate_row
                 annotate_row(item,record=obj,raw=raw,now=now)
@@ -659,6 +668,9 @@ class UnifiedRegistry:
                       'central_decision':None,'opportunity_group_id':'quarantine:'+rid}
             for key in ('official_url','direct_tender_url','official_source_url'):
                 if key in item:item[key]=_public_url(item.get(key))
+            public_page=brazil_public_tender_page(src,item.get('direct_tender_url'),raw)
+            if public_page:
+                item['official_page_url']=public_page
             for contact in item.get('contacts') or []:
                 if isinstance(contact,dict) and 'evidence_url' in contact:
                     contact['evidence_url']=_public_url(contact.get('evidence_url'))

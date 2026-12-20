@@ -7,16 +7,19 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+from difflib import get_close_matches
 from pathlib import Path
 
 import fitz
 
 VERSION="document-workbench-v1"
+PDF_EXTRACTION_VERSION = 3
 PROMPT_VERSION="faithful-page-translation-v1"
 LANGUAGES={"ru":"Russian","en":"English"}
 
@@ -50,20 +53,84 @@ def _ocr(pix,langs,timeout):
         return None,"ocr_timeout"
     except OSError:
         return None,"ocr_unavailable"
+    # Tesseract can exit successfully after silently falling back to English.
+    missing_model=b"Failed loading language" in p.stderr or b"Error opening data file" in p.stderr
     if p.returncode:
-        # Errors may include paths/configuration. Do not leak them into artifacts.
-        return None,"ocr_failed_or_language_unavailable"
-    return p.stdout.decode("utf-8",errors="replace"),None
+        return None,"ocr_language_unavailable" if missing_model else "ocr_process_failed"
+    return p.stdout.decode("utf-8",errors="replace"),"ocr_language_unavailable" if missing_model else None
+
+
+def _large_page_image(page):
+    area = page.rect.get_area()
+    return bool(area and any((fitz.Rect(image['bbox']) & page.rect).get_area() >= area * .28
+                             for image in page.get_image_info()))
+
+
+def _merge_ocr_text(embedded, recognized):
+    """Keep the embedded text and add lines the page image contributed."""
+    original = {' '.join(line.casefold().split()) for line in embedded.splitlines() if line.strip()}
+    if not original:
+        return recognized
+    missing = dict.fromkeys(line.strip() for line in recognized.splitlines()
+                            if line.strip() and ' '.join(line.casefold().split()) not in original)
+    return '\n'.join([embedded.rstrip(), *missing])
+
+
+def _retry_contact_lines(text, pix, langs, timeout):
+    from agent.official_research import CONTACT_ROLE, EMAIL
+
+    lines = text.splitlines()
+    suspect = [i for i, line in enumerate(lines) if CONTACT_ROLE.search(line) and not EMAIL.search(line)
+               and re.search(r'[\w-]+\.[a-z]{2,}\b', line, re.I)]
+    if not suspect or 'eng' not in langs.split('+') or langs == 'eng':
+        return text
+    second, reason = _ocr(pix, 'eng', min(timeout, 8))
+    if reason or not second:
+        return text
+    # Retain the second OCR's literal reading only if the same contact line is
+    # uniquely recognizable. Never manufacture an address from an OCR typo.
+    candidates = [line for line in second.splitlines() if EMAIL.search(line) and CONTACT_ROLE.search(line)]
+    for i in suspect:
+        matches = get_close_matches(lines[i], candidates, n=2, cutoff=.9)
+        if len(matches) == 1:
+            domain = EMAIL.search(matches[0])[0].split('@', 1)[1]
+            if domain.casefold() in lines[i].casefold():
+                lines[i] = matches[0]
+    return '\n'.join(lines)
+
+
+def _read_pdf_page(page, total, langs, *, progress=None, pixel_limit=8_000_000, timeout=20):
+    if progress:
+        progress('extracting', page.number + 1, total)
+    try:
+        text = page.get_text(sort=True)
+        if len(text.strip()) >= 20 and not _large_page_image(page):
+            return text, 'embedded_text', None
+    except (RuntimeError, ValueError):
+        text = ''
+    if progress:
+        progress('ocr', page.number + 1, total)
+    try:
+        scale = min(2.5, math.sqrt(pixel_limit / max(page.rect.get_area(), 1)) * .98)
+        pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False, colorspace=fitz.csGRAY)
+        if pix.width * pix.height > pixel_limit:
+            return text, 'ocr', 'ocr_pixel_budget'
+        recognized, reason = _ocr(pix, langs, timeout)
+        if recognized and recognized.strip():
+            return _merge_ocr_text(text, _retry_contact_lines(recognized, pix, langs, timeout)), 'ocr', reason
+        return text, 'ocr', reason or 'ocr_no_text'
+    except (RuntimeError, ValueError, MemoryError):
+        return text, 'ocr', 'render_failed'
 
 
 def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
-                max_document_bytes=32_000_000,max_page_chars=12000,
-                max_ocr_pixels=8_000_000,ocr_timeout=20,force=False,progress=None):
-    """Scan original PDF, OCR textless pages only; preserve page hashes and issues."""
+                max_document_bytes=32_000_000,max_page_chars=50000,
+                max_ocr_pixels=8_000_000,ocr_timeout=20,force=False,progress=None,retry_ocr=False):
+    """Extract native text and recognize scanned content, including mixed pages."""
     source=Path(source)
     if not source.is_file() or source.is_symlink():
         raise ValueError("source_must_be_regular_file")
-    if max_pages<1 or max_pages>100 or not 100<=max_page_chars<=50000:
+    if max_pages<1 or max_pages>100 or not 100<=max_page_chars<=50000 or max_ocr_pixels < 1:
         raise ValueError("invalid_page_budget")
     if not re.fullmatch(r"[a-z]{3}(?:\+[a-z]{3}){0,8}",ocr_langs):
         raise ValueError("invalid_ocr_languages")
@@ -89,9 +156,12 @@ def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
     extracted=bundle/"extracted.json"
     if extracted.is_file() and not force:
         old=read_json(extracted)
-        config={"version":VERSION,"source_sha256":digest,"ocr_langs":ocr_langs,
+        config={"version":VERSION,"extraction_version":PDF_EXTRACTION_VERSION,"source_sha256":digest,"ocr_langs":ocr_langs,
                 "max_pages":max_pages,"max_page_chars":max_page_chars}
-        if all(old.get(k)==v for k,v in config.items()):
+        retryable={"ocr_unavailable","ocr_failed_or_language_unavailable","ocr_language_unavailable",
+                   "ocr_process_failed","tesseract_not_installed","ocr_timeout"}
+        failed_ocr=retry_ocr and any(issue.get("reason") in retryable for issue in old.get("issues", []))
+        if not failed_ocr and all(old.get(k)==v for k,v in config.items()):
             if progress:progress("cached",old.get("pages_processed",0),old.get("pages_total",0))
             if not (bundle/"ocr_preview.html").exists():
                 render_ocr_preview(bundle,old)
@@ -107,30 +177,8 @@ def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
             raise ValueError("encrypted_pdf")
         total=len(pdf)
         for i in range(min(total,max_pages)):
-            page=pdf[i]
-            if progress:progress("extracting",i+1,total)
-            try:
-                text=page.get_text(sort=True)
-            except (RuntimeError,ValueError):
-                text=""
-                issues.append({"page":i+1,"reason":"text_extraction_failed"})
-            method="embedded_text"
-            ocr_error=None
-            if len(text.strip())<20:
-                method="ocr"
-                if progress:progress("ocr",i+1,total)
-                try:
-                    pix=page.get_pixmap(matrix=fitz.Matrix(2,2),alpha=False)
-                    if pix.width*pix.height>max_ocr_pixels:
-                        ocr_error="ocr_pixel_budget"
-                    else:
-                        candidate,ocr_error=_ocr(pix,ocr_langs,ocr_timeout)
-                        if candidate is not None:
-                            text=candidate
-                except (RuntimeError,ValueError,MemoryError):
-                    ocr_error="render_failed"
-                if not text.strip() and not ocr_error:
-                    ocr_error="ocr_no_text"
+            text,method,ocr_error=_read_pdf_page(pdf[i],total,ocr_langs,progress=progress,
+                                                 pixel_limit=max_ocr_pixels,timeout=ocr_timeout)
             complete=bool(text.strip()) and len(text)<=max_page_chars and ocr_error is None
             if len(text)>max_page_chars:
                 issues.append({"page":i+1,"reason":"page_text_budget"})
@@ -142,7 +190,7 @@ def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
                           "needs_review":method=="ocr" or not complete})
         if total>max_pages:
             issues.append({"reason":"page_budget","pages_total":total,"pages_processed":len(pages)})
-    result={"version":VERSION,"source_sha256":digest,"source_format":"pdf",
+    result={"version":VERSION,"extraction_version":PDF_EXTRACTION_VERSION,"source_sha256":digest,"source_format":"pdf",
             "original_filename":source.name,"original_file":"original.pdf",
             "ocr_langs":ocr_langs,"max_pages":max_pages,"max_page_chars":max_page_chars,
             "pages_total":total,"pages_processed":len(pages),
@@ -158,7 +206,7 @@ def bundle_original(bundle, *, verify=True):
     bundle=Path(bundle)
     meta=read_json(bundle/"extracted.json")
     name=meta.get("original_file","original.pdf")
-    if not isinstance(name,str) or not re.fullmatch(r"original\.(pdf|docx|doc|xlsx|xls|html|png|jpg|zip)",name):
+    if not isinstance(name,str) or not re.fullmatch(r"original\.(pdf|docx|doc|xlsx|xls|html|png|jpg|webp|zip)",name):
         raise ValueError("unsupported_original_filename")
     path=bundle/name
     if path.is_symlink() or not path.is_file() or path.stat().st_size>20_000_000:
@@ -168,7 +216,7 @@ def bundle_original(bundle, *, verify=True):
     return path
 
 
-def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None):
+def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None,retry_ocr=False,format_hint=""):
     """Uniform immutable bundle for PDF, Office, HTML, image and safe ZIP text."""
     from collectors.common.document_formats import document_kind
     from collectors.common.document_text import extract,text_sections
@@ -176,9 +224,10 @@ def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None):
     if not source.is_file() or source.is_symlink() or source.stat().st_size>20_000_000:
         raise ValueError("document_unavailable_or_byte_budget")
     body=source.read_bytes()
-    kind=document_kind(body,source.suffix.lower().lstrip("."))
+    extension=source.suffix.lower().lstrip(".")
+    kind=document_kind(body,format_hint if extension in ("","bin") else extension)
     if kind=="pdf":
-        return prepare_pdf(source,root,ocr_langs=ocr_langs,max_pages=max_pages,progress=progress)
+        return prepare_pdf(source,root,ocr_langs=ocr_langs,max_pages=max_pages,progress=progress,retry_ocr=retry_ocr)
     if kind=="unsupported":raise ValueError("unsupported_document_format")
     if not re.fullmatch(r"[a-z]{3}(?:\+[a-z]{3}){0,8}",ocr_langs):raise ValueError("invalid_ocr_languages")
     digest=sha(body);bundle=Path(root)/digest;bundle.mkdir(parents=True,exist_ok=True,mode=0o700)
@@ -192,11 +241,12 @@ def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None):
     cached=bundle/"extracted.json"
     if cached.is_file():
         old=read_json(cached)
-        if old.get("source_sha256")==digest and old.get("ocr_langs")==ocr_langs and old.get("extraction_complete") is True:
+        if (old.get("source_sha256")==digest and old.get("ocr_langs")==ocr_langs and old.get("extraction_complete") is True
+                and (kind != 'zip' or old.get('extraction_version') == PDF_EXTRACTION_VERSION)):
             if progress:progress("cached",old.get("pages_processed",0),old.get("pages_total",0))
             return old,bundle
     pages=[];issues=[]
-    if kind in ("png","jpg"):
+    if kind in ("png","jpg","webp"):
         from PIL import Image
         import io
         if progress:progress("ocr",1,1)
@@ -217,7 +267,8 @@ def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None):
         except Exception as exc:issues.append({"reason":"image_extraction_failed","error_type":type(exc).__name__})
         total=1
     else:
-        result=extract(original,max_pages=max_pages,max_total_bytes=20_000_000,max_member_bytes=8_000_000,max_text_chars=200000)
+        result=extract(original,max_pages=max_pages,max_total_bytes=20_000_000,max_member_bytes=8_000_000,max_text_chars=200000,
+                       pdf_page_reader=lambda page, total: _read_pdf_page(page,total,ocr_langs,progress=progress))
         issues.extend(result.get("issues",[]))
         parts=[s for p in result.get("parts",[]) for s in text_sections(p)]
         total=len(parts)
@@ -228,8 +279,9 @@ def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None):
             complete=bool(text.strip()) and len(text)<=50000 and not part.get("needs_ocr")
             if not complete:issues.append({"reason":"section_incomplete","locator":part.get("locator")})
             pages.append({"page":i,"locator":part.get("locator"),"text":text[:50000],
-                          "method":"embedded_text","complete":complete,"needs_review":not complete})
-    result={"version":VERSION,"source_sha256":digest,"source_format":kind,
+                          "method":part.get('method','embedded_text'),"complete":complete,
+                          "needs_review":part.get('method')=='ocr' or not complete})
+    result={"version":VERSION,"extraction_version":PDF_EXTRACTION_VERSION,"source_sha256":digest,"source_format":kind,
             "original_filename":source.name,"original_file":original.name,
             "ocr_langs":ocr_langs,"pages_total":total,"pages_processed":len(pages),
             "extraction_complete":bool(pages) and len(pages)==total and not issues and all(p["complete"] for p in pages),
@@ -304,9 +356,35 @@ def same_language(text,target):
         from langdetect import detect_langs, DetectorFactory
         DetectorFactory.seed=0
         candidates=detect_langs(text[:15000])
-        return bool(candidates and candidates[0].lang==target and candidates[0].prob>=0.99)
+        if not candidates or candidates[0].lang != target or candidates[0].prob < .99:
+            return False
+        for segment in re.split(r'\n+|(?<=[.!?])\s+', text):
+            if len(re.findall(r'[^\W\d_]', segment)) < 45:
+                continue
+            languages = detect_langs(segment)
+            if languages and languages[0].lang != target and languages[0].prob >= .95:
+                return False
+        return True
     except Exception:
         return False
+
+
+def stored_translation(bundle, target, extracted):
+    """An older translation is valid only for the same extracted page text."""
+    path = Path(bundle) / f'translated_{target}.json'
+    if not path.is_file() or path.is_symlink():
+        return None
+    try:
+        result = read_json(path)
+        if (result.get('source_sha256') == extracted.get('source_sha256') and
+                result.get('pages_total') == extracted.get('pages_total') and
+                [(p['page'], p.get('original')) for p in result['pages']] ==
+                [(p['page'], p.get('text')) for p in extracted['pages']]):
+            if result.get('status') != 'completed_unverified' or extracted.get('extraction_complete'):
+                return result
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return None
 
 
 def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=2200):
@@ -328,12 +406,12 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
     pages=[];used=0;calls=0;warnings=[];interrupted=None
     for p in extracted["pages"]:
         text=p["text"]
-        if not p["complete"]:
+        if not (text or "").strip():
             pages.append({"page":p["page"],"status":"incomplete_extraction",
                           "original":text,"translation":None,"method":p["method"]})
             continue
         if same_language(text,target):
-            pages.append({'page':p['page'],'status':'translated','original':text,'translation':text,
+            pages.append({'page':p['page'],'status':'translated' if p['complete'] else 'partial_extraction','original':text,'translation':text,
                           'chunks_total':0,'chunks_ready':0,'method':'original_already_target_language',
                           'needs_review':p.get('needs_review',False)})
             continue
@@ -379,8 +457,11 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
             source_emails=set(re.findall(r"[\w.+%-]+@[\w.-]+\.[A-Za-z]{2,}",chunk))
             if not source_emails.issubset(set(re.findall(r"[\w.+%-]+@[\w.-]+\.[A-Za-z]{2,}",old["translation"]))):
                 warnings.append({"page":p["page"],"chunk":i,"reason":"emails_need_review"})
-        pages.append({"page":p["page"],"status":"translated" if len(saved)==len(chunks) else "partial_translation",
-                      "original":text,"translation":"".join(saved) if saved else None,
+        status="partial_translation"
+        if len(saved)==len(chunks):
+            status="translated" if p["complete"] else "partial_extraction"
+        pages.append({"page":p["page"],"status":status,
+                      "original":text,"translation":"\n".join(value.rstrip() for value in saved) if saved else None,
                       "chunks_total":len(chunks),"chunks_ready":len(saved),
                       "method":p["method"],"needs_review":p["needs_review"]})
         if interrupted:
@@ -448,6 +529,33 @@ a{color:#0756a8}small{color:#566}@media(max-width:900px){main{grid-template-colu
     return path
 
 
+def tender_bundle_refs(root, record_id):
+    """Yield document bundles with their tender-specific provenance."""
+    root=Path(root)
+    if not root.is_dir():
+        return
+    for bundle in root.iterdir():
+        refs=bundle/"source_refs.json"
+        if not re.fullmatch(r"[0-9a-f]{64}",bundle.name) or bundle.is_symlink() or not bundle.is_dir():
+            continue
+        if not refs.is_file() or refs.is_symlink():
+            continue
+        try:
+            links=read_json(refs).get("links", [])
+        except (OSError,ValueError,AttributeError):
+            continue
+        matches=[link for link in links if isinstance(link,dict) and link.get("record_id")==record_id]
+        if matches:
+            reference=next((link for link in matches if link.get("document_url")),matches[0])
+            upload=next((link for link in matches if link.get("link_type")=="manual_upload"),None)
+            yield bundle, {**reference, "uploaded_filename": upload["filename"] if upload else None}
+
+
+def tender_bundles(root, record_id):
+    for bundle, reference in tender_bundle_refs(root,record_id):
+        yield bundle, reference.get("document_url")
+
+
 def store_tender_binding(bundle,record_id,official_document_url):
     """Store a lookup-only association already approved by verified_local_documents.
 
@@ -459,15 +567,28 @@ def store_tender_binding(bundle,record_id,official_document_url):
     url=urlsplit(official_document_url)
     if url.scheme!="https" or not url.hostname or url.username or url.password:
         raise ValueError("invalid_official_document_url")
+    entry={"record_id":record_id,"document_url":official_document_url,
+           "link_type":"verified_original_cached_file_only",
+           "current_amendments_verified":False,
+           "translation_is_evidence":False}
+    return _store_binding(bundle,entry)
+
+
+def store_uploaded_binding(bundle,record_id,filename):
+    if not re.fullmatch(r"tender_[0-9a-f]{24}",record_id):
+        raise ValueError("invalid_tender_record_id")
+    return _store_binding(bundle,{"record_id":record_id,"link_type":"manual_upload","filename":filename,
+                                 "current_amendments_verified":False,"translation_is_evidence":False})
+
+
+def _store_binding(bundle,entry):
     bundle=Path(bundle)
     bundle_original(bundle)
     path=bundle/"source_refs.json"
     old=read_json(path) if path.is_file() else {"links":[]}
     links=old["links"]
-    entry={"record_id":record_id,"document_url":official_document_url,
-           "link_type":"verified_original_cached_file_only",
-           "current_amendments_verified":False,
-           "translation_is_evidence":False}
+    if entry["link_type"]=="manual_upload":
+        links=[link for link in links if not (link.get("record_id")==entry["record_id"] and link.get("link_type")=="manual_upload")]
     if entry not in links:
         links.append(entry)
     atomic_json(path,{"version":VERSION,"source_sha256":bundle.name,"links":links})

@@ -20,11 +20,15 @@ def fresh_report(path,previous_digest,started_at):
     except (OSError,ValueError,KeyError,TypeError,AttributeError):return None,'invalid_report'
 
 def classify(entry):
-    if entry.get('record_type')=='planned_project':return 'planned_project_source_not_tender_coverage'
+    if entry.get('status')=='skipped':return 'skipped'
     if entry.get('status')=='timeout':return 'timeout'
     if entry.get('status')!='completed':return 'process_error'
     if not entry.get('fresh_report',False):return 'unverified_report'
     state=entry.get('run_status')
+    if entry.get('record_type')=='planned_project':
+        return {'success':'planned_project_source_not_tender_coverage',
+                'empty_scope':'planned_scope_no_matching_projects', 'partial':'partial',
+                'blocked_or_failed':'unavailable'}.get(state, 'unverified_report')
     if state in ('blocked','unavailable','failed'):return state
     if state=='partial' or not entry.get('coverage_complete'):return 'partial'
     if state=='success':return 'declared_scope_complete'
@@ -47,3 +51,25 @@ def summarize(entries):
             'national_coverage_confirmed':False}
     return {'sources':rows,'countries':countries,'states':dict(Counter(r['health'] for r in rows)),
             'national_coverage_confirmed':False,'historical_records_not_deleted':True}
+
+
+def read_source_health(path):
+    try:
+        report = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    rows = report.get('sources') if isinstance(report, dict) else None
+    return [row for row in rows if isinstance(row, dict) and row.get('source_id')] if isinstance(rows, list) else []
+
+
+def save_source_health(output, report):
+    """Persist the latest attempt per source across separate country runs."""
+    from integration.collection_policy import write_json
+
+    directory = Path(output)
+    current_path = directory / 'source_health.json'
+    latest_path = directory / 'latest_source_health.json'
+    latest = {row['source_id']: row for row in read_source_health(latest_path) or read_source_health(current_path)}
+    latest.update({row['source_id']: row for row in report['sources']})
+    write_json(current_path, report)
+    write_json(latest_path, {'sources': list(latest.values())})

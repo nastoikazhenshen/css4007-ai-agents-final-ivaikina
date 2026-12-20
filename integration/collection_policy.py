@@ -10,6 +10,14 @@ AUTO = {"countries": COUNTRIES, "max_pages": 15, "priority_max_pages": 20,
         "sam_max_pages": 1, "pncp_forward_days": 90}
 
 
+def automatic_profile(country=None, lookback_days=None):
+    """The same bounded defaults for full and country-specific collection."""
+    profile = {**AUTO, "countries": (country,) if country else COUNTRIES}
+    if country and lookback_days is not None:
+        profile["lookback_days"] = lookback_days
+    return profile
+
+
 def write_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

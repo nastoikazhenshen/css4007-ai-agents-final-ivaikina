@@ -1,7 +1,8 @@
 """Source-bound schedule interpretation; never changes canonical routing."""
 import hashlib,json,re
+from collections import defaultdict
 from datetime import date,timedelta
-from agent.official_research import classify_dates_with_evidence
+from agent.official_research import BID_EXPLICIT, MONTHS, THAI_DIGITS, classify_dates_with_evidence
 from agent.card_presentation import parse_json_object
 KINDS=('submission','extended_submission','submission_start','registration','registration_start','registration_end','documents_end','physical_documents','opening','publication','clarifications','clarifications_end','award','completion','validity')
 EVENT={'type':'object','properties':{'passage_id':{'type':'string'},'quote':{'type':'string'},'kind':{'type':'string','enum':list(KINDS)},'date':{'type':['string','null']},'time':{'type':['string','null']},'calendar_days':{'type':['integer','null']},'anchor_date':{'type':['string','null']}},'required':['passage_id','quote','kind','date','time','calendar_days','anchor_date'],'additionalProperties':False}
@@ -10,10 +11,27 @@ RANGE=re.compile(r'\b(?:sampai(?:\s+dengan)?|hingga|s\.d\.|until|through|hasta|a
 REG=re.compile(r'pendaftaran|registration|inscripci[oó]n|inscriç|kayıt',re.I)
 PHYSICAL=re.compile(r'recepci[oó]n\s+de\s+documentaci[oó]n\s+f[ií]sica|recepci[oó]n\s+de\s+documentos\s+f[ií]sicos|physical\s+documents',re.I)
 VALID=re.compile(r'validity|validez|vigencia|mantenimiento\s+de\s+(?:la\s+)?oferta|masa\s+berlaku|validade',re.I)
-REL=re.compile(r'\b(\d{1,3})\s*(?:calendar\s+days|d[ií]as\s+corridos|d[ií]as\s+calendario|dias\s+corridos|hari\s+kalender)\b',re.I)
-ANCHOR=re.compile(r'publication|publicaci[oó]n|publicaç|pengumuman|published',re.I)
+REL=re.compile(r'\b(\d{1,3})\s*(?:calendar\s+days|days|d[ií]as\s+corridos|d[ií]as\s+calendario|dias\s+corridos|hari\s+kalender)\b',re.I)
+ANCHOR=re.compile(r'publication|publicaci[oó]n|publicaç|pengumuman|published|announcement',re.I)
 AFTER=re.compile(r'after|from|following|desde|a partir|setelah|sejak|ap[oó]s',re.I)
-SUBMIT=re.compile(r'submi(?:t|ssion)|bid\s+deadline|presentaci[oó]n\s+de\s+ofertas|pemasukan\s+(?:dokumen\s+)?penawaran|envio\s+de\s+propostas',re.I)
+SUBMIT=re.compile(r'submi(?:t|ssion)|bid\s+deadline|ofertas?\s+se\s+recib|entrega\s+de\s+(?:las\s+)?(?:ofertas|propuestas)|presentaci[oó]n\s+de\s+ofertas|pemasukan\s+(?:dokumen\s+)?penawaran|envio\s+de\s+propostas',re.I)
+DATE_WITHOUT_YEAR = re.compile(
+    r'(?:\b(?:until|by|hasta|até|hingga|до)\s+|ถึง\s*)(\d{1,2})\s+(?:de\s+)?('
+    + '|'.join(sorted(map(re.escape, MONTHS), key=len, reverse=True))
+    + r')(?!\w)(?![^\S\n]*(?:,|de)?[^\S\n]*\d{4}\b)', re.I)
+
+
+def _infer_deadline_from_publication(publication_day, month, day):
+    for year in (publication_day.year, publication_day.year + 1):
+        try:
+            deadline = date(year, month, day)
+        except ValueError:
+            continue
+        if 0 <= (deadline - publication_day).days <= 180:
+            return deadline
+    return None
+
+
 def original_documents(row,canonical,excerpts=()):
     source=canonical.get('source') or {}
     url=source.get('tender_url') or canonical.get('official_plan_url') or row.get('official_url')
@@ -31,7 +49,6 @@ def passages(documents):
     out=[]
     for doc in documents:
         for page in doc.get('pages',[]):
-            if not page.get('complete'):continue
             text=page.get('text') or ''
             for offset in range(0,len(text),1800):
                 chunk=text[offset:offset+2200]
@@ -42,8 +59,30 @@ def observation(p,kind,day,clock,quote,**extra):
     return {'date_type':kind,'deadline_date_proposed':day,'deadline_time_proposed':clock,'timezone_proposed':'unconfirmed','source_url':p['url'],'sha256':p['sha256'],'page':p['page'],'method':p.get('method'),'original_excerpt':quote,'current_status_verified':False,**extra}
 def deterministic(documents):
     rows=[]
-    for p in passages(documents):
-        text=p['text'];dates=classify_dates_with_evidence(text,p['url'],max_candidates=100)
+    classified=[]
+    publications=defaultdict(dict)
+    for passage in passages(documents):
+        dates=classify_dates_with_evidence(passage['text'],passage['url'],max_candidates=100)
+        classified.append((passage, dates))
+        for event in dates:
+            if event['date_type']=='publication':
+                publications[passage['url'],passage['sha256']][event['deadline_date_proposed']] = event
+    for p, dates in classified:
+        text=p['text']
+        anchors=publications[p['url'],p['sha256']]
+        anchor=next(iter(anchors.values())) if len(anchors)==1 else None
+        publication_day=date.fromisoformat(anchor['deadline_date_proposed']) if anchor else None
+        if publication_day:
+            for match in DATE_WITHOUT_YEAR.finditer(text.translate(THAI_DIGITS)):
+                left=max(text.rfind('\n',0,match.start())+1, match.start()-95)
+                quote=text[left:match.end()].strip()
+                if not BID_EXPLICIT.search(quote) or VALID.search(quote):
+                    continue
+                day=_infer_deadline_from_publication(publication_day, MONTHS[match[2].lower()], int(match[1]))
+                if day:
+                    rows.append(observation(p,'submission',day.isoformat(),None,quote,
+                                            anchor_date=publication_day.isoformat(),anchor_quote=anchor['original_excerpt'],
+                                            year_inferred=True))
         previous=None
         for d in dates:
             kind=d['date_type'];quote=d['original_excerpt']
@@ -55,14 +94,18 @@ def deterministic(documents):
                 previous=rows[-1]
             else:previous=None
         for m in REL.finditer(text):
-            quote=text[max(0,m.start()-150):min(len(text),m.end()+180)]
+            # Bound the event to its own sentence/row. Adjacent bid validity,
+            # opening and clarification text must not relabel it.
+            left = max(text.rfind('\n', 0, m.start()), text.rfind('. ', 0, m.start()))
+            right = min((loc for sep in ('\n', '. ') if (loc := text.find(sep, m.end())) != -1), default=len(text))
+            quote = text[max(left+1, m.start()-150):min(right, m.end()+180)].strip()
             if VALID.search(quote) and not SUBMIT.search(quote):
                 rows.append(observation(p,'validity',None,None,quote,calendar_days=int(m.group(1))))
             elif SUBMIT.search(quote) and ANCHOR.search(quote) and AFTER.search(quote) and not VALID.search(quote):
-                anchors=[d for d in dates if d['date_type']=='publication']
-                if len({d['deadline_date_proposed'] for d in anchors})==1 and 0<int(m.group(1))<=365:
-                    anchor=anchors[0];day=(date.fromisoformat(anchor['deadline_date_proposed'])+timedelta(days=int(m.group(1)))).isoformat()
-                    rows.append(observation(p,'submission',day,None,quote,calendar_days=int(m.group(1)),anchor_date=anchor['deadline_date_proposed'],anchor_quote=anchor['original_excerpt'],calculated=True))
+                if (publication_day and 0<int(m.group(1))<=365 and
+                        not re.search(r'\b(?:working|business|d[ií]as h[aá]biles|dias [úu]teis)\b', quote, re.I)):
+                    day=(publication_day+timedelta(days=int(m.group(1)))).isoformat()
+                    rows.append(observation(p,'submission',day,None,quote,calendar_days=int(m.group(1)),anchor_date=publication_day.isoformat(),anchor_quote=anchor['original_excerpt'],calculated=True))
     return rows
 def norm(s):return ' '.join(s.split())
 def validate_events(obj,items):
@@ -95,7 +138,8 @@ def summarize(rows,*,today=None):
     # Date-only and timed versions of the same date are compatible.
     dates={x['deadline_date_proposed'] for x in bids};times={x['deadline_time_proposed'] for x in bids if x.get('deadline_time_proposed')}
     conflict=len(dates)>1 or len(times)>1
-    candidate=max(bids,key=lambda x:bool(x.get('deadline_time_proposed'))) if bids and not conflict else None
+    candidate=max(bids,key=lambda x:(bool(x.get('deadline_time_proposed')),
+                                    x.get('timezone_proposed') not in (None, 'unconfirmed'))) if bids and not conflict else None
     future=[x for x in rows if x['date_type'] in ('submission','extended_submission','registration_end','registration','documents_end','physical_documents','opening','clarifications_end','clarifications','award') and (x.get('deadline_date_proposed') or '')>=today]
     upcoming=min(future,key=lambda x:(x['deadline_date_proposed'],x.get('deadline_time_proposed') or '23:59')) if future else None
     return {'observations':rows[:100],'candidate':candidate,'conflicting':conflict,'next_event':upcoming,'current_status_verified':False}

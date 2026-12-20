@@ -1,40 +1,42 @@
 import { t, locale } from './i18n'
-export type TechnicalAnalysis={status:string;coverage:{pages_total:number;pages_readable:number;passages_analyzed:number;limited_coverage:boolean};findings:Array<{category:string;value_ru:string;quote:string;url:string;page:number;method?:string}>;catalog_match:string}
+export type TechnicalAnalysis={status:string;coverage:{pages_total:number;pages_readable:number;passages_analyzed:number;limited_coverage:boolean};findings:Array<{category:string;value_ru:string;quote:string;url:string|null;page:number;method?:string;sha256?:string;manual_upload?:boolean}>;catalog_match:string}
 export type PresentationRu={technical_analysis?:TechnicalAnalysis;title_ru:string;description_ru:string;summary_ru:string;relevance_ru:string;agent_attempted?:boolean;agent_status?:string;documents_complete?:boolean}
 export type PresentationEn={title_en:string;description_en:string;summary_en:string;relevance_en:string;technical_analysis?:Omit<TechnicalAnalysis,'findings'>&{findings:Array<Omit<TechnicalAnalysis['findings'][number],'value_ru'>&{value_en:string}>}}
 export type RecordRow = {
-  presentation_ru?:PresentationRu; presentation_en?:PresentationEn; viewed_at?:string; shortlisted?:boolean; card_attempted?:boolean;
+  presentation_ru?:PresentationRu; presentation_en?:PresentationEn; viewed_at?:string; shortlisted?:boolean; card_attempted?:boolean; card_paid_attempted?:boolean;
   record_id: string; record_type: string; country?: string; country_name?: string;
   title_original?: string; buyer?: string; description?: string; source_id?: string;
-  official_url?: string; direct_tender_url?: string; pipeline_bucket?: string;
+  official_url?: string; official_page_url?: string; direct_tender_url?: string; official_source_url?: string; official_reference?: string; pipeline_bucket?: string;
   central_decision?: string; sales_status?: string; sales_reason?: string; commercial_scope?: string; commercial_subject?: string; bid_deadline?: string; deadline_display_date?: string;
-  deadline_display_status?: string; deadline_current_verified?: boolean;
+  deadline_display_status?: string; deadline_display_elapsed?: boolean; deadline_current_verified?: boolean;
   deadline_current_reason?: string; deadline_last_review_at?: string; contact_verified?: boolean;
-  contacts?: Array<{ email?: string; name?: string; phone?: string; verified?: boolean }>;
+  contacts?: Array<{ email?: string; name?: string; phone?: string; verified?: boolean; role?: string;
+    evidence_url?: string; evidence_location?: string; original_excerpt?: string; method?: string }>;
   docs_count?: number; last_seen?: string; source_deadline_original?: string;
   planned_completion_text?: string; deadline_display_time?: string; deadline_display_timezone?: string;
 }
 export type Page = { total: number; page: number; page_size: number; items: RecordRow[] }
 export type Summary = {
   tenders: number; planned_projects: number; active: number; pending: number;
+  active_worklist?: number;
   future_deadline_candidates: number; published_opportunities?: number; planned_relevant?: number; with_verified_contact: number; source_runs: number;
   last_observed?: string; buckets: Record<string, number>;
   countries: Record<string, { tenders: number; projects: number }>; notice: string;
 }
 export type Source = { code: string; name: string; sources: string[]; planning?: string; planning_extra?: string;
-  latest: Array<{source_id:string;run_status?:string;status?:string;checked_at?:string;errors?:unknown[]} | null> }
+  latest: Array<{source_id:string;run_status?:string;status?:string;checked_at?:string;metrics?:{records_seen?:number;records_emitted?:number;future_project_candidates?:number};errors?:unknown[];report_error?:string} | null> }
 export type Run = {run_id:string;source_id:string;country?:string;status:string;seen_at:string;
   metrics?:Record<string,number>;coverage?:Record<string,unknown>;errors?:unknown[] }
 export type DocumentProgress={state:string;target?:'en'|'ru';document?:number;page?:number;pages_total?:number;total_documents?:number;ocr_pages?:number}
-export type Job = {collection_progress?:{source?:string;country?:string;finished:number;total:number};stage?:string;document_progress?:DocumentProgress;revision_hash?:string;id:string;action:"collect"|"offline_ai"|"research_free"|"research_paid"|"prepare_document"|"translate_document_paid"|"card_free"|"card_paid";record_id?:string;countries:string[];status:string;
+export type Job = {collection_progress?:{source?:string;country?:string;finished:number;total:number};stage?:string;document_progress?:DocumentProgress;revision_hash?:string;id:string;action:"collect"|"offline_ai"|"research_free"|"research_paid"|"prepare_document"|"prepare_upload"|"translate_document_free"|"translate_document_paid"|"card_free"|"card_paid";record_id?:string;countries:string[];status:string;
   created_at:string;finished_at?:string;message?:string;returncode?:number}
 export type RecordDetail = {row:RecordRow;canonical:Record<string,unknown>|null;
-  evidence:unknown[];research:unknown[];raw?:Record<string,unknown>;revision_hash?:string}
-export type DocumentInfo = {sha256:string;format?:string;pages:number;extraction_complete:boolean;
-  languages?:string;issues:unknown[];translation_ru:boolean;translation_en:boolean;ocr_pages?:number;ocr_pages_complete?:number;translation_status?:string;translation_status_en?:string}
+  evidence:unknown[];research:unknown[];raw?:Record<string,unknown>;revision_hash?:string;source_details?:{url?:string;identifier?:string;error?:string;documents_error?:string}}
+export type DocumentInfo = {sha256:string;format?:string;pages:number;pages_processed?:number;source_url?:string;uploaded_filename?:string|null;extraction_complete:boolean;
+  languages?:string;issues:Array<{reason?:string}>;has_extracted_text?:boolean;translation_ru:boolean;translation_en:boolean;ocr_pages?:number;ocr_pages_complete?:number;translation_status?:string;translation_status_en?:string}
 export type DocumentDate={deadline_date_proposed:string|null;deadline_time_proposed?:string;calendar_days?:number;calculated?:boolean;anchor_date?:string;timezone_proposed:string;date_type:string;source_url:string;original_excerpt:string;page:number;method?:string;sha256:string}
 export type DocumentSchedule={observations:DocumentDate[];candidate?:DocumentDate|null;conflicting:boolean;pages_readable:number;pages_total:number;next_event?:DocumentDate|null}
-export type Documents = {document_schedule?:DocumentSchedule;official_documents:Array<{title:string;url?:string;kind?:string;access?:string}>;
+export type Documents = {auto_prepare?:boolean;document_schedule?:DocumentSchedule;official_documents:Array<{title:string;url?:string;kind?:string;access?:string;download_error?:string|null}>;
   local_prepared:DocumentInfo[]}
 export type DocumentText = {data:{pages:Array<{page:number;locator?:string;text?:string;translation?:string;original?:string;
   method?:string;status?:string;needs_review?:boolean}>;status?:string;quality_warnings?:unknown[]};
@@ -65,7 +67,7 @@ export function query(params: Record<string, string | number | undefined>): stri
 export function date(value?: string|null) {
   if (!value) return t('Не указана')
   const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat(locale(), { day:'2-digit', month:'short', year:'numeric' }).format(d)
+  return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat(locale(), { day:'2-digit', month:'short', year:'numeric', ...(/^\d{4}-\d{2}-\d{2}$/.test(value)?{timeZone:'UTC'}:{}) }).format(d)
 }
 export const COUNTRIES: Record<string,string> = {
   ID:'Индонезия', TH:'Таиланд', TR:'Турция', US:'США',
@@ -91,5 +93,10 @@ export const STATUS: Record<string,string> = {
   planned_review:'План · уточнить профиль',
   active:'Active · подтверждено',
   pending_verification:'Pending · проверка',
+  skipped:'Пропущен',
+  sam_key_missing:'Ключ SAM.gov не найден в локальном .env',
+  automatic_sam_batch_already_attempted_today:'Автоматическая проверка SAM.gov уже запускалась сегодня по UTC',
+  sam_cursor_unavailable:'Не удалось прочитать состояние поиска SAM.gov',
+  empty_scope:'Профильных проектов в источнике нет', unavailable:'Источник недоступен', blocked_or_failed:'Источник недоступен',
   partial:'Частично', success:'Завершено', running:'Выполняется', queued:'В очереди', failed:'Ошибка', timeout:'Лимит времени', interrupted:'Прервано'
 }

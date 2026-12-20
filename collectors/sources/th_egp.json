@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0.0",
+  "source_id": "th_egp",
+  "country_code": "TH",
+  "name": "Thai e-GP invitation feed — PEA and EGAT",
+  "official_homepage": "https://www.gprocurement.go.th/",
+  "approved_hosts": [
+    "process.gprocurement.go.th",
+    "process5.gprocurement.go.th"
+  ],
+  "connector_type": "official_feed",
+  "automation_permission": "confirmed_permitted",
+  "permission_evidence_url": "https://www.dcce.go.th/wp-content/uploads/2025/03/%E0%B8%84%E0%B8%B9%E0%B9%88%E0%B8%A1%E0%B8%B7%E0%B8%AD-RSS.pdf",
+  "authentication": "none",
+  "enabled": true,
+  "poll_interval_minutes": 120,
+  "endpoints": [
+    {
+      "purpose": "listing",
+      "url": "https://process.gprocurement.go.th/EPROCRssFeedWeb/egpannouncerss.xml"
+    }
+  ],
+  "notes": "Documented public RSS syndication. Read-only invitation notices (D0) for PEA and EGAT. The feed caps results and does not verify current tender status or amendment coverage."
+}

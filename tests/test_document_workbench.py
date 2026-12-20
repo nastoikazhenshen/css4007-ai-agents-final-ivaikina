@@ -53,6 +53,17 @@ def test_native_pdf_text_extraction_is_private_and_hash_bound(tmp_path):
     assert src.read_bytes()==original
 
 
+def test_missing_ocr_language_is_reported_even_when_tesseract_returns_fallback_text(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(w.shutil,'which',lambda _: '/usr/bin/tesseract')
+    monkeypatch.setattr(w.subprocess,'run',lambda *args,**kwargs: SimpleNamespace(
+        returncode=0,stdout=b'Partial text from the English model',
+        stderr=b"Failed loading language 'ind'"))
+    assert w._ocr(SimpleNamespace(tobytes=lambda _:b'PNG'),'ind+eng',10)==(
+        'Partial text from the English model','ocr_language_unavailable')
+
+
 def test_ocr_fills_textless_page_without_modifying_pdf(monkeypatch,tmp_path):
     src=pdf_file(tmp_path/"scan.pdf",[""])
     calls=[]
@@ -68,6 +79,49 @@ def test_ocr_fills_textless_page_without_modifying_pdf(monkeypatch,tmp_path):
     assert bundle.joinpath("original.pdf").read_bytes()==src.read_bytes()
 
 
+def test_ocr_reads_scanned_body_below_embedded_heading_in_pdf_and_zip(monkeypatch, tmp_path):
+    from zipfile import ZipFile
+
+    heading = 'Licitacion publica para la red electrica'
+    body = 'Consultas: procurement@example.test. Potencia: 220 kV.'
+    src = tmp_path / 'bases.pdf'
+    with fitz.open() as raster:
+        scanned = raster.new_page(width=450, height=650)
+        scanned.insert_text((25, 100), body)
+        image = scanned.get_pixmap()
+        with fitz.open() as pdf:
+            page = pdf.new_page(width=500, height=720)
+            page.insert_text((25, 30), heading)
+            page.insert_image(fitz.Rect(20, 50, 470, 700), pixmap=image)
+            pdf.save(src)
+    archive = tmp_path / 'bases.zip'
+    with ZipFile(archive, 'w') as zipfile:
+        zipfile.write(src, 'Bases integradas.pdf')
+
+    monkeypatch.setattr(w, '_ocr', lambda *_: (f'{heading}\n{body}', None))
+    for path in (src, archive):
+        result, bundle = w.prepare_document(path, tmp_path / 'work', ocr_langs='spa+eng')
+        page = result['pages'][0]
+        assert result['extraction_complete'] and page['method'] == 'ocr'
+        assert page['text'].count(heading) == 1 and body in page['text']
+        assert translate_bundle(bundle, FakeTranslator())['status'] == 'completed_unverified'
+
+
+def test_contact_is_recovered_from_an_independent_ocr_read(monkeypatch, tmp_path):
+    source = pdf_file(tmp_path/'scan.pdf', [''])
+    correct = 'Consultas: licitaciones@example.test'
+    engines = []
+
+    def recognize(_, langs, timeout):
+        engines.append(langs)
+        return (correct if langs == 'eng' else 'Consultas: licitacionesWexample.test'), None
+
+    monkeypatch.setattr(w, '_ocr', recognize)
+    extracted, _ = prepare_pdf(source, tmp_path/'work', ocr_langs='spa+eng')
+    assert extracted['pages'][0]['text'] == correct
+    assert engines == ['spa+eng', 'eng']
+
+
 def test_ocr_missing_is_partial_and_never_promoted(monkeypatch,tmp_path):
     src=pdf_file(tmp_path/"empty.pdf",[""])
     monkeypatch.setattr(w.shutil,"which",lambda _:None)
@@ -81,7 +135,7 @@ def test_ocr_missing_is_partial_and_never_promoted(monkeypatch,tmp_path):
     assert result["pages"][0]["status"]=="incomplete_extraction"
 
 
-def test_truncated_extraction_fails_closed(monkeypatch,tmp_path):
+def test_truncated_extraction_translates_available_text_as_partial(tmp_path):
     src=pdf_file(tmp_path/"input.pdf",["\n".join("Long engineering tender description 69 kV "+("X"*20) for _ in range(8))])
     report,bundle=prepare_pdf(src,tmp_path/"out",max_page_chars=100)
     assert not report["extraction_complete"]
@@ -89,7 +143,8 @@ def test_truncated_extraction_fails_closed(monkeypatch,tmp_path):
     model=FakeTranslator()
     res=translate_bundle(bundle,model)
     assert res["status"]=="partial_unverified"
-    assert not model.calls
+    assert model.calls
+    assert res["pages"][0]["status"]=="partial_extraction"
 
 
 def test_page_budget_not_full_claim(tmp_path):

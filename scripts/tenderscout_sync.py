@@ -25,7 +25,7 @@ from typing import Iterable
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from integration.unified_registry import UnifiedRegistry
-from integration.source_health import report_digest,fresh_report,summarize as summarize_health
+from integration.source_health import report_digest,fresh_report,summarize as summarize_health,save_source_health
 
 # Independent country connectors; do not replace their pagination, access or
 # source-specific extraction semantics. BR and US include multiple sources.
@@ -34,10 +34,10 @@ COUNTRY_SOURCES={
     'BR':['br_pncp','br_compras'],
     'PE':['pe_oece','pe_world_bank'],
     'TR':['tr_tredas'],
-    'TH':['th_mea'],
+    'TH':['th_egp','th_mea'],
     'MX':['mx_sidof'],
     'AR':['ar_contratar','ar_energia_tenders'],
-    'US':['us_sam','us_nypa','us_okanogan'],
+    'US':['us_sam','us_grda','us_nypa','us_okanogan'],
 }
 PLANNING={'US':'us_caiso_plan','TR':'tr_sbb_plan','AR':'ar_energia_plan'}
 # Already implemented and permission-approved World Bank planning adapters.
@@ -93,6 +93,10 @@ def ingest(args, *, existing=None):
         for file in find_plans((args.plan_file or [])+(args.plan_dir or [])):
             try:result['plans'].append({'file':str(file),'result':db.ingest_plan_file(file)})
             except Exception as exc:result['errors'].append(f'plan:{file}: {type(exc).__name__}: {str(exc)[:250]}')
+        egat_projects=getattr(args,'egat_projects',None)
+        if egat_projects is not None:
+            counts=Counter(db.ingest_plan(project) for project in egat_projects)
+            result['plans'].append({'file':str(args.egat_plan_html),'result':dict(counts)})
         capture_root=getattr(args,'capture_root',None)
         result['enrichment']=enrich(db, limit=args.enrich_limit, network=args.allow_network,capture_root=capture_root)
         result['llm']=run_free_llm(db, model=args.free_model, limit=args.llm_limit, network=getattr(args,'allow_network',False), paid=getattr(args,'paid_luna',False), budget_path=getattr(args,'paid_budget_db',None),capture_root=capture_root)
@@ -171,13 +175,14 @@ def run_free_llm(db: UnifiedRegistry, *, model=None, limit=0, network=False, pai
         max_actions=8,max_tokens=32000,max_seconds=180,max_documents=3,
         max_cost_usd=0.0,max_completions=9))
     wanted=[r for r in db.inventory() if r.get('record_type')=='tender'
+            and r.get('commercial_scope')!='out_of_scope' and r.get('central_decision')!='excluded'
             and r.get('pipeline_bucket') in {'future_bid_evidenced','future_bid_source_verified','future_bid_unverified',
                                              'today_time_unverified','deadline_unknown','past_deadline_review'}]
     from collectors.common.relevance import assess
     wanted.sort(key=lambda r:({'relevant':0,'needs_documents':1,'excluded':2}.get(assess(r.get('title_original'),r.get('description'))['verdict'],2),
                                not r.get('contact_needed',True), not r.get('docs_count'),
                                r['pipeline_bucket'] not in {'future_bid_evidenced','future_bid_source_verified','future_bid_unverified'},r['record_id']))
-    # Interleave countries, without excluding any collected raw candidates.
+    # Interleave countries after screening the research queue. Raw candidates stay in the registry.
     groups={c:[x for x in wanted if x['country']==c] for c in sorted({x['country'] for x in wanted})}
     wanted=[group[i] for i in range(max((len(v) for v in groups.values()),default=0)) for group in groups.values() if i<len(group)]
     reports=[]
@@ -226,10 +231,13 @@ def collect(args):
     output.mkdir(parents=True,exist_ok=True)
     today=date.today()
     limits=[];health_entries=[]
-    from integration.collection_policy import AUTO, reserve_sam_batch, finish_sam_batch, write_json
+    from integration.collection_policy import automatic_profile, reserve_sam_batch, finish_sam_batch, write_json
     automatic=getattr(args,'automatic',False)
     if automatic:
-        for field,value in AUTO.items():setattr(args,field,list(value) if field=='countries' else value)
+        profile = automatic_profile(getattr(args, 'automatic_country', None),
+                                    getattr(args, 'automatic_lookback_days', None))
+        for field, value in profile.items():
+            setattr(args, field, list(value) if field == 'countries' else value)
         args.scope='bounded'
         args.supplemental_sources=True
     supplemental={'BR':'br_world_bank','AR':'ar_world_bank','MX':'mx_world_bank','TR':'tr_world_bank','TH':'th_world_bank'}
@@ -252,7 +260,8 @@ def collect(args):
             if automatic and source=='us_sam':
                 sam_batch=reserve_sam_batch(output,key_available=bool(os.environ.get('SAM_API_KEY') or os.environ.get('SAM_GOV_API_KEY')))
                 if not sam_batch['allowed']:
-                    skipped={'source_id':source,'country':country,'status':'skipped','fresh_report':False,'report_error':sam_batch['reason']}
+                    skipped={'source_id':source,'country':country,'status':'skipped','fresh_report':False,
+                             'checked_at':datetime.now(timezone.utc).isoformat(),'report_error':sam_batch['reason']}
                     limits.append(skipped);health_entries.append(skipped);continue
                 args.sam_scope_start=sam_batch['start'];args.sam_scope_count=sam_batch['count']
             if source=='indonesia':
@@ -260,27 +269,51 @@ def collect(args):
                 target.mkdir(parents=True,exist_ok=True)
                 cmd=[sys.executable,'collectors/indonesia/indonesia.py',
                      '--output',str(target),'--state-dir',str(output/'ID'/'indonesia_state'),
-                     '--bank-pages',str(min(15,scope_pages or 15)),'--ocr']
+                     '--bank-pages',str(min(15,scope_pages or 15))]
+                if automatic:
+                    cmd+=['--document-limit',str(args.document_limit)]
+                else:
+                    cmd.append('--ocr')
             else:
                 # PNCP open-proposal endpoint uses a FUTURE submission window.
                 # Publication-window sources use the historical end=today.
                 # Using end=today for PNCP silently hides tenders whose bid
                 # submission deadlines are in the future.
+                source_start=start
                 source_end=(today+timedelta(days=args.pncp_forward_days)).isoformat() if source=='br_pncp' else end
+                if source=='mx_sidof':
+                    from collectors.mexico.sidof import publication_day
+                    edition_day=publication_day()
+                    source_start=(edition_day-timedelta(days=args.lookback_days)).isoformat()
+                    source_end=edition_day.isoformat()
+                if source=='th_egp':
+                    from collectors.thailand.egp import publication_day
+                    publication_date=publication_day()
+                    source_start=(publication_date-timedelta(days=args.lookback_days)).isoformat()
+                    source_end=publication_date.isoformat()
                 cmd=[sys.executable,'-m','collectors.run','--source',source,
-                     '--start',start,'--end',source_end,'--output',str(output/country),
+                     '--start',source_start,'--end',source_end,'--output',str(output/country),
                      '--document-limit',str(args.document_limit),
                      '--request-interval','1']
                 if scope_pages and source!='us_sam':
                     regional=getattr(args,'priority_max_pages',None) if source in {'br_pncp','pe_oece','ar_contratar','ar_energia_tenders'} else None
-                    cmd+=['--max-pages',str(regional or scope_pages)]
+                    pages=regional or scope_pages
+                    if automatic and source=='th_egp':
+                        pages=40
+                    if automatic and source=='us_grda':
+                        pages=min(pages,3)
+                    cmd+=['--max-pages',str(pages)]
                 if source=='br_pncp':
-                    cmd+=['--modalities','4','6','8','--source-time-budget',str(max(5,args.timeout_seconds-45)),
+                    cmd+=['--modalities','4','6','5','7','8','--source-time-budget',str(max(5,args.timeout_seconds-45)),
                           '--item-limit',str(min(args.item_limit,3)),'--item-max-pages','1','--document-list-limit','3','--resume']
                 if source=='br_compras':
                     cmd+=['--modalities','3','5','--source-time-budget',str(max(5,args.timeout_seconds-30)),
                           '--item-limit',str(min(args.item_limit,4)), '--item-max-pages','1',
                           '--document-list-limit','3','--resume']
+                if source=='mx_sidof':
+                    cmd+=['--source-time-budget',str(max(5,args.timeout_seconds-30))]
+                if source in {'th_egp','th_mea'}:
+                    cmd+=['--source-time-budget',str(max(5,args.timeout_seconds-30))]
                 if source.endswith('_world_bank'):
                     cmd+=['--world-bank-current','--page-size','100','--resume','--source-time-budget',str(max(5,args.timeout_seconds-30))]
                 if source=='us_sam':
@@ -318,15 +351,23 @@ def collect(args):
                 if sam_batch and entry['fresh_report'] and proc.returncode==0:
                     try:finish_sam_batch(output,sam_batch,json.loads((run_path.parent/'report.json').read_text()))
                     except (OSError,ValueError):pass
-                if id_reports:
-                    for name,path in id_reports.items():
-                        detail,why=fresh_report(path,id_digests[name],launched)
-                        if detail and (detail.get('source_id')!=name or detail.get('country_code')!='ID'):detail=None;why='source_identity_mismatch'
-                        health_entries.append({'source_id':name,'country':'ID','status':entry['status'],'fresh_report':detail is not None,'report_error':why,'run_status':(detail or {}).get('run_status'),'coverage_complete':(detail or {}).get('coverage',{}).get('verified_complete'),'metrics':(detail or {}).get('metrics'),'run_id':(detail or {}).get('run_id')})
-                else:health_entries.append(entry)
             except subprocess.TimeoutExpired:
-                failed={'source_id':source,'country':country,'status':'timeout','checked_at':datetime.now(timezone.utc).isoformat(),'fresh_report':False}
-                limits.append(failed);health_entries.append(failed)
+                entry={'source_id':source,'country':country,'status':'timeout','checked_at':datetime.now(timezone.utc).isoformat(),'fresh_report':False}
+                limits.append(entry)
+            if id_reports:
+                for name,path in id_reports.items():
+                    data,why=fresh_report(path,id_digests[name],launched)
+                    if data and (data.get('source_id')!=name or data.get('country_code')!='ID'):
+                        data,why=None,'source_identity_mismatch'
+                    detail=data or {}
+                    health_entries.append({
+                        'source_id':name,'country':'ID','status':'completed' if data else entry['status'],
+                        'fresh_report':data is not None,'report_error':why,'run_status':detail.get('run_status'),
+                        'coverage_complete':detail.get('coverage',{}).get('verified_complete'),
+                        'metrics':detail.get('metrics'),'run_id':detail.get('run_id'),'source_errors':detail.get('errors',[]),
+                    })
+            else:
+                health_entries.append(entry)
         if args.include_plans:
             # Independent future-project feeds; never merge their output into
             # tender Active status. Disabled/restricted sources still fail closed.
@@ -337,14 +378,27 @@ def collect(args):
                 cmd=[sys.executable,'-m','collectors.planning.run','--source',plan,
                      '--output',str(output/'plans')]
                 if scope_pages:cmd+=['--max-pages',str(scope_pages)]
+                plan_report = output/'plans'/plan/'report.json'
+                previous_digest = report_digest(plan_report)
+                launched = datetime.now(timezone.utc)
                 try:
                     res=subprocess.run(cmd,cwd=ROOT,timeout=args.timeout_seconds,
                                        capture_output=True,text=True)
                     item={'source_id':plan,'country':country,'record_type':'planned_project',
+                          'checked_at':datetime.now(timezone.utc).isoformat(),
                           'status':'completed' if res.returncode==0 else 'planner_error'}
+                    data, reason = fresh_report(plan_report, previous_digest, launched)
+                    if data and data.get('source_id') == plan:
+                        item.update(fresh_report=True, run_status=data.get('run_status'),
+                                    checked_at=data.get('checked_at'),
+                                    metrics={k: data.get(k, 0) for k in ('records_seen','future_project_candidates')},
+                                    source_errors=data.get('errors', []))
+                    else:
+                        item.update(fresh_report=False, report_error=reason or 'source_identity_mismatch')
                     limits.append(item);health_entries.append(item)
                 except subprocess.TimeoutExpired:
-                    item={'source_id':plan,'country':country,'record_type':'planned_project','status':'timeout'}
+                    item={'source_id':plan,'country':country,'record_type':'planned_project','status':'timeout',
+                          'checked_at':datetime.now(timezone.utc).isoformat()}
                     limits.append(item);health_entries.append(item)
     progress(stage='ingesting')
     # Use the same SQLite path every time; never reset on failed fetches.
@@ -354,7 +408,7 @@ def collect(args):
     result['live_sources']=limits
     result['source_health']=summarize_health(health_entries)
     Path(args.output).mkdir(parents=True,exist_ok=True)
-    (Path(args.output)/'source_health.json').write_text(json.dumps(result['source_health'],ensure_ascii=False,indent=2)+'\n')
+    save_source_health(args.output, result['source_health'])
     (Path(args.output)/'live_sources.json').write_text(json.dumps(limits,indent=2)+'\n')
     progress(stage='finished')
     return result
@@ -385,9 +439,16 @@ def main():
         a.add_argument('--paid-budget-db',default='var/tenderscout/paid_budget.sqlite3')
         a.add_argument('--llm-limit',type=int,default=0,
                        help='At most N agent candidates; opt-in and free-only')
+        if name=='ingest':
+            a.add_argument('--egat-plan-html',type=Path,
+                           help='Import a saved HTML copy of the official EGAT transmission plan')
         if name=='collect':
             a.add_argument('--countries',nargs='+',choices=sorted(COUNTRY_SOURCES),default=list(COUNTRY_SOURCES))
-            a.add_argument('--automatic',action='store_true',help='All eight countries, backend-managed bounded discovery profile')
+            a.add_argument('--automatic',action='store_true',help='Backend-managed bounded discovery profile')
+            a.add_argument('--automatic-country',choices=sorted(COUNTRY_SOURCES),
+                           help='Limit the automatic profile to one country')
+            a.add_argument('--automatic-lookback-days', type=int,
+                           help='Publication lookback for a single-country automatic run')
             a.add_argument('--progress-file',type=Path)
             a.add_argument('--scope',choices=['bounded','full'],default='bounded')
             a.add_argument('--max-pages',type=int,default=2)
@@ -408,12 +469,27 @@ def main():
     if args.free_model and not args.free_model.endswith(':free'):
         p.error('Only explicitly allowed free-model IDs')
     if args.command=='collect':
+        if args.automatic_country and not args.automatic:
+            p.error('--automatic-country requires --automatic')
+        if args.automatic_lookback_days is not None and (
+                not args.automatic_country or not 1 <= args.automatic_lookback_days <= 60):
+            p.error('--automatic-lookback-days requires --automatic-country and a value from 1 to 60')
         if args.priority_max_pages is not None and not 1<=args.priority_max_pages<=20:p.error('priority-max-pages must be 1..20')
         if not 0<=args.sam_scope_start<=100 or not 1<=args.sam_scope_count<=5:p.error('Invalid SAM scope start/count')
         if args.lookback_days<1 or args.max_pages<1 or args.timeout_seconds<30 or not 1<=args.pncp_forward_days<=365:
             p.error('lookback days/max-pages positive; timeout>=30')
         result=collect(args)
-    else:result=ingest(args)
+    else:
+        if args.egat_plan_html is not None:
+            from collectors.common.config import load
+            from collectors.thailand.egat import parse
+            config=load('th_egat_plan')
+            official_url=config['endpoints'][0]['url']
+            try:
+                args.egat_projects=parse(config,args.egat_plan_html.read_bytes(),official_url)
+            except (OSError, ValueError) as exc:
+                p.error(str(exc))
+        result=ingest(args)
     print(json.dumps({'db':args.db,'summary':result['snapshot'],
                       'source_runs':result['source_run_count'],
                       'inbox_rows':result['candidate_inbox_count'],

@@ -45,6 +45,24 @@ def test_expired_source_date_without_current_proof_not_history(tmp_path):
         assert db.get(rid)==original
         assert assess(db.path,now=LATE)['status']=='pass'
 
+
+def test_clear_non_target_scope_projects_away_from_current_tenders(tmp_path):
+    from contracts.validation.validate_tender import semantic_errors
+
+    run = make_run()
+    title = 'Supply of LED lamps for a transmission line project'
+    run['tenders'][0]['title_original'] = title
+    with UnifiedRegistry(tmp_path / 'registry.db') as db:
+        assert db.ingest_run(run, now=NOW)['valid'] == 1
+        row = db.inventory(now=NOW)[0]
+        assert row['sales_status'] == row['central_decision'] == 'excluded'
+        effective, _ = db.effective_view(row['record_id'], now=NOW)
+        assert semantic_errors(effective, None, now=NOW) == []
+        assert any(e['field_path'] == 'assessment.commercial_relevance' and e['excerpt'] == title
+                   for e in effective['evidence'])
+        assert db.get(row['record_id'])['assessment']['decision'] != 'excluded'
+
+
 def test_extension_applied_only_in_effective_export_replay_and_expiry(tmp_path,monkeypatch):
     run=make_run(with_contact=True)
     with UnifiedRegistry(tmp_path/'registry.db') as db:

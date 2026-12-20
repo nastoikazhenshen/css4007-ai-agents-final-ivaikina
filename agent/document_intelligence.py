@@ -17,9 +17,14 @@ def select_passages(documents,limit=12):
             for offset in range(0,len(text),1400):
                 chunk=text[offset:offset+1700]
                 if not chunk.strip():continue
-                candidates.append((len(TERMS.findall(chunk)),{'url':doc['url'],'sha256':doc['source_sha256'],'page':p['page'],'text':chunk,'method':p.get('method')}))
+                candidates.append((len(TERMS.findall(chunk)),{'url':doc['url'],'sha256':doc['source_sha256'],'page':p['page'],'text':chunk,'method':p.get('method'),'manual_upload':bool(doc.get('manual_upload'))}))
     candidates.sort(key=lambda x:-x[0])
-    chosen=[dict(row,id='p'+str(i+1)) for i,(_,row) in enumerate(candidates[:limit])]
+    uploads={}
+    for _, row in candidates:
+        if row['manual_upload']:
+            uploads.setdefault(row['sha256'],row)
+    ranked=[*uploads.values(), *(row for _,row in candidates if uploads.get(row['sha256']) is not row)]
+    chosen=[dict(row,id='p'+str(i+1)) for i,row in enumerate(ranked[:limit])]
     return chosen,{'pages_total':total,'pages_readable':readable,'passages_considered':len(candidates),'passages_analyzed':len(chosen),'limited_coverage':len(chosen)<len(candidates) or readable<total}
 
 def normalize(s):return ' '.join(s.split()).casefold()
@@ -33,7 +38,7 @@ def validate_findings(obj,passages):
             rejected+=1;continue
         nums=lambda s:set(re.findall(r'\d+(?:[.,]\d+)*',s))
         if not nums(value)<=nums(quote):rejected+=1;continue
-        findings.append({'category':item['category'],'value_ru':value,'quote':quote,'url':p['url'],'page':p['page'],'sha256':p['sha256'],'method':p.get('method'),'quote_matched':True,'interpretation_unverified':True})
+        findings.append({'category':item['category'],'value_ru':value,'quote':quote,'url':p['url'],'page':p['page'],'sha256':p['sha256'],'method':p.get('method'),'quote_matched':True,'interpretation_unverified':True,'manual_upload':bool(p.get('manual_upload'))})
     return findings,rejected
 
 def analyze(client,model,documents):

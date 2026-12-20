@@ -20,13 +20,13 @@ DESC_PATH = '/prod/opportunities/v1/noticedesc'
 # A search for "transmission" alone finds radio/IT transmission, not most line jobs.
 # Do not use these strings as proof that an opportunity fits the industrial supplier scope.
 FOCUSED_TITLES = (
-    'transmission', 'distribution', 'power line', 'overhead',
+    'transmission line', 'transmission', 'distribution', 'power line', 'overhead',
     'insulator', 'conductor', 'reconductoring', 'OPGW',
 )
 EXPANDED_TITLES = FOCUSED_TITLES + (
     'utility pole', 'electric utility', 'electric grid', 'electric line',
     'line construction', 'rural electrification', 'substation',
-    'line hardware', 'power distribution', 'electrical network',
+    'line hardware', 'power distribution', 'electrical network', 'bird diverter',
 )
 # 237130 = Power and Communication Line and Related Structures Construction.
 # This code is broad; it includes telecom and must be semantically screened.
@@ -41,7 +41,7 @@ def profile_scopes(profile):
     terms = FOCUSED_TITLES if profile == 'focused' else EXPANDED_TITLES
     # Start with industry-scoped queries so generic grid notices get a chance
     # at description enrichment before the global per-run request budget ends.
-    ordered=('power line','overhead','insulator','conductor','OPGW','reconductoring',
+    ordered=('transmission line','power line','overhead','reconductoring','insulator','conductor','OPGW',
              'line construction','utility pole','electric line','line hardware',
              'transmission','distribution')
     title_priority={word:i for i,word in enumerate(ordered)}

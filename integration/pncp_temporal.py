@@ -35,7 +35,16 @@ def capture(tender_id,url,policy,*,reader=None):
         except (ResearchBlocked,ValueError,UnicodeError) as exc:result['error']=str(exc)[:120]
         out['observations'].append(result);return result
     try:
-        if read(key[3])['error']:return out,'pncp_current_record_unavailable'
+        primary=read(key[3])
+        if primary['error']:
+            # The Consultation API exposes the current published schedule. Keep
+            # restricted access, contradictory data, and partial history distinct.
+            if primary['error'] in ('http_404','http_500','http_502','http_503','http_504','network_unavailable') and url!=key[3]:
+                consultation=read(url)
+                if not consultation['error']:
+                    out['kind']='pncp_consultation'
+                    return out,None
+            return out,'pncp_current_record_unavailable'
         # Two bounded pages. Do not call a saturated page complete.
         for page in (1,2):
             endpoint=key[3]+f'/historico?pagina={page}&tamanhoPagina=100'
@@ -58,7 +67,6 @@ def check(snapshot,*,tender_id,official_url,permitted,now):
     key=identity(tender_id,official_url)
     if not key or snapshot.get('tender_id')!=tender_id or snapshot.get('url')!=official_url:return pending('wrong_tender_context')
     cnpj,year,seq,direct=key;obs=snapshot.get('observations')
-    if not isinstance(obs,list) or not 3<=len(obs)<=4:return pending('pncp_required_sources_missing')
     def checked(row,url):
         if not isinstance(row,dict) or row.get('url')!=url or not permitted(url) or row.get('error'):raise ValueError('pncp_source_unavailable')
         body=row.get('body')
@@ -70,6 +78,40 @@ def check(snapshot,*,tender_id,official_url,permitted,now):
         if not isinstance(v,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?',v):raise ValueError('pncp_timestamp_format')
         return datetime.fromisoformat(v).replace(tzinfo=ZONE)
     try:
+        if snapshot.get('kind')=='pncp_consultation':
+            if not isinstance(obs,list) or len(obs)!=2 or obs[0].get('url')!=direct or obs[0].get('error') not in (
+                    'http_404','http_500','http_502','http_503','http_504','network_unavailable'):
+                return pending('pncp_required_sources_missing')
+            current=checked(obs[1],official_url)
+            if not isinstance(current,dict) or current.get('numeroControlePNCP')!=tender_id or (
+                    current.get('anoCompra'),current.get('sequencialCompra'),(current.get('orgaoEntidade') or {}).get('cnpj'))!=(year,seq,cnpj):
+                return pending('wrong_tender_document')
+            if type(current.get('situacaoCompraId')) is not int or current['situacaoCompraId']!=1 or current.get('existeResultado') is not False:
+                return pending('pncp_not_published_or_suspended')
+            subject=current.get('objetoCompra')
+            if current.get('tipoInstrumentoConvocatorioId') not in (1,2) or not isinstance(subject,str) or not subject.strip():
+                return pending('pncp_not_bid_instrument')
+            opening=dt(current['dataAberturaProposta'])
+            deadline=dt(current['dataEncerramentoProposta'])
+            updated=dt(current.get('dataAtualizacaoGlobal') or current['dataAtualizacao'])
+            if not opening<deadline or updated>now or deadline.second or deadline.microsecond:
+                return pending('pncp_invalid_schedule')
+            if opening>now:
+                return pending('pncp_submissions_not_open')
+            body=obs[1]['body']
+            fields=re.findall(r'"dataEncerramentoProposta"\s*:\s*"([^"]+)"',body)
+            if fields!=[current['dataEncerramentoProposta']]:
+                return pending('pncp_ambiguous_deadline_field')
+            return {**result,'decision':'eligible_for_business_validation' if deadline>now else 'history_candidate',
+                    'reason':'pncp_consultation_window_verified','deadline':{'date':deadline.date().isoformat(),
+                    'time':deadline.strftime('%H:%M'),'timezone':'America/Sao_Paulo'},
+                    'proof':{'source_url':official_url,'document_id':tender_id,'location':'$.dataEncerramentoProposta',
+                             'excerpt':re.search(r'"dataEncerramentoProposta"\s*:\s*"[^"]+"',body).group(),
+                             'checked_at':obs[1]['checked_at'],'original_sha256':obs[1]['sha256'],
+                             'status_excerpt':json.dumps({k:current[k] for k in ('situacaoCompraId','dataAberturaProposta','existeResultado')}),
+                             'procurement_subject':subject.strip(),
+                             'scope':'Current official PNCP Consultation API schedule'}}
+        if not isinstance(obs,list) or not 3<=len(obs)<=4:return pending('pncp_required_sources_missing')
         first=checked(obs[0],direct);last=checked(obs[-1],direct)
         if first!=last:return pending('pncp_changed_during_review')
         if not isinstance(last,dict) or last.get('numeroControlePNCP')!=tender_id or last.get('anoCompra')!=year or last.get('sequencialCompra')!=seq or (last.get('orgaoEntidade') or {}).get('cnpj')!=cnpj:return pending('wrong_tender_document')

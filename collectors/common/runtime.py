@@ -193,6 +193,8 @@ class Fetcher:
                 else:return False,'robots_policy_unresolved: '+str(e)
         return (True,None) if self.robots[origin].can_fetch('TenderScout',url) else (False,'robots_disallowed')
     def attachment(self,source,identifier,doc,directory):
+        from .document_formats import document_hint, document_kind
+
         url=doc['url'];out=dict(source_url=url,title=doc.get('title'),document_kind=doc.get('kind'),download_status='not_downloaded',download_reason=None)
         try:
             ok,why=self.public_file_allowed(url)
@@ -201,7 +203,9 @@ class Fetcher:
             if not body or 'text/html' in mime or body.lstrip().startswith((b'<html',b'<!DOCTYPE')):raise SourceError('HTML/login/empty attachment','parse_error')
             pdf=body.startswith(b'%PDF')
             if (urlsplit(url).path.lower().endswith('.pdf') or 'pdf' in mime) and not pdf:raise SourceError('PDF magic missing','parse_error')
-            digest=hashlib.sha256(body).hexdigest();suffix=('.pdf' if pdf else '.zip' if body.startswith(b'PK') else '.png' if body.startswith(b'\x89PNG\r\n\x1a\n') else '.jpg' if body.startswith(b'\xff\xd8\xff') else '.webp' if body.startswith(b'RIFF') and body[8:12]==b'WEBP' else '.bin')
+            kind=document_kind(body,document_hint(str(r.url),mime,r.headers.get('content-disposition','')))
+            digest=hashlib.sha256(body).hexdigest()
+            suffix='.'+kind if kind!='unsupported' else '.bin'
             dest=Path(directory)/'documents'/(digest+suffix);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(body)
             out.update(download_status='downloaded',downloaded_at=utc(),sha256=digest,local_path=str(dest.resolve()),http_status=r.status_code)
         except SourceError as e:out.update(download_status='access_restricted' if e.code in {'http_403','auth_required','captcha'} else 'failed',download_reason=str(e))

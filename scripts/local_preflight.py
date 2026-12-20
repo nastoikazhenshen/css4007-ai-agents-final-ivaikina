@@ -8,11 +8,13 @@ import argparse
 import importlib.util
 import json
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
 PROJECT=Path(__file__).resolve().parents[1]
 PACKAGES=('httpx','jsonschema','pydantic','pytest','lxml','fitz')
+OCR_LANGUAGES={'eng','ind','por','spa','tha','tur'}
 
 
 def preflight(db, capture_root, backup_dir, *, initialize=False):
@@ -24,6 +26,11 @@ def preflight(db, capture_root, backup_dir, *, initialize=False):
         capture_root.mkdir(parents=True,exist_ok=True)
         backup_dir.mkdir(parents=True,exist_ok=True)
     packages={name:importlib.util.find_spec(name) is not None for name in PACKAGES}
+    try:
+        listed=subprocess.run(['tesseract','--list-langs'],capture_output=True,text=True,timeout=5,check=True)
+        ocr_languages=set(listed.stdout.splitlines()) & OCR_LANGUAGES
+    except (OSError,subprocess.SubprocessError):
+        ocr_languages=set()
     present=db.exists()
     result={
         'python_version':'.'.join(map(str,sys.version_info[:3])),
@@ -39,6 +46,8 @@ def preflight(db, capture_root, backup_dir, *, initialize=False):
         'backup_directory':str(backup_dir),
         'backup_directory_exists':backup_dir.is_dir(),
         'required_packages':packages,
+        'ocr_languages_installed':sorted(ocr_languages),
+        'ocr_languages_missing':sorted(OCR_LANGUAGES-ocr_languages),
         'environment_ready':False,
         'network_requests_made':0,
         'model_requests_made':0,

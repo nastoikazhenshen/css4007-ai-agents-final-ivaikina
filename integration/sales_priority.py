@@ -12,11 +12,12 @@ import unicodedata
 from urllib.parse import urlsplit
 
 from agent.official_research import SourcePolicy
+from collectors.common.relevance import BIRD_PROTECTION, EXPLICIT_AERIAL_LINE, LINE_WORK, assess, explicit_exclusion, norm as scope_norm, project_scope
 from integration.deadline_display import source_deadline_parts
 
 def norm(s):
     return ''.join(c for c in unicodedata.normalize('NFKD', (s or '').casefold().replace('ı','i'))
-                   if not unicodedata.combining(c))
+                   if "\u0e00" <= c <= "\u0e7f" or not unicodedata.combining(c))
 
 def scope_text(title, description=None):
     """Use the procurement subject, not the utility name or boilerplate."""
@@ -36,26 +37,37 @@ def scope_text(title, description=None):
 NEG=re.compile(r'\b(?:underground|subterrane\w*|sktt|kabel bawah tanah|submarine|submarin\w*|power line conditioner|conditioner,?\s*power line|ground patrol|vegetation|tree trimming|pemangkasan pohon|pembersihan tapak|routine maintenance|preventive maintenance|consultori[aa]|consultant|supervision|railway|railroad|ferroviari\w*|caf[eé]|software|saas|water treatment|tratamiento de agua|transformador\w*|transformers?|shunt reactors?|photovoltaic|fotovoltaic\w*|turbina\w*|cctv|monitoring baterai)\b')
 OHL=re.compile(r'\b(?:overhead\s+(?:(?:electric(?:al)?|transmission|distribution|power)\s+)*lines?|ohl|sutt|sutet|saluran udara|havai\s+(?:hat|enerji)|enerji\s+(?:iletim|nakil)\s+hat\w*|eih|(?:linha|linea)s?\s+aereas?)\b|สายส่งอากาศ|สายจำหน่ายอากาศ')
 LINE=re.compile(r'\b(?:transmission\s+lines?|distribution\s+lines?|power\s+lines?|(?:linha|linea)s?\s+(?:de\s+)?(?:transmissao|transmision|distribuicao|distribucion)|redes?\s+(?:de\s+)?distribu(?:icao|cion)\s+(?:de\s+)?energia\s+ele(?:trica|ctrica)|jaringan\s+(?:transmisi|distribusi)|jaringan tegangan menengah)\b')
-WORK=re.compile(r'\b(?:construct\w*|reconstruct\w*|rebuild\w*|reconduct\w*|rekondukt\w*|renov\w*|upgrad\w*|extension|expansion|moderni[sz]\w*|construcao|construccion|extensao|ampliac\w*|adecuac\w*|adequac\w*|remanej\w*|reabilit\w*|pembangunan|penggantian|pemasangan|yenileme)\b')
-INS=re.compile(r'\b(?:(?:glass|porcelain|ceramic|suspension|disc|strain|pin|anti[ -]?fog)\s+insulators?|insulators?\s+(?:for|class|[0-9])|(?:isolator|isolador|aislador|izolator)\w*\s+(?:anti[ -]?fog|de vidrio|de vidro|de suspension|de suspensao|[0-9]+))\b|ลูกถ้วยแขวน|ลูกถ้วยแรงดึง')
-HARDWARE=re.compile(r'\b(?:line fittings|transmission line hardware|herrajes\s+(?:electricos|para\s+lineas)|ferragens?\s+(?:para|de)\s+(?:linhas|redes)|suspension clamps?|strain clamps?|grapas?\s+de\s+(?:suspension|anclaje)|grampo\w*\s+de\s+(?:suspensao|ancoragem)|aski klemensi|gergi klemensi|rantai isolator|izolator zinciri|(?:opgw|opwg))\b')
-ADJACENT=re.compile(r'\b(?:dispositivos?\s+antiaves|bird\s+(?:diverters?|guards?|deterrents?))\b')
+INS=re.compile(r'\b(?:(?:glass|porcelain|ceramic|suspension|disc|strain|pin|anti[ -]?fog)\s+insulators?|insulators?\s+(?:for|class|suspension|strain|pin|disc|[0-9])|(?:isolator|isolador|aislador|izolator)\w*\s+(?:anti[ -]?fog|de vidrio|de vidro|de suspension|de suspensao|[0-9]+))\b|ลูกถ้วยแขวน|ลูกถ้วยแรงดึง|ลูกถ้วยขนาด')
+HARDWARE=re.compile(r'\b(?:line fittings|transmission line hardware|herrajes\s+(?:electricos|para\s+lineas)|ferragens?\s+(?:para|de)\s+(?:linhas|redes)|suspension clamps?|strain clamps?|grapas?\s+de\s+(?:suspension|anclaje)|grampo\w*\s+de\s+(?:suspensao|ancoragem)|aski klemensi|gergi klemensi|rantai isolator|izolator zinciri|(?:opgw|opwg))\b|อุปกรณ์สายยึดโยง')
 GENERIC_GRID=re.compile(r'\b(?:substations?|subestac\w*|gardu induk|grid\s+(?:upgrade|expansion|modernization)|transmission\s+investment\s+plan|electrification|eletrificacao|electrificacion|iletim tesisleri|jtm)\b')
 def scope_match(title, description=None, *, planned=False):
     subject=scope_text(title,description)
-    text=norm(subject)
+    text=scope_norm(subject).replace(',', ' ')
     if not text:return {'level':'review','category':None,'subject':subject}
+    if reason := explicit_exclusion(text):
+        return {'level':'out_of_scope','category':None,'subject':subject,'explicit_exclusion':reason}
     # Do not classify an unrelated procurement from a footer or parent programme.
-    if NEG.search(text) and not (OHL.search(text) and WORK.search(text) and not re.search(r'patrol|vegetation|pemangkasan|pembersihan|consultor|consultant|supervision',text)):
+    if NEG.search(text) and not (OHL.search(text) and LINE_WORK.search(text) and not re.search(r'patrol|vegetation|pemangkasan|pembersihan|consultor|consultant|supervision',text)):
         return {'level':'out_of_scope','category':None,'subject':subject}
     if INS.search(text):return {'level':'direct','category':'insulators','subject':subject}
     if HARDWARE.search(text):return {'level':'direct','category':'line_fittings','subject':subject}
-    if OHL.search(text) and (WORK.search(text) or planned):return {'level':'direct','category':'overhead_line','subject':subject}
-    if planned and re.search(r'\b(?:linea|linha|line|tl\d+)\b',text) and (re.search(r'\b\d{2,3}\s*kv\b',text) or WORK.search(text)):
+    signal = project_scope(text)
+    if (OHL.search(text) or EXPLICIT_AERIAL_LINE.search(text)) and (LINE_WORK.search(text) or planned):
+        return {'level':'direct','category':'overhead_line','subject':subject}
+    if planned and re.search(r'\b(?:linea|linha|line|tl\d+)\b',text) and (re.search(r'\b\d{2,3}\s*kv\b',text) or LINE_WORK.search(text)):
         return {'level':'direct','category':'grid_project','subject':subject}
-    if LINE.search(text) and (WORK.search(text) or ADJACENT.search(text)):
+    if signal or LINE.search(text) and LINE_WORK.search(text):
         return {'level':'adjacent','category':'grid_project','subject':subject}
-    if OHL.search(text) or LINE.search(text) or GENERIC_GRID.search(text):
+    if description and 'REF:' not in subject.upper():
+        for clause in re.split(r'(?<=[.!?;])\s+|[\r\n]+', description):
+            if not 5 <= len(clause) <= 1500:
+                continue
+            clause_text = scope_norm(clause)
+            if not NEG.search(clause_text) and project_scope(clause_text):
+                return {'level':'adjacent','category':'grid_project','subject':subject}
+    if OHL.search(text) or LINE.search(text) or GENERIC_GRID.search(text) or BIRD_PROTECTION.search(text):
+        return {'level':'review','category':'grid_project','subject':subject}
+    if assess(subject,description)['verdict'] in ('relevant','needs_documents'):
         return {'level':'review','category':'grid_project','subject':subject}
     return {'level':'review' if not subject or 'REF:' in subject else 'out_of_scope','category':None,'subject':subject}
 
@@ -131,12 +143,22 @@ def native_current_window(record, raw, now):
     source=record['source']['source_id'];url=record['source']['tender_url']
     if record['source']['source_url']==url:return None
     if record['procurement'].get('status') in ('cancelled','closed','awarded'):return None
-    r=(raw.get('raw_payload') or {}).get('source_record') or {}
+    payload=raw.get('raw_payload') or {}
+    r=payload.get('source_record') or {}
+    checked_at=raw['fetched_at']
     identifier=raw.get('source_tender_id');deadline=raw.get('deadline_text')
     try:
-        if source=='br_pncp':
+        if source in ('br_pncp','br_compras'):
             from integration.pncp_temporal import identity,ZONE
-            if not identity(identifier,url) or r.get('numeroControlePNCP')!=identifier:return None
+            key=identity(identifier,url)
+            if not key:return None
+            if source=='br_compras':
+                r=payload.get('verified_detail') or {}
+                checked_at=payload.get('detail_checked_at')
+                if payload.get('detail_url')!=url or not fresh(checked_at,now):return None
+                if ((r.get('orgaoEntidade') or {}).get('cnpj'),r.get('anoCompra'),r.get('sequencialCompra'))!=key[:3]:return None
+                if r.get('existeResultado') is not False:return None
+            if r.get('numeroControlePNCP')!=identifier or r.get('existeResultado') is True:return None
             if r.get('situacaoCompraId')!=1 or type(r.get('situacaoCompraId')) is not int:return None
             if r.get('tipoInstrumentoConvocatorioId') not in (1,2):return None
             if (r.get('objetoCompra') or '').strip()!=raw.get('title_original'):return None
@@ -172,7 +194,7 @@ def native_current_window(record, raw, now):
         proof={'source_url':url,'document_id':str(identifier),'location':locator,
                'excerpt':json.dumps(date_fields,ensure_ascii=False),
                'status_excerpt':json.dumps(status_fields,ensure_ascii=False),
-               'checked_at':raw['fetched_at'],
+               'checked_at':checked_at,
                'source_record_sha256':hashlib.sha256(json.dumps(r,sort_keys=True,ensure_ascii=False).encode()).hexdigest(),
                'scope':'Current source-native official API schedule; exhaustive amendments not independently verified'}
         return {'decision':'eligible_for_business_validation','reason':'source_native_current_window',
@@ -184,9 +206,21 @@ def annotate_row(row, *, record=None, raw=None, now=None):
     now=now or datetime.now(timezone.utc)
     plan=row.get('record_type')=='planned_project'
     scope=scope_match(row.get('title_original'),row.get('description'),planned=plan)
+    if scope['level']=='out_of_scope' and not scope.get('explicit_exclusion'):
+        payload=(raw or {}).get('raw_payload') or {}
+        if (row.get('source_id')=='tr_tredas' and payload.get('scope_document_review_required')
+                and assess(row.get('title_original'),row.get('description'))['reason'].startswith('No contextual evidence')):
+            scope['level']='review'
+        elif record and record['assessment'].get('commercial_relevance')=='relevant':
+            from integration.commercial import confirmed_category_evidence
+            if confirmed_category_evidence(record):
+                scope.update(level='direct',category=next(iter(record['assessment'].get('project_categories') or []),None))
     row.update(commercial_scope=scope['level'],commercial_subject=scope['subject'],
                commercial_category=scope['category'])
-    if plan:
+    if reason := scope.get('explicit_exclusion'):
+        status='excluded'
+        row['commercial_scope_exclusion']=reason
+    elif plan:
         status='planned_relevant' if scope['level']=='direct' else 'planned_review'
         reason='Official plan; no open procurement implied'
     elif row.get('central_decision')=='active':
@@ -196,7 +230,7 @@ def annotate_row(row, *, record=None, raw=None, now=None):
     elif row.get('record_type')!='tender':
         status='scope_review';reason='Not a canonical source record'
     elif scope['level']=='out_of_scope':
-        status='scope_review';reason='No line procurement scope established by title; retained for recall review'
+        status='scope_review';reason='No matching line scope in the published notice; available in the full register'
     elif scope['level'] in ('direct','adjacent') and record and approved_capture(record,raw,now) and (
             (row.get('deadline_current_verified') and row.get('pipeline_bucket','').startswith('future_bid')) or
             published_submission(raw,row.get('source_id'),now)):

@@ -3,3 +3,19 @@
 .loading-spinner{display:inline-block;vertical-align:middle;flex-shrink:0;transform-origin:center;transform-box:fill-box;animation:tenderscout-spin .85s linear infinite}
 @keyframes tenderscout-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.loading-spinner{animation:none}}
+
+.table tbody tr.row-viewed { background: #edf3f3; }
+.table tbody tr.deadline-elapsed { background: #fff0ee; }
+.table tbody tr.deadline-elapsed:hover { background: #ffe8e4; }
+
+.country-collection { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 16px; }
+.country-collection .field { flex: 0 1 220px; }
+
+.shortlist-heart { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; margin: 0 5px 0 -4px; vertical-align: middle; background: none; border: 0; border-radius: 5px; color: #789193; cursor: pointer; }
+.shortlist-heart:hover { background: #fdf0f3; color: #b32e60; }
+.shortlist-heart[aria-pressed="true"] { color: #b32e60; }
+.shortlist-heart:disabled { cursor: wait; }
+.stat-link { position: relative; }
+.stat-link .stat { height: 100%; }
+.stat-link button { position: absolute; inset: 0; background: transparent; border: 0; border-radius: 15px; cursor: pointer; }
+.stat-link button:hover { box-shadow: inset 0 0 0 1px #0aa895; }

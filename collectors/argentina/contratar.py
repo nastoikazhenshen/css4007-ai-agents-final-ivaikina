@@ -27,6 +27,8 @@ def parse(config,row,observed):
     # The published list contains an opening date, NOT a submission deadline.
     return notice(config,id=row['id'],title=row['title'],buyer=row['buyer'],url=None,raw=row,status=row['status'],now=observed,locator='CONTRATAR public upcoming openings list')
 def enrich(fetch,r):
+    from agent.official_research import official_documents
+
     body=loader(fetch,URL);h=html.fromstring(body);form={i.get('name'):i.get('value','') for i in h.xpath('//input[@type="hidden"][@name]')};form['__EVENTTARGET']=r['raw_payload']['source_record']['target'];form['__EVENTARGUMENT']=''
     response=fetch.get(URL,form=form);tree=html.fromstring(response.text)
     for e in tree.xpath('//script|//style'):e.drop_tree()
@@ -34,6 +36,9 @@ def enrich(fetch,r):
     if r['source_tender_id'] not in content:raise SourceError('CONTRATAR detail identity not confirmed','parse_error')
     raw=r['raw_payload'];raw['detail_url']=str(response.url);raw['detail_checked_at']=utc();raw['verified_detail']={'public_text':content,'process_number':r['source_tender_id']};r['description_original']=content
     r['tender_url']=str(response.url)
+    documents={
+        doc['url']:doc for doc in official_documents(response.text,r['tender_url'],'ar_contratar')
+    }
     # Read the exact published deadline label; never substitute the opening time.
     match=re.search(r'Fecha y hora fin recepci[oó]n de documentos en soporte f[ií]sico\s+(\d{2}/\d{2}/\d{4})\s+(\d{2}:\d{2})',content,re.I)
     if match:
@@ -58,6 +63,7 @@ def enrich(fetch,r):
                 link=urljoin(ministry,a.get('href'))
                 if link.startswith('https://www.argentina.gob.ar/') and link.lower().endswith('.pdf'):
                     docs[link]=dict(title=text(a.text_content()) or 'Official ministry circular',url=link,kind='other',access='unknown')
-            r['documents']=list(docs.values());raw['supplemental_document_index']=ministry
+            documents.update(docs);raw['supplemental_document_index']=ministry
         else:raw['supplemental_document_error']=why
+    r['documents']=list(documents.values())
     return r
