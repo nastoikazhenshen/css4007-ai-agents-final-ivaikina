@@ -1,6 +1,6 @@
 # Semester Week 17 Progress Report
 
-Prepared ahead of the final reporting window on 19 December 2026. The dates of actual commits and CI runs are not backdated.
+Prepared ahead of the 21–22 December reporting window. The entries dated 19–20 December describe pre-submission work.
 
 ## Completed Work
 
@@ -15,7 +15,7 @@ Prepared the academic submission candidate with a real LangGraph workflow, check
 
 ## Current Functionality
 
-The last confirmed full run [50506039425](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50506039425) passed 590 Python tests with 2 skips, 8 React tests, and the production build. The latest code verification is [50506775288](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50506775288). The offline demonstration executes three native-format mock calls within real LangGraph orchestration and preserves the historical decision. The archival 67-record acceptance and all four mandatory guardrail scenarios pass. See final report for exact evidence boundaries.
+The tested application revision and latest verification appear in the [final report](final-report.md). The offline demonstration executes three native-format mock calls within LangGraph and preserves the historical decision. The 67-record acceptance and all four mandatory guardrail scenarios pass.
 
 ## Problems Encountered
 
@@ -31,11 +31,11 @@ Autonomy means a bounded decision and verification loop, not unrestricted author
 
 ## Next Week
 
-Complete the student's local terminal acceptance, explicitly authorized live demonstration if needed, review the exact submission SHA and defend the system and paper. No claim is made that these future tasks were completed on 19 December.
+During Week 17, rehearse the demonstration on the student's machine. Submit the fork URL and final commit SHA by 22 December 2026, 23:59 (UTC+05:00). Present the agent, handle an unseen guardrail challenge and explain the selected paper. Record Week 17 work after it actually occurs.
 
 ## Final code verification — 19 December 2026
 
-[GitHub Actions run 50506775288](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50506775288) completed successfully at `43342f873c89d0f3a5697910aebb49a220750bee`: **597 passed, 2 skipped** in the full Python suite; **25/25 guardrail tests, 6/6 graph tests, 7/7 new document-format tests, 8/8 React tests**, production build and 67-record offline archival acceptance succeeded. Group tests are subsets, not additional to the full suite. No live paid experiment was executed. The subsequent commits are documentation and validation configuration; local acceptance on the exact submission SHA is still required.
+[GitHub Actions run 50506775288](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50506775288) recorded the 19 December baseline at `43342f873c89d0f3a5697910aebb49a220750bee`. The latest check is the 20 December release acceptance below.
 
 
 ## Local acceptance and live-model error analysis — 19 December 2026
@@ -54,10 +54,10 @@ The first trace showed two missing local document observations followed by block
 
 The third run reported completed, four native calls and four executed calls, unchanged central decision history, and all nine graph nodes: validate, scope, timeline, plan, research, verify, self_critique, refine_timeline, finish. The model identifier reported by the local provider was gpt-6-luna. Total tokens fell by 30.08% between the first and third runs; these three sequential attempts demonstrate debugging, not a controlled performance benchmark. Cumulative budget ledger: 16 reservations and 16 audited requests, zero unmatched reservations, USD 0.02288 reserved, estimated USD 0.003167585, USD 0.97712 remaining; actual invoice not verified. The terminal output is student-reported evidence rather than independently retrieved local files; the final local SHA and sanitized detailed trace should be retained for defense.
 
-The latest functional code revision `6bea41b92d8c6b246b99e41fcc0c9dbffd06371d` passed [CI 50517148647](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50517148647): **603 pytest passed, 2 skipped; 28 guardrail tests, 6 graph tests, 8 React tests**, full build and archive acceptance. Groups are subsets, not additional Python tests. This supersedes earlier counts. The latest revision still needs the complete local regression rerun. No further paid run is necessary to demonstrate this success. The live exercise is a real LLM on an archival fixture with source networking disabled, not fresh tender discovery or a three-arm ablation. Full live market coverage, independent comparative evaluation and real legacy-format checks remain unverified.
+The 19 December revision `6bea41b92d8c6b246b99e41fcc0c9dbffd06371d` passed [CI 50517148647](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50517148647). The authorized real model trials used an archival fixture with source networking disabled. Full live market coverage, a live three-arm comparison and real legacy-format checks remain unverified.
 
 ## Release acceptance — 20 December 2026
 
-The local acceptance ran ahead of Week 17. All 658 Python tests executed successfully with 2 additional fixture skips. The 10 Node tests, 17 React tests, production build, report validation and 67-record archival replay passed. SQLite integrity was OK. The LangGraph demonstration completed with three mocked native calls and preserved the archived decision.
+The local acceptance ran ahead of Week 17 against the same tree as `main` revision `a6a57e0`. The clean checkout passed 684 Python cases with two optional fixture skips. With the original Indonesian PDF restored by matching its SHA-256 to the archived manifest, **686 Python cases passed with zero skips**. The 10 Node tests, 21 React tests, production build, report validation and 67-record archival replay passed. SQLite integrity was OK. The [LangGraph trace](evidence/final_offline_trace.json) records three mocked native-format calls and the preserved archive decision.
 
 The release adds an Active worklist with manually shortlisted tenders, an inline shortlist control, automatic recovery of known document links, direct file upload, and bilingual translation. Uploaded originals can support quoted technical findings. Verified dates and active status continue to use official-source evidence. Card details, attachments and history load in parallel. The paid summary is generated once from the available evidence. Real provider latency and live eight-country coverage were outside this run. The final defense includes the autonomous workflow, the guardrail challenge and the selected research paper.
