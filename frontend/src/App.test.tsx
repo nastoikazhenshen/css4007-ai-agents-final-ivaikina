@@ -278,6 +278,43 @@ test('reopening an attempted card does not post another AI job and refresh is ex
   expect(posts[0].refresh_card).toBe(true)
 })
 
+test('one consent enables OpenAI for an already prepared document',async()=>{
+  const sha='f'.repeat(64)
+  const row={record_id:'tender_prepared',record_type:'tender',title_original:'Prepared tender',country:'TH',
+    presentation_ru:{title_ru:'Подготовленная закупка',description_ru:'Описание',summary_ru:'Резюме',relevance_ru:'Подходит',
+      document_workflow_version:1,document_context_hash:'doc-context',document_overview_hash:'doc-context',
+      technical_analysis:{documents:[sha],findings:[],coverage:{pages_total:1,pages_readable:1,passages_analyzed:1}}},
+    presentation_en:{title_en:'Prepared tender'}}
+  const posts:Record<string,unknown>[]=[]
+  const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
+    const path=String(url)
+    if(path.endsWith('/jobs')&&init?.method==='POST'){
+      posts.push(JSON.parse(String(init.body)))
+      return {ok:true,json:async()=>({id:'document-review',action:'prepare_document',record_id:row.record_id,status:'queued',countries:[]})}
+    }
+    const result=path.endsWith('/documents')?{official_documents:[],local_prepared:[{sha256:sha,has_extracted_text:true,
+      translation_status:'completed_unverified',translation_status_en:'completed_unverified'}]}:
+      path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
+      path.endsWith('/tenders/tender_prepared')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
+      path.endsWith('/budget')?{reserved_usd:0,estimated_standard_usd:0,remaining_reserved_budget_usd:5}:
+      path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true,keys_configured:{OPENAI_API_KEY:true}}:null
+    return {ok:true,json:async()=>result}
+  })
+  vi.stubGlobal('fetch',fetcher)
+  const confirm=vi.fn(()=>true);vi.stubGlobal('confirm',confirm)
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:row.presentation_ru.title_ru}))
+  fireEvent.click(await screen.findByText('Дополнительно'))
+  expect(posts).toHaveLength(0)
+  fireEvent.click(screen.getByRole('checkbox',{name:'Автоанализ OpenAI после обработки документов'}))
+  await waitFor(()=>expect(posts).toHaveLength(1))
+  expect(posts[0]).toMatchObject({action:'prepare_document',authorize_paid:true,record_id:row.record_id})
+  expect(confirm).toHaveBeenCalledTimes(1)
+})
+
 test('opening an older Turkish card resumes both document translations with the free provider', async()=>{
   const sha='e'.repeat(64)
   const row={record_id:'tender_tr',record_type:'tender',title_original:'TREDAŞ teknik şartname',country:'TR',commercial_scope:'review',

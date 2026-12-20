@@ -74,9 +74,9 @@ def context(passages, translations, assessment, documents):
         doc = next(d for d in documents if d['source_sha256'] == digest)
         original = next(page['text'] for page in doc['pages'] if page['page'] == number)
         language, translation = translations.get((digest, number), ('', ''))
-        excerpts.append({'source_url': doc['url'], 'location': f'page {number}',
-                         'excerpt': assessment.get('quote') or original,
-                         'translation': translation, 'translation_language': language,
+        excerpts.append({'source_url': doc['url'], 'location': f'page {number}', 'sha256': digest,
+                         'excerpt': (assessment.get('quote') or original)[:1000],
+                         'translation': translation[:1000], 'translation_language': language,
                          'manual_upload': bool(doc.get('manual_upload'))})
         seen.add((digest, number))
     for row in ranked:
@@ -85,8 +85,8 @@ def context(passages, translations, assessment, documents):
             continue
         seen.add(key)
         language, translation = translations.get(key, ('', ''))
-        excerpts.append({'source_url': row['url'], 'location': f'page {row["page"]}',
-                         'excerpt': row['text'], 'translation': translation,
+        excerpts.append({'source_url': row['url'], 'location': f'page {row["page"]}', 'sha256': row['sha256'],
+                         'excerpt': row['text'][:1000], 'translation': translation[:1000],
                          'translation_language': language, 'manual_upload': row['manual_upload']})
         if len(excerpts) == 5:
             break
