@@ -1,0 +1,115 @@
+{
+  "checked_at": "2026-12-20T23:31:59.957669+05:00",
+  "tested_main": "a6a57e05f247f494c13a2d4b08d6d75292ab177d",
+  "local_equivalent_commit": "2a58c101fbe84e84c220d39a9b94f4a0c5ec8603",
+  "local_tree": "fafe0dce2bb10b408604e1137fd5a36b649770e5",
+  "command": "bash scripts/local_check.sh",
+  "pytest": {
+    "passed": 686,
+    "skipped": 0,
+    "optional_public_fixture_sha256": "f08e3e8baec80457a8028b042bd7301b013e77d0303417d95697a9a75550ff12"
+  },
+  "archive": {
+    "status": "pass",
+    "canonical_tenders": 67,
+    "source_runs": 6,
+    "sqlite_integrity": "ok",
+    "buckets": {
+      "past_deadline_review": 18,
+      "history": 19,
+      "deadline_unknown": 30
+    }
+  },
+  "mode": "offline_mock_native_calls",
+  "network_enabled": false,
+  "goal": "Research the collected notice using source-bound read-only tools",
+  "graph_trace": [
+    {
+      "node": "validate",
+      "ok": true
+    },
+    {
+      "node": "scope",
+      "ok": true
+    },
+    {
+      "node": "timeline",
+      "ok": true
+    },
+    {
+      "node": "plan",
+      "gaps": [
+        "official_current_status",
+        "submission_date",
+        "technical_scope"
+      ]
+    },
+    {
+      "node": "research",
+      "status": "completed",
+      "executed_tools": 3
+    },
+    {
+      "node": "verify",
+      "accepted": 0,
+      "rejected": 0
+    },
+    {
+      "node": "self_critique",
+      "refine_timeline": true
+    },
+    {
+      "node": "refine_timeline",
+      "ok": true
+    },
+    {
+      "node": "finish",
+      "reason": "completed"
+    }
+  ],
+  "tool_trace": [
+    {
+      "step": 1,
+      "action": "inspect_tender",
+      "validated_arguments": {},
+      "arguments_validated": true,
+      "outcome": "success",
+      "error_code": null,
+      "remaining_action_budget": 3,
+      "consecutive_failures_before": 0,
+      "consecutive_failures_after": 0
+    },
+    {
+      "step": 2,
+      "action": "verify_status_and_deadline",
+      "validated_arguments": {},
+      "arguments_validated": true,
+      "outcome": "success",
+      "error_code": null,
+      "remaining_action_budget": 2,
+      "consecutive_failures_before": 0,
+      "consecutive_failures_after": 0
+    },
+    {
+      "step": 3,
+      "action": "search_official_contact",
+      "validated_arguments": {},
+      "arguments_validated": true,
+      "outcome": "success",
+      "error_code": null,
+      "remaining_action_budget": 1,
+      "consecutive_failures_before": 0,
+      "consecutive_failures_after": 0
+    }
+  ],
+  "result": {
+    "status": "completed",
+    "result_state": "complete",
+    "output_validation": "valid_json_object",
+    "executed_tool_calls": 3,
+    "native_tool_calls": 3,
+    "validated_central_decision": "history",
+    "canonical_record_modified": false,
+    "stopping_reason": "completed"
+  }
+}
