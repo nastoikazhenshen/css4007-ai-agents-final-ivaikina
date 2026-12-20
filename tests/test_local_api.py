@@ -548,11 +548,17 @@ def test_uploaded_document_runs_local_extraction_without_becoming_official_evide
     assert item['has_extracted_text'] and item['extraction_complete']
     assert response['official_documents']==before['official_documents']
     assert response['document_schedule']==before['document_schedule']
-    row=client.get(f'/api/v1/tenders/{rid}').json()['row']
+    assert response['uploaded_deadline']['deadline_date_proposed']=='2030-01-22'
+    assert not response['uploaded_deadline']['current_status_verified']
+    detail=client.get(f'/api/v1/tenders/{rid}').json()
+    row=detail['row']
     assert all(c.get('email')!='manual@example.test' for c in row.get('contacts',[]))
     assert any(f['category']=='contact' and f['manual_upload'] and 'manual@example.test' in f['quote']
                for f in row['presentation_ru']['technical_analysis']['findings'])
     digest=item['sha256']
+    [uploaded]=detail['uploaded_contacts']
+    assert uploaded['email']=='manual@example.test' and uploaded['page']==1 and not uploaded['verified']
+    assert uploaded['evidence_url']==response['uploaded_deadline']['source_url']==f'{base}/{digest}/original'
     assert client.get(f'{base}/{digest}/original').content==original
     assert phrase in client.get(f'{base}/{digest}/text?target=original').text
     assert client.get(f'/api/v1/tenders/tender_{"0"*24}/documents/{digest}/original').status_code==404
@@ -563,6 +569,54 @@ def test_uploaded_document_runs_local_extraction_without_becoming_official_evide
     answers={'findings':[{'category':'product','value_ru':'120 изоляторов','passage_id':'p1','quote':phrase}]}
     findings,rejected=validate_findings(answers,passages)
     assert rejected==0 and findings[0]['manual_upload'] and findings[0]['url'] is None
+
+
+def test_cached_official_pdf_contact_and_seace_calendar_reach_main_card(tmp_path, monkeypatch):
+    import fitz
+    from agent.card_presentation import revision, store
+    from agent.document_intelligence import original_findings
+    from agent.document_workbench import prepare_document, store_tender_binding
+
+    db_path, root = tmp_path/'registry.sqlite3', tmp_path/'documents'
+    monkeypatch.setattr(module, 'DB_PATH', db_path)
+    monkeypatch.setattr(module, 'WORKBENCH', root)
+    run = json.loads((ROOT/'collectors/fixtures/runs/pe_oece.json').read_text())
+    url = 'https://prod1.seace.gob.pe/SeaceWeb-PRO/SdescargarArchivoAlfresco?fileCode=public-fixture'
+    source = tmp_path/'bases.pdf'
+    calendar = 'Según el cronograma de la ficha de selección de la convocatoria publicada en el SEACE.'
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((40, 50), 'Correo electrónico: logistica@example.test')
+        page = pdf.new_page()
+        page.insert_text((40, 50), calendar)
+        page.insert_text((40, 75), 'Presentación de ofertas: 00:01 hasta las 23:59 (hora peruana).')
+        pdf.save(source)
+    original, bundle = prepare_document(source, root)
+    with UnifiedRegistry(db_path) as db:
+        assert db.ingest_run(run, now=NOW)['valid']==1
+        row=db.inventory(now=NOW)[0]
+        rid=row['record_id']
+        store_tender_binding(bundle,rid,url)
+        technical=original_findings([{**original,'url':url}])
+        found=next(f for f in technical['findings'] if f['category']=='contact')
+        technical['findings'].extend([
+            {**found,'value_ru':'invented@example.test'},
+            {**found,'value_ru':'unbound@example.test','quote':'Correo electrónico: unbound@example.test',
+             'url':'https://unrelated.example/bases.pdf'},
+        ])
+        store(db.db,row,revision(db.db,row),{'technical_analysis':technical})
+
+    client=TestClient(module.app)
+    base='/api/v1/tenders/'+rid
+    detail=client.get(base).json()
+    [contact]=[c for c in detail['row']['contacts'] if c.get('email')]
+    assert (contact['email'],contact['evidence_url'],contact['page'],contact['verified'])==(
+        'logistica@example.test',url,1,False)
+    assert not detail['uploaded_contacts']
+    assert all(c.get('email') != contact['email'] for c in detail['canonical']['contacts'])
+    result=client.get(base+'/documents').json()
+    assert result['calendar_reference']=={'source_url':url,'page':2,'original_excerpt':calendar}
+    assert not result['document_schedule']['candidate'] and not result['uploaded_deadline']
 
 
 def test_batch_upload_prepares_three_formats_in_one_job(live_client,monkeypatch):

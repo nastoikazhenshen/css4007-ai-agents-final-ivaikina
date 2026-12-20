@@ -283,6 +283,55 @@ def planned(country: str | None = None, status: str | None = None, search: str |
     return _records("plans", *_params(country, status, search, voltage, work, date_from, date_to, page, page_size))
 
 
+def _document_contact_leads(row, contacts):
+    """Display quoted contacts from the card's existing analysis and bound files."""
+    from agent.document_retrieval import contact_value_quoted
+    from agent.official_research import EMAIL
+
+    analysis = (row.get('presentation_ru') or {}).get('technical_analysis') or {}
+    findings = [f for f in analysis.get('findings', []) if f.get('category') == 'contact' and f.get('quote_matched')]
+    if not findings:
+        return []
+
+    def key(field, value):
+        return value.casefold() if field == 'email' else re.sub(r'\D', '', value)
+
+    seen = {(field, key(field, c[field])) for c in contacts for field in ('email', 'phone') if c.get(field)}
+    refs = {bundle.name: (bundle, ref) for bundle, ref in tender_bundle_refs(WORKBENCH, row['record_id'])}
+    uploaded = []
+    # Prefer provenance from an official attachment when both copies provide
+    # the same value. Keep revalidation independent of the active/verified flags.
+    for finding in sorted(findings, key=lambda item: bool(item.get('manual_upload'))):
+        value = (finding.get('value_ru') or '').strip()
+        quote = finding.get('quote') or ''
+        if not value or not contact_value_quoted(value, quote):
+            continue
+        field = 'email' if EMAIL.fullmatch(value) else 'phone'
+        identity = (field, key(field, value))
+        digest, page = finding.get('sha256'), finding.get('page')
+        if identity in seen or digest not in refs or not isinstance(page, int) or page < 1:
+            continue
+        bundle, ref = refs[digest]
+        manual = bool(finding.get('manual_upload'))
+        if manual:
+            if not ref.get('uploaded_filename') or finding.get('url'):
+                continue
+            url = f"/api/v1/tenders/{row['record_id']}/documents/{digest}/original"
+        else:
+            url = _safe_url(ref.get('document_url'))
+            if not url or url != finding.get('url'):
+                continue
+        try:
+            bundle_original(bundle)
+        except (OSError, ValueError, TypeError):
+            continue
+        lead = {field: value, 'verified': False, 'evidence_url': url, 'page': page,
+                'original_excerpt': quote, 'method': finding.get('method'), 'manual_upload': manual}
+        (uploaded if manual else contacts).append(lead)
+        seen.add(identity)
+    return uploaded
+
+
 def _record(record_id: str, *, project: bool, include_raw: bool = False):
     from agent.notice_details import saved_notice_details
 
@@ -306,6 +355,7 @@ def _record(record_id: str, *, project: bool, include_raw: bool = False):
         reviews = reg.last_research(record_id)
         revision_hash = raw[1] if raw else None
         source_details = saved_notice_details(reviews, revision_hash)
+        uploaded_contacts = []
         if not project and canonical:
             match['official_reference'] = (canonical.get('procurement') or {}).get('tender_number')
             match['description'] = source_details.get('text') or match.get('description')
@@ -323,11 +373,12 @@ def _record(record_id: str, *, project: bool, include_raw: bool = False):
                 if key not in known:
                     contacts.append({**lead, 'evidence_url': key[1]})
                     known.add(key)
+            uploaded_contacts = _document_contact_leads(match, contacts)
             match['contacts'] = contacts
         return {"row": _project_row(match), "canonical": canonical,
                 "raw": json.loads(raw[0]) if raw and raw[0] and include_raw else None,
                 "revision_hash": revision_hash, "validation_error": raw[2] if raw else None,
-                "evidence": evidence, "research": reviews,
+                "evidence": evidence, "research": reviews, "uploaded_contacts": uploaded_contacts,
                 "source_details": {**source_details, 'url': _safe_url(source_details.get('url'))}}
 
 
@@ -374,7 +425,7 @@ def tender_documents(record_id: str):
     originals = list({_safe_url(x.get('url')): {**x, 'url': _safe_url(x.get('url')),
                       'download_error': download_errors.get(x.get('url'))}
                       for x in candidates if isinstance(x, dict)}.values())
-    local = []; schedule_documents=[]
+    local = []; schedule_documents=[]; uploaded_documents=[]
     for bundle, reference in tender_bundle_refs(WORKBENCH, record_id):
         document_url=reference.get("document_url")
         extracted = bundle / "extracted.json"
@@ -383,10 +434,13 @@ def tender_documents(record_id: str):
         en = stored_translation(bundle, 'en', info)
         if info.get("source_sha256")==bundle.name:
             url=_safe_url(document_url)
-            if url:
+            if url or reference.get('uploaded_filename'):
                 try:
                     bundle_original(bundle)
-                    schedule_documents.append({**info,"url":url})
+                    if url:
+                        schedule_documents.append({**info,"url":url})
+                    else:
+                        uploaded_documents.append({**info, "url": f"/api/v1/tenders/{record_id}/documents/{bundle.name}/original"})
                 except (OSError,ValueError,TypeError):pass
         local.append({"sha256": bundle.name, "source_url": _safe_url(document_url),
                       "uploaded_filename": reference.get("uploaded_filename"),
@@ -401,7 +455,7 @@ def tender_documents(record_id: str):
                       "translation_status_en":(en or {}).get('status'),
                       "translation_ru": bool(ru), "translation_en": bool(en)})
     from agent.temporal_reasoning import original_documents,deterministic,summarize
-    from agent.document_schedule import extract_schedule
+    from agent.document_schedule import extract_schedule, seace_calendar_reference
     existing=extract_schedule(schedule_documents)
     cached=(detail["row"].get("presentation_ru") or {}).get("temporal_schedule") or {}
     for research in reversed(detail["research"]):
@@ -412,6 +466,11 @@ def tender_documents(record_id: str):
     rows=existing["observations"]+deterministic(original_documents(detail["row"],canonical)+schedule_documents)+cached.get("observations",[])
     schedule={**summarize(rows),"pages_readable":existing["pages_readable"],"pages_total":existing["pages_total"]}
     row = detail['row']
+    has_official_date = schedule['candidate'] or row.get('bid_deadline') or row.get('deadline_display_date')
+    uploaded_schedule = summarize(deterministic(uploaded_documents))
+    calendar_reference = None
+    if row.get('source_id') == 'pe_oece' and not has_official_date:
+        calendar_reference = seace_calendar_reference([*schedule_documents, *uploaded_documents])
     policy = SourcePolicy.load(row.get('source_id') or '')
     brazil_refresh = (policy.source_id in ('br_pncp','br_compras') and
                       details.get('pncp_attachments_version') != BRAZIL_ATTACHMENT_VERSION)
@@ -423,7 +482,10 @@ def tender_documents(record_id: str):
     should_check = (row.get('record_type') == 'tender'
                     and (details.get('document_discovery_version') != DOCUMENT_DISCOVERY_VERSION or brazil_refresh)
                     and (has_official_attachment or in_scope and policy.permitted(detail_url)))
-    return {"official_documents": originals, "local_prepared": local,"document_schedule":schedule,
+    return {"official_documents": originals, "local_prepared": local, "document_schedule": schedule,
+            "uploaded_deadline": uploaded_schedule['candidate'],
+            "uploaded_deadline_conflicting": uploaded_schedule['conflicting'],
+            "calendar_reference": calendar_reference,
             'auto_prepare': bool(should_check)}
 
 
