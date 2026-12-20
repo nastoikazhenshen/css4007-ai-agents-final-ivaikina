@@ -49,6 +49,22 @@ BIRD_PROTECTION = re.compile(
     r'kus\s+(?:kovucu|koruyucu)|pelindung\s+burung)\b|อุปกรณ์ป้องกันนก|อุปกรณ์ไล่นก'
 )
 GRID_SCALE = re.compile(r'\b\d+(?:[.,]\d+)?[\s-]*(?:kv|kilovolts?)\b|กิโลโวลต์|เควี')
+SUBSTATION_ASSET = re.compile(
+    r'\b(?:substations?|switchyards?|subesta\w*|trafo\s+merkez\w*|gardu\s+induk)\b|สถานีไฟฟ้า')
+AIR_INSULATION = re.compile(
+    r'\b(?:ais|air[\s\u2010-\u2015-]+insulat\w*|hava\s+(?:yalitimli|izolasyonlu)|'
+    r'aislad\w*\s+(?:en|por)\s+aire|isolad\w*\s+a\s+ar|berisolasi\s+udara)\b|ฉนวนอากาศ')
+GAS_INSULATION = re.compile(r'\b(?:gis|gas[ -]+insulat\w*|aislad\w*\s+en\s+gas|sf6)\b')
+SUBSTATION_WORK = re.compile(
+    r'\b(?:turn[ -]?key|anahtar\s+teslim\w*|construct\w*|reconstruct\w*|erection|commissioning|'
+    r'expan\w*|upgrad\w*|moderni[sz]\w*|rehabilita\w*|construc\w*|construcao|ampliac\w*|montagem|'
+    r'yapim\w*|pembangunan)\b|ก่อสร้าง|ขยาย')
+STANDALONE_SUBSTATION_PURCHASE = re.compile(
+    r'\b(?:transformer(?:es|s)?|transformador\w*|circuit\s+breakers?|switchgear|'
+    r'shunt\s+reactors?|switchboard\w*|consultancy|consultant\w*|consultoria|'
+    r'(?:routine|preventive)\s+maintenance|traction|railway|railroad)\b')
+TRANSMISSION_VOLTAGE = re.compile(
+    r'\b(\d+(?:[.,]\d+)?(?:\s*/\s*\d+(?:[.,]\d+)?)*)\s*-?\s*(?:(?:kv|kilovolts?)\b|เควี|กิโลโวลต์)')
 VOLTAGE_LINE = re.compile(r'\b(?:lines?|lineas?|linhas?|feeders?|alimentador\w*|hat\w*)\b|สายส่ง|สายป้อน|สายจำหน่าย')
 REGIONAL_GRID = re.compile(
     r'\b(?:provinc\w*|regions?|regional|interconnect\w*)\b|จังหวัด|ภูมิภาค|เชื่อมโยง'
@@ -95,6 +111,38 @@ def explicit_exclusion(subject: str) -> str | None:
         if not (EXPLICIT_AERIAL_LINE.search(subject) and LINE_WORK.search(subject)):
             return 'Underwater scope without explicit overhead line works'
     return None
+
+
+def air_insulated_substation_project(subject: str, description: str = '') -> bool:
+    """Recognize a substantial AIS facility contract from normalized source text."""
+    if (not SUBSTATION_ASSET.search(subject) or explicit_exclusion(subject)
+            or GAS_INSULATION.search(subject) or STANDALONE_SUBSTATION_PURCHASE.search(subject)):
+        return False
+    # Avoid borrowing the scope of a facility for a smaller purchase made for it.
+    subject_object = re.split(r'\b(?:for|para)\b', subject, maxsplit=1)[0]
+    if not SUBSTATION_ASSET.search(subject_object) and not SUBSTATION_WORK.search(subject_object):
+        return False
+    def ratings(text):
+        return {tuple(float(value.replace(',', '.')) for value in voltage.split('/'))
+                for voltage in TRANSMISSION_VOLTAGE.findall(text)}
+
+    air_ratings = set()
+    construction_ratings = set()
+    for clause in ['', *re.split(r'(?<=[.!?;])\s+|[\r\n]+', description)]:
+        if clause and (len(clause) > 1500 or not SUBSTATION_ASSET.search(clause) or GAS_INSULATION.search(clause)):
+            continue
+        facility = subject + ' ' + clause
+        if AIR_INSULATION.search(facility) and SUBSTATION_WORK.search(facility) and any(
+            max(rating) >= 60 for rating in ratings(facility)
+        ):
+            return True
+        if AIR_INSULATION.search(clause):
+            air_ratings.update(ratings(clause))
+        if SUBSTATION_WORK.search(clause):
+            construction_ratings.update(ratings(clause))
+    # Some notices describe the insulation type and the works in separate sentences.
+    # Require the same full rating as the named facility before joining those facts.
+    return any(max(rating) >= 60 for rating in ratings(subject) & air_ratings & construction_ratings)
 
 
 def project_scope(text: str) -> str | None:
@@ -181,6 +229,8 @@ def assess(title,description=None):
     if scope == 'bird_protection':
         return result('relevant', 'Bird protection equipment or work for an electrical line')
     if line or ins or fitting:return result('relevant','Explicit electric-line, electrical insulator or line-component scope')
+    if air_insulated_substation_project(t,d):
+        return result('needs_documents','High-voltage air-insulated substation works; confirm individual equipment requirements in the specification')
     if scope == 'grid_lead' or BIRD_PROTECTION.search(t):
         return result('needs_documents', 'Network works, regional supply or bird protection; verify the overhead line scope')
     if NETWORK_CONTEXT.search(body) and (NETWORK_WORK.search(body) or re.search(r'\b(?:yapim|tesis|tesisi)\b|ปักเสา|พาดสาย',body)):

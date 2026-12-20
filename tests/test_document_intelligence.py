@@ -44,6 +44,18 @@ def test_commercial_assessment_cites_grid_scope_and_separate_material_rows():
     assert assess_documents([negated], {})['evidence']==[]
 
 
+def test_ais_document_cites_facility_works_without_confirming_components():
+    from agent.document_assessment import evaluate as assess_documents
+
+    quote = 'Construcción de subestación de 220 kV aislada en aire.'
+    url = 'https://example.org/specifications.pdf'
+    document = {'url': url, 'source_sha256': 'official', 'pages': [{'page': 3, 'text': quote}]}
+    assessment = assess_documents([document], {})
+    assert assessment['level'] == 'adjacent'
+    assert [(entry['category'], entry['quote'], entry['url'], entry['page'])
+            for entry in assessment['evidence']] == [('ais_substation', quote, url, 3)]
+
+
 def test_paired_document_rag_experiment():
     output=evaluate()
     for case in output['cases']:

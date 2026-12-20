@@ -592,8 +592,35 @@ class UnifiedRegistry:
         row=self.db.execute('SELECT canonical_json FROM leads WHERE record_id=?',(record_id,)).fetchone()
         return json.loads(row[0]) if row and row[0] else None
 
+    def _official_ais_scope(self, item, scope, raw):
+        """Use a previously fetched source notice for the current record revision."""
+        from agent.official_research import SourcePolicy
+        from collectors.common.relevance import SUBSTATION_ASSET, norm
+        from integration.sales_priority import scope_match
+
+        if (scope['level'] == 'direct' or scope['category'] == 'ais_substation'
+                or scope.get('explicit_exclusion') or item['central_decision'] == 'excluded'
+                or not SUBSTATION_ASSET.search(norm(scope['subject']))):
+            return scope
+        result = self.db.execute("""SELECT r.proposal_json FROM research r JOIN leads l USING(record_id)
+                WHERE r.record_id=? AND r.tool_name='official_notice_details' AND r.status='observed'
+                  AND json_extract(r.proposal_json, '$.facts.source_revision')=l.revision_hash
+                ORDER BY r.researched_at DESC, r.rowid DESC LIMIT 1""", (item['record_id'],)).fetchone()
+        if result:
+            details = json.loads(result[0])['facts']
+            text = details.get('text')
+            identifier = details.get('identifier')
+            if (isinstance(text, str) and text and not details.get('error')
+                    and (not identifier or identifier == raw.get('source_tender_id'))
+                    and SourcePolicy.load(item['source_id']).permitted(details.get('url'))):
+                updated = scope_match(item.get('title_original'), text)
+                if updated['category'] == 'ais_substation':
+                    return updated
+        return scope
+
     def inventory(self, *, now: datetime | None = None, record_ids=None):
         from agent.portfolio import report_row
+        from integration.sales_priority import annotate_row, scope_match
         now=now or utcnow()
         items=[]
         sql = '''SELECT record_id,kind,source_id,country,first_seen,last_seen,
@@ -631,14 +658,13 @@ class UnifiedRegistry:
                 schedule = json.loads(schedule_json).get("facts") if schedule_json else None
                 item.update(deadline_display_fields(item, raw, temporal, schedule=schedule, now=now))
                 item['central_decision']=obj['assessment']['decision']
-                from integration.sales_priority import annotate_row
-                annotate_row(item,record=obj,raw=raw,now=now)
+                scope=scope_match(item.get('title_original'),item.get('description'))
+                annotate_row(item,record=obj,raw=raw,now=now,scope=self._official_ais_scope(item,scope,raw))
             elif kind=='planned_project' and obj:
                 item=report_row(obj,raw)
                 item['pipeline_bucket']='planned_project'
                 item['deadline_evidence_verified']=False
                 item['central_decision']=None
-                from integration.sales_priority import annotate_row
                 annotate_row(item,now=now)
             elif kind in ('reported_tender','reported_plan'):
                 item={'record_id':rid,'record_type':kind,'country':country,

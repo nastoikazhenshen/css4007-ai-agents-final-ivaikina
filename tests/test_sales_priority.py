@@ -21,6 +21,52 @@ import pytest
 def test_line_scope_prioritizes_recall_without_obvious_non_target_purchases(title, description, capture, commercial):
     assert assess(title, description)['verdict'] == capture
     assert scope_match(title, description)['level'] == commercial
+
+
+@pytest.mark.parametrize(('title', 'description'), [
+    ('400/154/33 kV Bayramiç Havza Substation',
+     'Design, supply and construction of the Bayramiç Havza air-insulated substation (AIS).'),
+    ('400/154/33 kV Bayramiç Havza Substation',
+     'The contract covers the 400 / 154 / 33 kV Bayramiç Havza air-insulated substation (AIS). '
+     'The contractor will design, build and commission equipment at the 400/154/33 kV Bayramiç Havza substation, '
+     'including erection, construction and testing.'),
+    ('400/154/33 kV Bayramiç Havza Trafo Merkezi (AIS) Anahtar Teslimi İhalesi', None),
+    ('Construcción de subestación de 220 kV aislada en aire', None),
+    ('Construção de subestação de 138 kV isolada a ar', None),
+    ('Pembangunan gardu induk berisolasi udara 150 kV', None),
+    ('ก่อสร้างสถานีไฟฟ้าฉนวนอากาศ 115 เควี', None),
+    ('Upgrade of the 115 kV air‑insulated switchyard', None),
+])
+def test_large_ais_substation_works_are_relevant_grid_projects(title, description):
+    scope = scope_match(title, description)
+    assert (scope['level'], scope['category']) == ('adjacent', 'ais_substation')
+    capture = assess(title, description)
+    assert capture['verdict'] == 'needs_documents'
+    assert not capture['confirmed_product_fit']
+
+
+@pytest.mark.parametrize(('title', 'description', 'level'), [
+    ('400/154/33 kV Bayramiç Havza Substation', None, 'review'),
+    ('Construction of a 154 kV GIS substation', None, 'review'),
+    ('Construction of an 11 kV air-insulated substation', None, 'review'),
+    ('400/154/33 kV Bayramiç Havza Substation',
+     'The 400/154/33 kV air-insulated substation is the delivery point. '
+     'A separate contract covers construction of a 154 kV substation.', 'review'),
+    ('Supply of a power transformer for the 154 kV AIS substation', None, 'out_of_scope'),
+    ('Supply of fasteners for the 154 kV AIS substation',
+     'The 154 kV AIS substation will be constructed in June.', 'review'),
+    ('Supply of LED lamps for the 154 kV AIS substation',
+     'The 154 kV AIS substation will be constructed in June.', 'out_of_scope'),
+    ('Routine maintenance of a 220 kV air-insulated switchyard', None, 'out_of_scope'),
+    ('School stadium electrical installation',
+     'The regional program also includes construction of a 154 kV AIS substation.', 'out_of_scope'),
+])
+def test_ais_classifier_does_not_borrow_scope_from_the_parent_project(title, description, level):
+    scope = scope_match(title, description)
+    assert scope['level'] == level
+    assert scope['category'] != 'ais_substation'
+
+
 NOW=datetime(2026,12,12,21,30,tzinfo=timezone.utc)
 def test_real_report_subject_examples():
     assert scope_match("Rekonduktoring SUTT 150 KV Batu Besar – Nongsa")['level']=='direct'

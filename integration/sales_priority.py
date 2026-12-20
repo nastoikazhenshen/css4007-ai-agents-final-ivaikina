@@ -12,7 +12,10 @@ import unicodedata
 from urllib.parse import urlsplit
 
 from agent.official_research import SourcePolicy
-from collectors.common.relevance import BIRD_PROTECTION, EXPLICIT_AERIAL_LINE, LINE_WORK, NETWORK_WORK, assess, explicit_exclusion, norm as scope_norm, project_scope
+from collectors.common.relevance import (
+    BIRD_PROTECTION, EXPLICIT_AERIAL_LINE, LINE_WORK, NETWORK_WORK, SUBSTATION_ASSET,
+    air_insulated_substation_project, assess, explicit_exclusion, norm as scope_norm, project_scope,
+)
 from integration.deadline_display import source_deadline_parts
 
 def norm(s):
@@ -47,7 +50,8 @@ def distribution_work(text):
 
 def scope_match(title, description=None, *, planned=False):
     subject=scope_text(title,description)
-    text=scope_norm(subject).replace(',', ' ')
+    normalized_subject=scope_norm(subject)
+    text=normalized_subject.replace(',', ' ')
     if not text:return {'level':'review','category':None,'subject':subject}
     if reason := explicit_exclusion(text):
         return {'level':'out_of_scope','category':None,'subject':subject,'explicit_exclusion':reason}
@@ -59,6 +63,8 @@ def scope_match(title, description=None, *, planned=False):
     signal = project_scope(text)
     if (OHL.search(text) or EXPLICIT_AERIAL_LINE.search(text)) and (LINE_WORK.search(text) or planned):
         return {'level':'direct','category':'overhead_line','subject':subject}
+    if SUBSTATION_ASSET.search(text) and air_insulated_substation_project(normalized_subject, scope_norm(description)):
+        return {'level':'adjacent','category':'ais_substation','subject':subject}
     if planned and re.search(r'\b(?:linea|linha|line|tl\d+)\b',text) and (re.search(r'\b\d{2,3}\s*kv\b',text) or LINE_WORK.search(text)):
         return {'level':'direct','category':'grid_project','subject':subject}
     if signal or LINE.search(text) and LINE_WORK.search(text) or distribution_work(text):
@@ -207,10 +213,11 @@ def native_current_window(record, raw, now):
                 'proof':proof}
     except (ValueError,TypeError,KeyError,AttributeError):return None
 
-def annotate_row(row, *, record=None, raw=None, now=None):
+def annotate_row(row, *, record=None, raw=None, now=None, scope=None):
     now=now or datetime.now(timezone.utc)
     plan=row.get('record_type')=='planned_project'
-    scope=scope_match(row.get('title_original'),row.get('description'),planned=plan)
+    if scope is None:
+        scope=scope_match(row.get('title_original'),row.get('description'),planned=plan)
     if scope['level']=='out_of_scope' and not scope.get('explicit_exclusion'):
         payload=(raw or {}).get('raw_payload') or {}
         if (row.get('source_id')=='tr_tredas' and payload.get('scope_document_review_required')
