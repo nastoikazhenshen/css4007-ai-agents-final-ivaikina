@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from difflib import get_close_matches
 from pathlib import Path
 
@@ -307,7 +308,13 @@ def split_text(text,maximum=2200):
 
 
 def _numeric_tokens(value):
-    return sorted(re.findall(r"(?<![\w])\d+(?:[.,]\d+)*(?![\w])",value))
+    from agent.official_research import THAI_DIGITS
+    return sorted(re.findall(r"(?<![\w])\d+(?:[.,]\d+)*(?![\w])",value.translate(THAI_DIGITS)))
+
+
+def copied_thai_text(text):
+    thai = len(re.findall(r'[ก-ฮ]', text))
+    return thai >= 8 and thai * 2 > sum(c.isalpha() for c in text)
 
 
 class OpenAIPageTranslator:
@@ -380,6 +387,8 @@ def stored_translation(bundle, target, extracted):
                 result.get('pages_total') == extracted.get('pages_total') and
                 [(p['page'], p.get('original')) for p in result['pages']] ==
                 [(p['page'], p.get('text')) for p in extracted['pages']]):
+            if any(copied_thai_text(p.get('translation') or '') for p in result['pages']):
+                return None
             if result.get('status') != 'completed_unverified' or extracted.get('extraction_complete'):
                 return result
     except (OSError, ValueError, TypeError, KeyError):
@@ -387,7 +396,7 @@ def stored_translation(bundle, target, extracted):
     return None
 
 
-def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=2200):
+def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=2200,stop_at=None):
     """Bounded resumable translation; incomplete pages remain visibly incomplete."""
     if target not in LANGUAGES or not 1<=max_chunks<=1000:
         raise ValueError("invalid_translation_options")
@@ -426,12 +435,12 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
             if path.is_file():
                 try:
                     old=read_json(path)
-                    if any(old.get(k)!=v for k,v in key.items()) or not isinstance(old.get("translation"),str) or not old["translation"].strip() or sha(old["translation"].encode())!=old.get("translation_sha256"):
+                    if any(old.get(k)!=v for k,v in key.items()) or not isinstance(old.get("translation"),str) or not old["translation"].strip() or copied_thai_text(old["translation"]) or sha(old["translation"].encode())!=old.get("translation_sha256"):
                         old=None
                 except (OSError,ValueError,TypeError,KeyError):
                     old=None
             if old is None:
-                if calls>=max_chunks:
+                if calls>=max_chunks or stop_at is not None and time.monotonic()>=stop_at:
                     break
                 try:
                     translated,meta=translator.translate(chunk,target)
@@ -443,6 +452,9 @@ def translate_bundle(bundle,translator,*,target="ru",max_chunks=200,chunk_chars=
                     break
                 if not isinstance(translated,str) or not translated.strip():
                     interrupted="empty_translation"
+                    break
+                if copied_thai_text(translated):
+                    interrupted="wrong_translation_language"
                     break
                 old={**key,"translation":translated,
                      "translation_sha256":sha(translated.encode()),

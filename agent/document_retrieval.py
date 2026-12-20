@@ -30,7 +30,7 @@ FIELDS = {
         '"red primaria" OR "red secundaria" OR "linea aerea" OR conductores OR subestacion OR '
         'distribution OR "transmission line" OR "linha aerea" OR "enerji nakil" OR "saluran udara" OR kv',
         re.compile(r'\b\d+(?:[.,]\d+)?\s*(?:kV|kVA|MVA|km)\b|'
-                   r'\b(?:AAAC|ACSR|OPGW)\b', re.I),
+                   r'\b(?:AAAC|ACSR|OPGW)\b|\d[\d.,]*\s*(?:เควี|กิโลโวลต์)', re.I),
     ),
     "quantity": (
         'metrados OR aisladores OR insulators OR isoladores OR izolatör OR isolator OR '

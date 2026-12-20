@@ -353,7 +353,9 @@ def test_saved_pncp_tender_discovers_missing_index_files_and_translates_both_lan
 
     class FreeProvider:
         def __init__(self, **_): pass
-        def complete(self, model, messages, **_):
+        def complete(self, model, messages, *, response_schema, **_):
+            if 'translation' not in response_schema['properties']:
+                return Completion(model,{'content':'{"findings":[]}'},'stop',{},0,0,'offline')
             calls.append(model)
             if model==local_operator.FREE_MODELS[0]:raise ProviderError('OpenRouter HTTP 429')
             translation = 'Rebuild the 220 kV overhead transmission line.' if 'English' in messages[0]['content'] else 'Реконструкция воздушной ЛЭП 220 кВ.'
@@ -554,6 +556,110 @@ def test_upload_preparation_translates_both_languages_when_free_provider_is_conf
         pages=client.get(f'{base}?target={locale}').json()['data']['pages']
         assert pages[0]['translation']==translations[language]
     assert not args.budget.exists()
+
+
+@pytest.mark.parametrize('manual',[False,True],ids=['official-download','manual-upload'])
+def test_thai_document_reassesses_card_and_list_after_translation(live_client,monkeypatch,tmp_path,manual):
+    from io import BytesIO
+    from types import SimpleNamespace
+    import zipfile
+    import httpx
+    from agent.official_research import OfficialReader
+    from agent.openrouter_client import Completion
+    from scripts import local_operator
+
+    client,_,db,workbench=live_client
+    official='https://procurement.mea.or.th/Procurement/Detail/test-115'
+    attachment='https://procurement.mea.or.th/Procurement/Files/test-115.docx'
+    original='ประกวดราคาจ้างก่อสร้างสายส่งระบบ ๑๑๕ เควี ในจังหวัดสงขลา'
+    english='Construction of a 115 kV transmission line in Songkhla.'
+    russian='Строительство линии электропередачи 115 кВ в Сонгкхле.'
+    run=json.loads((ROOT/'collectors/fixtures/runs/th_mea_synthetic.json').read_text())
+    notice=run['tenders'][0]
+    notice.update(tender_url=official,title_original='ประกาศเชิญชวน (e-bidding)',description_original='ประกาศประกวดราคา')
+    with UnifiedRegistry(db) as registry:
+        assert registry.ingest_run(run,now=NOW)['valid']==1
+        rid=next(row['record_id'] for row in registry.inventory(now=NOW) if row['country']=='TH')
+    base='/api/v1/tenders/'+rid
+    initial=client.get(base).json()['row']
+    assert initial['commercial_scope'] not in ('direct','adjacent')
+
+    file=BytesIO()
+    xml='<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    with zipfile.ZipFile(file,'w') as archive:
+        archive.writestr('word/document.xml',xml+f'<w:body><w:p><w:r><w:t>{original}</w:t></w:r></w:p></w:body></w:document>')
+
+    def respond(request):
+        if str(request.url)==official:
+            return httpx.Response(200,text=f'<a href="{attachment}">Procurement specification</a>',
+                                  headers={'content-type':'text/html'})
+        if str(request.url)==attachment:
+            return httpx.Response(200,content=file.getvalue(),headers={'content-type':'application/octet-stream'})
+        return httpx.Response(404)
+
+    init=OfficialReader.__init__
+    monkeypatch.setattr(OfficialReader,'__init__',lambda self,policy,**kw:
+                         init(self,policy,client=httpx.Client(transport=httpx.MockTransport(respond)),**kw))
+    operations=[]
+
+    class Provider:
+        def __init__(self,**_): pass
+        def check(self,model): pass
+
+        def complete(self,model,messages,*,response_schema,**_):
+            fields=response_schema['properties']
+            if 'translation' in fields:
+                operations.append('translation')
+                if not manual and len(operations)==2:
+                    result={'translation':original}
+                else:
+                    result={'translation':english if 'English' in messages[0]['content'] else russian}
+            elif 'findings' in fields:
+                operations.append('technical')
+                rows=json.loads(messages[1]['content'])
+                passage=next(row for row in rows if original in row['text'])
+                assert passage['page_translation']==english
+                result={'findings':[{'category':'technical','value_ru':'ЛЭП 115 кВ','passage_id':passage['id'],'quote':original}]}
+            elif 'title_ru' in fields:
+                excerpts=json.loads(messages[1]['content'])['original_excerpts']
+                operations.append('grounded' if excerpts else 'metadata')
+                if excerpts:
+                    assert excerpts[0]['translation']==english and original in excerpts[0]['excerpt']
+                result={'title_ru':'Объявление о закупке','description_ru':russian if excerpts else 'Электронные торги.',
+                        'summary_ru':russian if excerpts else 'Общее объявление.',
+                        'relevance_ru':'Подходит, работы на ЛЭП 115 кВ.' if excerpts else 'Требуется проверка.'}
+            else:
+                source=json.loads(messages[1]['content'])
+                grounded='115' in source['summary_ru']
+                result={'title_en':'Procurement notice','description_en':english if grounded else 'Electronic bidding.',
+                        'summary_en':english if grounded else 'General notice.',
+                        'relevance_en':'Relevant, work on a 115 kV line.' if grounded else 'Review needed.',
+                        'technical_values':['115 kV' for _ in source['technical_values']]}
+            return Completion(model,{'content':json.dumps(result)},'stop',{},0,0,'offline')
+
+    monkeypatch.setenv('OPENROUTER_API_KEY','offline-test')
+    monkeypatch.setattr(local_operator,'OpenRouterClient',Provider)
+    args=SimpleNamespace(record_id=rid,db=db,captures=tmp_path/'captures',documents=workbench,out=tmp_path/'report.json')
+    if manual:
+        from agent.manual_documents import stage_upload
+        args.digest=stage_upload(workbench,rid,'works.docx',file.getvalue())
+        local_operator.prepare_upload(args,{'records':[]})
+    else:
+        local_operator.prepare_documents(args,{'records':[]})
+    assert operations==['metadata']+['translation']*(2 if manual else 3)+['technical','grounded']
+    card=client.get(base).json()['row']
+    assert card['commercial_scope']=='adjacent' and card['central_decision']==initial['central_decision']
+    assert card['deadline_current_verified']==initial['deadline_current_verified']
+    assert card['presentation_en']['summary_en']==english
+    assert card['presentation_en']['description_en']==english
+    saved=card['presentation_ru']
+    assert saved['document_assessment']['manual_upload']==manual
+    assert saved['document_assessment']['quote']==original and saved['document_assessment']['page']==1
+    assert saved['document_overview_hash']==saved['document_context_hash']
+    assert saved['technical_analysis']['findings'][0]['value_ru']=='ЛЭП 115 кВ'
+    assert next(row for row in client.get('/api/v1/tenders?relevance=all').json()['items'] if row['record_id']==rid)['commercial_scope']=='adjacent'
+    [doc]=client.get(base+'/documents').json()['local_prepared']
+    assert doc['translation_status']==doc['translation_status_en']=='completed_unverified'
 
 
 def test_document_access_is_bound_to_tender_id(live_client):

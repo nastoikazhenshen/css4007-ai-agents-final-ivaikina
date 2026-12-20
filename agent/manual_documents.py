@@ -46,10 +46,13 @@ def staged_upload(root, record_id, digest):
     return original, info["filename"]
 
 
-def uploaded_analysis_documents(root, record_id, *, limit=6, include_official=False):
+def uploaded_analysis_documents(root, record_id, *, limit=6, include_official=False, priority_digest=None):
     """Uploaded texts can inform technical notes only."""
     documents = []
-    for bundle, reference in tender_bundle_refs(root, record_id):
+    refs=tender_bundle_refs(root,record_id)
+    if priority_digest:
+        refs=sorted(refs,key=lambda pair:pair[0].name!=priority_digest)
+    for bundle, reference in refs:
         official=reference.get("document_url")
         if (official and not include_official) or (not official and not reference.get("uploaded_filename")):
             continue

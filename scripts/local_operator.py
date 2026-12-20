@@ -1,5 +1,5 @@
 """Local bounded operations over the existing registry, agent and workbench."""
-import argparse,json,os,re,hashlib,shutil,tempfile
+import argparse,json,os,re,hashlib,shutil,tempfile,time
 # Local research must not send private traces to external observability services.
 os.environ['LANGSMITH_TRACING']='false'
 os.environ['LANGCHAIN_TRACING_V2']='false'
@@ -12,7 +12,7 @@ from agent.openai_provider import MODEL
 from agent.openrouter_client import FREE_MODELS,OpenRouterClient
 from agent.orchestrator import BoundedOrchestrator,AgentLimits
 from agent.research_graph import run_research_graph
-from agent.card_presentation import cache_rows,revision,store,generate,storage_id,CardOutputError,parse_json_object,localize_english,localization_hash
+from agent.card_presentation import cache_rows,revision,store,generate,storage_id,CardOutputError,parse_json_object,localize_english,localization_hash,overview_hash
 from agent.openrouter_client import ProviderError,ModelUnavailable,MissingKey
 from agent.tools_impl import TenderTools
 from agent.official_research import ResearchBlocked
@@ -237,7 +237,6 @@ def prepare_documents(args, report):
         save(args.out, report)
 
     rid = args.record_id
-    translations_complete = True
     with UnifiedRegistry(args.db) as db:
         row = next((r for r in db.inventory(record_ids=(rid,)) if r['record_type'] == 'tender'), None)
         if not row:
@@ -284,33 +283,13 @@ def prepare_documents(args, report):
         details['document_download_errors'] = {url: download_errors[url] for url in urls if url in download_errors}
         store_notice_details(db, row, details, documents)
         from agent.manual_documents import uploaded_analysis_documents
-        analysis_docs=documents+uploaded_analysis_documents(args.documents,rid)
-        if analysis_docs:
-            stage('technical_analysis')
-            save_document_insights(args,db,row,rev,presentation,analysis_docs,failure,client=preview_client,model=preview_model)
-        if os.getenv('OPENROUTER_API_KEY') and documents:
-            stage('document_translation')
-            translator = FreeDocumentTranslator(OpenRouterClient(timeout=30))
-            for data in documents:
-                bundle = Path(args.documents) / data['source_sha256']
-                for target in ('en', 'ru'):
-                    report['document_progress'] = {'state': 'translating', 'target': target}
-                    save(args.out, report)
-                    try:
-                        translated = translate_if_needed(bundle,data,translator,target,
-                            max_chunks=8 if data['pages_total']>25 else 200)
-                        translations_complete = translations_complete and translated['status']=='completed_unverified'
-                        report['records'].append({'sha256': data['source_sha256'], 'target': target,
-                                                  'translation_status': translated['status']})
-                        if translated.get('interrupted_by_error'):
-                            report.setdefault('stage_errors', []).append({'stage':'document_translation_'+target,
-                                'reason':translated['interrupted_by_error']})
-                    except Exception as exc:
-                        translations_complete = False
-                        failure('document_translation_'+target, exc)
+        analysis_docs=documents+uploaded_analysis_documents(args.documents,rid,include_official=True)
+        translations_complete=process_tender_documents(args,report,db,row,rev,canonical,presentation,analysis_docs,
+                                                       preview_client,preview_model,failure)
         source_excerpts = [{'source_url': details['url'], 'excerpt': details['text']}] if details.get('text') else []
         report['document_schedule'] = store_schedule(db, row, canonical, documents, source_excerpts)
         updated = db.inventory(record_ids=(rid,))[0]
+        cache_rows(db.db,[updated])
         report['sales_status'] = updated['sales_status']
         report['deadline_current_verified'] = updated['deadline_current_verified']
     complete = (all(d['extraction_complete'] for d in documents) and len(documents) == len(docs)
@@ -326,11 +305,11 @@ class LocalTranslator(OpenAIPageTranslator):
         self.provider=provider;self.budget=provider.budget;self.model=MODEL
 
 
-def translate_if_needed(bundle, extracted, translator, target, *, max_chunks=200):
+def translate_if_needed(bundle, extracted, translator, target, *, max_chunks=200, stop_at=None):
     cached = stored_translation(bundle, target, extracted)
     if cached and cached.get('status') == 'completed_unverified':
         return cached
-    return translate_bundle(bundle, translator, target=target, max_chunks=max_chunks)
+    return translate_bundle(bundle, translator, target=target, max_chunks=max_chunks, stop_at=stop_at)
 
 
 def translate_document(args,report,*,free_chunks=200):
@@ -361,6 +340,17 @@ def translate_document(args,report,*,free_chunks=200):
                 'pages_total':result['pages_total'],'warnings':len(result['quality_warnings']),
                 'interrupted':result['interrupted_by_error']})
         complete = all(x['translation_status']=='completed_unverified' for x in report['records'])
+        from agent.manual_documents import uploaded_analysis_documents
+        with UnifiedRegistry(args.db) as db:
+            row=next(r for r in db.inventory(record_ids=(args.record_id,)) if r['record_type']=='tender')
+            rev=revision(db.db,row)
+            cache_rows(db.db,[row])
+            presentation=row.get('presentation_ru') or {}
+            documents=uploaded_analysis_documents(args.documents,args.record_id,include_official=True,priority_digest=args.digest)
+            def failure(stage,exc):
+                report.setdefault('stage_errors',[]).append({'stage':stage,'reason':safe_failure(exc)})
+            process_tender_documents(args,report,db,row,rev,db.get_enriched(args.record_id),presentation,documents,
+                                     provider,MODEL if paid else FREE_MODELS[0],failure,run_translation=False,paid=paid)
         report['status'] = 'success' if complete else 'partial'
         report['document_progress'] = {'state':'complete' if complete else 'partial'}
         report['message'] = 'Перевод документа готов.' if complete else 'Перевод неполный. Сохранены доступные страницы.'
@@ -400,22 +390,13 @@ def prepare_upload(args, report):
         shutil.rmtree(original.parent,ignore_errors=True)
     from agent.manual_documents import uploaded_analysis_documents
     with UnifiedRegistry(args.db) as db:
-        documents=uploaded_analysis_documents(args.documents,args.record_id,include_official=True)
-        if documents:
-            save_document_insights(args,db,row,rev,presentation,documents,failure,client=preview_client,model=preview_model)
-    complete=extracted['extraction_complete']
+        documents=uploaded_analysis_documents(args.documents,args.record_id,include_official=True,priority_digest=args.digest)
+        translated=process_tender_documents(args,report,db,row,rev,canonical,presentation,documents,
+                                            preview_client,preview_model,failure)
+    complete=extracted['extraction_complete'] and (not preview_client or translated)
     report['status']='success' if complete else 'partial'
     report['document_progress']={'state':'complete' if complete else 'partial'}
-    report['message']='Файл добавлен в карточку.' if complete else 'Файл добавлен. Текст извлечён частично.'
-    if os.getenv('OPENROUTER_API_KEY') and any(page.get('text') for page in extracted['pages']):
-        args.target='both'
-        try:
-            translate_document(args,report,free_chunks=8 if extracted['pages_total']>25 else 200)
-        except Exception as exc:
-            report['status']='partial'
-            report['document_progress']={'state':'partial'}
-            failure('document_translation',exc)
-            report['message']='Файл добавлен. Перевод можно повторить в карточке.'
+    report['message']='Файл добавлен в карточку.' if complete else 'Файл добавлен. Сохранены доступные результаты обработки.'
 
 
 class FreeDocumentTranslator:
@@ -426,6 +407,7 @@ class FreeDocumentTranslator:
         # original cache key when a free fallback translates later chunks.
         self.model='free-'+hashlib.sha256(model.encode()).hexdigest()[:24]
     def translate(self,text,target):
+        from agent.document_workbench import copied_thai_text
         if not self.models:
             raise ModelUnavailable('no_free_translation_models')
         last_error = None
@@ -438,6 +420,7 @@ class FreeDocumentTranslator:
                 obj=parse_json_object(response.message.get('content'))
                 if not isinstance(obj,dict) or set(obj)!={'translation'} or not isinstance(obj['translation'],str) or not obj['translation'].strip():
                     raise CardOutputError('invalid_translation')
+                if copied_thai_text(obj['translation']):raise CardOutputError('wrong_translation_language')
                 return obj['translation'],{'model':model,'usage':response.usage,'response_id':response.response_id,'estimated_usd':response.cost_usd}
             except (ModelUnavailable,ProviderError,CardOutputError,ValueError) as exc:
                 if 'nonzero cost' in str(exc) or safe_failure(exc) in ('provider_http_401','provider_http_402','provider_http_403'):
@@ -462,11 +445,11 @@ def safe_failure(exc):
     if msg in ('unsupported_document_format','source_revision_changed','unsupported_record','record_required','missing_free_provider_key'):return msg
     return type(exc).__name__
 
-def generate_card_free(client,row,canonical,report):
-    for model in FREE_MODELS:
+def generate_card_free(client,row,canonical,report,excerpts=(),preferred=FREE_MODELS[0]):
+    for model in dict.fromkeys((preferred,*FREE_MODELS)):
         try:
             client.check(model)
-            return generate(client,model,row,canonical,[]),model
+            return generate(client,model,row,canonical,excerpts),model
         except (CardOutputError,ProviderError,ModelUnavailable) as exc:
             code=safe_failure(exc)
             report.setdefault('attempts',[]).append({'model':model,'reason':code})
@@ -487,16 +470,111 @@ def prepare_free_overview(args,report,db,row,rev,canonical,presentation,failure)
             store(db.db,row,rev,presentation)
         except Exception as exc:
             failure('card_translation',exc)
-            return None,None
-    try:
-        presentation['en']=localize_english(client,model,presentation)
-        store(db.db,row,rev,presentation)
-    except Exception as exc:
-        failure('card_localization',exc)
+            return client,model
+    save_english_card(db,row,rev,presentation,client,model,failure,overview_only=True)
     return client,model
 
 
-def save_document_insights(args,db,row,rev,presentation,documents,failure,*,client=None,model=None):
+def save_english_card(db,row,rev,presentation,client,model,failure,*,overview_only=False):
+    cached=presentation.get('en') or {}
+    if cached.get('source_hash')==localization_hash(presentation):
+        return
+    overview_source={**presentation,'technical_analysis':None}
+    if overview_only and cached.get('overview_hash')==overview_hash(presentation):
+        return
+    try:
+        presentation['en']=localize_english(client,model,overview_source if overview_only else presentation)
+    except Exception as exc:
+        failure('card_localization',exc)
+        if (presentation.get('en') or {}).get('overview_hash')==overview_hash(presentation):
+            return
+        if overview_only or not presentation.get('technical_analysis'):
+            return
+        try:
+            presentation['en']=localize_english(client,model,overview_source)
+        except Exception as fallback:
+            failure('card_overview_localization',fallback)
+            return
+    store(db.db,row,rev,presentation)
+
+
+def process_tender_documents(args, report, db, row, rev, canonical, presentation, documents, client, model,
+                             failure, *, run_translation=True, paid=False):
+    from agent.document_assessment import WORKFLOW_VERSION, context, evaluate, translated_pages
+    from agent.document_intelligence import retrieve_passages, with_embedded_tail
+    from agent.manual_documents import documents_bound_to_tender
+
+    scoped={}
+    for doc in documents_bound_to_tender(args.documents,row['record_id'],documents):
+        scoped.setdefault(doc['source_sha256'],doc)
+    documents=list(scoped.values())[:DOCUMENT_LIMIT]
+    if not documents:
+        return True
+    sources=[with_embedded_tail(doc,args.documents) for doc in documents]
+    passages,_=retrieve_passages(sources)
+    translations=translated_pages(args.documents,documents)
+
+    def assess_documents():
+        presentation['document_assessment']=evaluate(sources,translations)
+        presentation['document_workflow_version']=WORKFLOW_VERSION
+        excerpts=context(passages,translations,presentation['document_assessment'],sources)
+        presentation['document_context_hash']=hashlib.sha256(json.dumps(excerpts,sort_keys=True).encode()).hexdigest()
+        store(db.db,row,rev,presentation)
+        return excerpts
+
+    excerpts=assess_documents()
+    save_document_insights(args,db,row,rev,presentation,documents,failure,translations=translations)
+    complete=True
+    if run_translation:
+        translator=(LocalTranslator(client) if paid else FreeDocumentTranslator(client,model)) if client else None
+        for data in documents:
+            bundle=Path(args.documents)/data['source_sha256']
+            for target in ('en','ru'):
+                current=stored_translation(bundle,target,data) or {}
+                if current.get('status')!='completed_unverified' and translator and any(p.get('text') for p in data['pages']):
+                    report['stage']='document_translation'
+                    report['document_progress']={'state':'translating','target':target,'pages_total':data['pages_total']}
+                    save(args.out,report)
+                    try:
+                        current=translate_if_needed(bundle,data,translator,target,max_chunks=12 if paid else 60 if data['pages_total']>25 else 200,
+                                                    stop_at=time.monotonic()+120/len(documents))
+                    except Exception as exc:
+                        failure('document_translation_'+target,exc)
+                status=current.get('status','not_translated')
+                report['records'].append({'sha256':data['source_sha256'],'target':target,'translation_status':status})
+                if current.get('interrupted_by_error'):
+                    report.setdefault('stage_errors',[]).append({'stage':'document_translation_'+target,
+                                                                  'reason':current['interrupted_by_error']})
+                complete=complete and status=='completed_unverified'
+        translations=translated_pages(args.documents,documents)
+        excerpts=assess_documents()
+
+    if not client or paid and client.budget.stopped():
+        return complete
+    report['stage']='technical_analysis'
+    save(args.out,report)
+    save_document_insights(args,db,row,rev,presentation,documents,failure,client=client,model=model,
+                           translations=translations,localize=False)
+    fingerprint=presentation['document_context_hash']
+    if excerpts and presentation.get('document_overview_hash')!=fingerprint:
+        report['stage']='card_translation'
+        save(args.out,report)
+        try:
+            if paid:
+                translated=generate(client,model,row,canonical,excerpts)
+            else:
+                translated,model=generate_card_free(client,row,canonical,report,excerpts,preferred=model)
+            presentation.update(translated,document_overview_hash=fingerprint)
+            store(db.db,row,rev,presentation)
+        except Exception as exc:
+            failure('card_refinement',exc)
+    if presentation.get('title_ru') and not (paid and client.budget.stopped()):
+        save_english_card(db,row,rev,presentation,client,model,failure)
+    return complete
+
+
+def save_document_insights(args,db,row,rev,presentation,documents,failure,*,client=None,model=None,translations=None,
+                           localize=True):
     from agent.document_intelligence import ANALYSIS_VERSION,analyze,original_findings,retrieve_passages,with_embedded_tail
     from agent.manual_documents import documents_bound_to_tender
 
@@ -513,25 +591,31 @@ def save_document_insights(args,db,row,rev,presentation,documents,failure,*,clie
         by_digest.setdefault(doc['source_sha256'],doc)
     documents=list(by_digest.values())
     identity=sorted(by_digest)
-    fingerprint=hashlib.sha256(json.dumps(sorted(
+    source_fingerprint=hashlib.sha256(json.dumps(sorted(
         (doc['source_sha256'], doc.get('url'), bool(doc.get('manual_upload')),
          hashlib.sha256('\n'.join(p.get('text') or '' for p in doc['pages']).encode()).hexdigest())
         for doc in documents)).encode()).hexdigest()
+    fingerprint=hashlib.sha256(json.dumps([source_fingerprint,sorted((translations or {}).items())]).encode()).hexdigest()
     old=presentation.get('technical_analysis') or {}
+    if not client and old.get('source_input_hash')==source_fingerprint and old.get('status') in ('reviewed','partial'):
+        return
     if (old.get('analysis_version')==ANALYSIS_VERSION and old.get('input_hash')==fingerprint
             and (not client or old.get('status') in ('reviewed','partial'))):
         return
     documents=[with_embedded_tail(doc,args.documents) for doc in documents]
     retrieval=retrieve_passages(documents)
     result=original_findings(documents,retrieval=retrieval)
-    presentation['technical_analysis']={**result,'documents':identity,'input_hash':fingerprint}
+    cached={'documents':identity,'source_input_hash':source_fingerprint,'input_hash':fingerprint}
+    if old.get('source_input_hash')!=source_fingerprint or old.get('status') not in ('reviewed','partial'):
+        presentation['technical_analysis']={**result,**cached}
     store(db.db,row,rev,presentation)
     if client:
         try:
-            result=analyze(client,model,documents,retrieval=retrieval)
-            presentation['technical_analysis']={**result,'documents':identity,'input_hash':fingerprint}
+            result=analyze(client,model,documents,retrieval=retrieval,translations=translations)
+            if result['status'] in ('reviewed','partial') or old.get('source_input_hash')!=source_fingerprint or old.get('status') not in ('reviewed','partial'):
+                presentation['technical_analysis']={**result,**cached}
             store(db.db,row,rev,presentation)
-            if presentation.get('title_ru'):
+            if localize and presentation.get('title_ru'):
                 presentation['en']=localize_english(client,model,presentation)
                 store(db.db,row,rev,presentation)
         except Exception as exc:
@@ -652,9 +736,9 @@ def process_card(args,report):
                 except Exception as exc:failure('card_translation',exc)
             from agent.manual_documents import uploaded_analysis_documents
             uploads=uploaded_analysis_documents(args.documents,rid) if is_tender else []
-            if technical_documents or uploads:
+            if not is_tender and technical_documents:
                 stage('technical_analysis')
-                save_document_insights(args,db,row,rev,presentation,technical_documents+uploads,failure,
+                save_document_insights(args,db,row,rev,presentation,technical_documents,failure,
                                        client=client if client and not (paid and client.budget.stopped()) else None,model=model)
             if client and (getattr(args,'refresh_card',False) or presentation.get('agent_status')!='completed') and not (paid and client.budget.stopped()):
                 stage('official_research')
@@ -677,7 +761,7 @@ def process_card(args,report):
                 except Exception as exc:failure('official_research',exc)
             # A newly translated overview is already usable. Refine a cached
             # overview or recover a failed first translation after research.
-            if client and (not presentation.get('title_ru') or had_overview and excerpts) and not (paid and client.budget.stopped()):
+            if client and (not is_tender or not (technical_documents or uploads)) and (not presentation.get('title_ru') or had_overview and excerpts) and not (paid and client.budget.stopped()):
                 stage('card_translation')
                 try:presentation.update(generate(client,model,row,canonical,excerpts))
                 except Exception as exc:failure('card_refinement',exc)
@@ -707,20 +791,16 @@ def process_card(args,report):
                     presentation['temporal_schedule']=schedule
                     store(db.db,row,rev,presentation)
                 save(args.out,report)
-            if technical_documents or uploads:
-                stage('technical_analysis')
-                save_document_insights(args,db,row,rev,presentation,technical_documents+uploads,failure,
-                                       client=client if client and not (paid and client.budget.stopped()) else None,model=model)
             # A separate localized rendering reuses the same analysis. A language
             # switch is read-only and never triggers model research.
-            if presentation.get('title_ru') and client and not (paid and client.budget.stopped()):
+            if not is_tender and presentation.get('title_ru') and client and not (paid and client.budget.stopped()):
                 try:
                     stage('card_localization')
                     presentation['en']=localize_english(client,model,presentation)
                     store(db.db,row,rev,presentation)
                 except Exception as exc:failure('card_localization',exc)
             stage('document_translation')
-            for number,data,bundle in prepared:
+            for number,data,bundle in ([] if is_tender else prepared):
                 for target in ('en','ru'):
                     try:
                         doc_progress('translating',target=target,document=number,total_documents=len(docs),ocr_pages=sum(p.get('method')=='ocr' for p in data['pages']))
@@ -735,6 +815,10 @@ def process_card(args,report):
                     except Exception as exc:
                         complete=False;failure('document_translation_'+target,exc)
             if len(prepared)!=len(docs) or any(url not in resolved for url in document_urls):complete=False
+            if is_tender and (technical_documents or uploads):
+                documents_complete=process_tender_documents(args,report,db,row,rev,canonical,presentation,technical_documents+uploads,
+                                                            client,model,failure,paid=paid)
+                complete=complete and documents_complete
             doc_progress('complete' if docs and complete else 'partial' if docs else 'unavailable' if expected else 'none',total_documents=expected,processed_documents=len(prepared))
             if presentation:
                 presentation['documents_complete']=complete

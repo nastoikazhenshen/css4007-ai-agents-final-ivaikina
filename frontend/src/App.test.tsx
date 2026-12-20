@@ -103,7 +103,7 @@ test('manual source check is free and refreshes the deadline on close, even with
   await screen.findByText('AI-резюме',{exact:true})
   expect(posts).toHaveLength(0)
   expect(confirm).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button',{name:'Проверить сроки и документы'}))
+  fireEvent.click(screen.getByRole('button',{name:'Обновить карточку'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0]).toMatchObject({action:'prepare_document',authorize_paid:false,record_id:'tender_auto'})
   scheduleReady = true
@@ -272,6 +272,7 @@ test('reopening an attempted card does not post another AI job and refresh is ex
   await waitFor(()=>expect(screen.getByText('AI-резюме',{exact:true})).toBeTruthy())
   expect(posts).toHaveLength(0)
   vi.stubGlobal('confirm',vi.fn(()=>true))
+  fireEvent.click(screen.getByText('Дополнительно'))
   fireEvent.click(screen.getByRole('button',{name:'Анализ с AI'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0].refresh_card).toBe(true)
@@ -310,8 +311,7 @@ test('opening an older Turkish card resumes both document translations with the 
   await waitFor(()=>expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('relevance=out_of_scope'),expect.anything()))
   fireEvent.click(await screen.findByRole('button',{name:row.presentation_ru.title_ru}))
   await waitFor(()=>expect(posts).toHaveLength(1))
-  expect(posts[0]).toMatchObject({action:'translate_document_free',target:'both',record_id:row.record_id,
-    document_digest:sha,authorize_paid:false})
+  expect(posts[0]).toMatchObject({action:'prepare_document',record_id:row.record_id,authorize_paid:false})
   expect(screen.getByText('Контакт из документа')).toBeTruthy()
   fireEvent.click(screen.getByText('Оригинальная цитата · стр. 7'))
   expect(screen.getByRole('link',{name:'Оригинальный документ'}).getAttribute('href')).toBe('https://example.test/specification.pdf')

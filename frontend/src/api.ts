@@ -1,6 +1,7 @@
 import { t, locale } from './i18n'
 export type TechnicalAnalysis={status:string;analysis_version?:number;documents?:string[];coverage:{pages_total:number;pages_readable:number;passages_analyzed:number;limited_coverage:boolean};findings:Array<{category:string;value_ru:string;quote:string;url:string|null;page:number;method?:string;sha256?:string;manual_upload?:boolean;original_only?:boolean}>;catalog_match:string}
-export type PresentationRu={technical_analysis?:TechnicalAnalysis;title_ru:string;description_ru:string;summary_ru:string;relevance_ru:string;agent_attempted?:boolean;agent_status?:string;documents_complete?:boolean}
+export type PresentationRu={technical_analysis?:TechnicalAnalysis;title_ru:string;description_ru:string;summary_ru:string;relevance_ru:string;agent_attempted?:boolean;agent_status?:string;documents_complete?:boolean;document_workflow_version?:number;document_context_hash?:string;document_overview_hash?:string;
+  document_assessment?:{level?:string;category?:string;page?:number;url?:string;sha256?:string;quote?:string;manual_upload?:boolean;translation_only?:boolean}}
 export type PresentationEn={title_en:string;description_en:string;summary_en:string;relevance_en:string;technical_analysis?:Omit<TechnicalAnalysis,'findings'>&{findings:Array<Omit<TechnicalAnalysis['findings'][number],'value_ru'>&{value_en:string}>}}
 export type RecordRow = {
   presentation_ru?:PresentationRu; presentation_en?:PresentationEn; viewed_at?:string; shortlisted?:boolean; card_attempted?:boolean; card_paid_attempted?:boolean;
@@ -29,7 +30,7 @@ export type Run = {run_id:string;source_id:string;country?:string;status:string;
   metrics?:Record<string,number>;coverage?:Record<string,unknown>;errors?:unknown[] }
 export type DocumentProgress={state:string;target?:'en'|'ru';document?:number;page?:number;pages_total?:number;total_documents?:number;ocr_pages?:number}
 export type Job = {collection_progress?:{source?:string;country?:string;finished:number;total:number};stage?:string;document_progress?:DocumentProgress;revision_hash?:string;id:string;action:"collect"|"offline_ai"|"research_free"|"research_paid"|"prepare_document"|"prepare_upload"|"translate_document_free"|"translate_document_paid"|"card_free"|"card_paid";record_id?:string;countries:string[];status:string;
-  created_at:string;finished_at?:string;message?:string;returncode?:number}
+  created_at:string;finished_at?:string;message?:string;returncode?:number;result?:{stage_errors?:Array<{stage:string;reason:string}>}}
 export type RecordDetail = {row:RecordRow;canonical:Record<string,unknown>|null;
   evidence:unknown[];research:unknown[];raw?:Record<string,unknown>;revision_hash?:string;source_details?:{url?:string;identifier?:string;error?:string;documents_error?:string}}
 export type DocumentInfo = {sha256:string;format?:string;pages:number;pages_processed?:number;source_url?:string;uploaded_filename?:string|null;extraction_complete:boolean;
