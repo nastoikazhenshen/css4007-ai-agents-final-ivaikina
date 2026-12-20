@@ -22,7 +22,8 @@ type Filters = { search:string; country:string; status:string; voltage:string; w
 const initialFilters: Filters = { search:'', country:'', status:'', voltage:'', work:'', date_from:'', date_to:'', relevance:'profile' }
 const MAX_UPLOAD_FILES=6
 const DISPLAY_TRANSLATION_VERSION=2
-const SCOPE_LABEL:Record<string,string>={direct:'Профильная закупка',adjacent:'Смежная закупка',review:'Предмет требует проверки',out_of_scope:'Вне профиля'}
+const DOCUMENT_WORKFLOW_VERSION=3
+const SCOPE_LABEL:Record<string,string>={direct:'Профильная закупка',adjacent:'Смежная закупка',review:'Недостаточно данных о предмете',out_of_scope:'Вне профиля'}
 const NAV: Array<{id:View; label:string; icon:typeof LayoutDashboard}> = [
   {id:'dashboard',label:'Обзор',icon:LayoutDashboard},
   {id:'tenders',label:'Тендеры',icon:ListChecks},
@@ -60,9 +61,61 @@ function displayCard(row:RecordRow|undefined,language:Language):PresentationRu|u
 }
 const SCOPE_EXPLANATIONS:Record<string,string> = {
   direct:'Предмет закупки соответствует профилю ЛЭП или комплектующих.',
-  adjacent:'Смежный проект электросетей. Проверьте, предусмотрены ли воздушные линии, изоляторы или линейная арматура.',
+  adjacent:'Смежный проект электросетей. Найдены признаки работ по распределению или передаче электроэнергии.',
   out_of_scope:'В доступных сведениях нет работ или поставок в рамках профиля ЛЭП.',
   review:'По доступным сведениям пока нельзя определить, подходит ли закупка по профилю ЛЭП.',
+}
+const RELEVANCE_EVIDENCE_LABELS:Record<string,string> = {
+  overhead_line:'Работы на воздушной ЛЭП', grid_project:'Работы на электросетях',
+  insulators:'Изоляторы', line_fittings:'Линейная арматура',
+}
+
+function relevanceEvidence(assessment:PresentationRu['document_assessment']){
+  if(assessment?.evidence?.length)return assessment.evidence
+  return assessment?.level?[assessment]:[]
+}
+
+function CommercialRelevance({row,docs,language,sourceUrl,showOriginal}:{
+  row:RecordRow;docs?:Documents;language:Language;sourceUrl?:string;showOriginal:boolean
+}){
+  const presentation=row.presentation_ru
+  const assessment=presentation?.document_assessment
+  const evidence=row.commercial_scope_exclusion?[]:relevanceEvidence(assessment)
+  const snippets=presentation?.display_translations?.version===DISPLAY_TRANSLATION_VERSION?presentation.display_translations.snippets:undefined
+  const product=(category?:string)=>category==='insulators'||category==='line_fittings'
+  const hasProduct=evidence.some(item=>product(item.category)&&!item.translation_only)
+  const readable=assessment?.pages_readable ?? presentation?.technical_analysis?.coverage.pages_readable ?? 0
+  const total=assessment?.pages_total ?? presentation?.technical_analysis?.coverage.pages_total ?? 0
+  const scope=row.commercial_scope||'review'
+  return <div className="detail-section">
+    <h3>{t('Коммерческая релевантность')}</h3>
+    <p>{t(SCOPE_EXPLANATIONS[scope]||SCOPE_EXPLANATIONS.review)}</p>
+    {!evidence.length&&sourceUrl&&<p><a href={sourceUrl} target="_blank" rel="noreferrer">{t('Объявление, использованное для оценки')}</a></p>}
+    {evidence.map((item,i)=>{
+      const original=item.quote
+      const display=original&&(showOriginal?original:snippets?.[original]?.[language])
+      const source=item.url||(item.manual_upload&&item.sha256?
+        '/api/v1/tenders/'+encodeURIComponent(row.record_id)+'/documents/'+item.sha256+'/original':undefined)
+      const label=t(item.manual_upload?'Загружено вручную':'Оригинальный документ')
+      const location=item.locator||(item.page?t('Страница')+' '+item.page:undefined)
+      return <div className="doc-row" key={i}><div className="grow">
+        <strong>{t(RELEVANCE_EVIDENCE_LABELS[item.category||'']||'В оценке учтён документ')}</strong>
+        {(source||location)&&<div className="tiny">
+          {source?<a href={source} target="_blank" rel="noreferrer">{label}{location?' · '+location:''}</a>:location}
+        </div>}
+        {item.translation_only?<p>{t('Признак найден в машинном переводе. Точная цитата из оригинала пока недоступна.')}</p>:
+          display?<p>{display}</p>:original?<p className="quiet">{t('Перевод фрагмента пока недоступен.')}</p>:null}
+        {!showOriginal&&original&&display!==original&&<details><summary>{t('Цитата из оригинала')}</summary><p>{original}</p></details>}
+      </div></div>
+    })}
+    {!hasProduct&&product(row.commercial_category)&&!assessment?.translation_only&&
+      <p>{t(row.commercial_category==='insulators'?'В сведениях о закупке указаны изоляторы.':'В сведениях о закупке указана линейная арматура.')}</p>}
+    {!hasProduct&&!product(row.commercial_category)&&row.record_type==='tender'&&scope!=='out_of_scope'&&
+      <p className="quiet">{t(readable?'В проверенном тексте прямого подтверждения по изоляторам и линейной арматуре не найдено.':'По объявлению потребность в изоляторах и линейной арматуре пока не подтверждена.')}</p>}
+    {readable>0&&total>0&&<p className="tiny">{t('Прочитано страниц:')} {readable} {t('из')} {total}.</p>}
+    {readable===0&&!!docs?.official_documents.length&&
+      <p className="quiet">{t('Приложения найдены. Их текст пока недоступен для оценки.')}</p>}
+  </div>
 }
 function tag(status?:string, decision?:string) {
   const name = status || decision || 'unknown'
@@ -267,14 +320,16 @@ export default function App() {
   const needsOverview=freeTranslation&&selected?.result.row.record_type==='tender'
     &&(!rowPresentation?.display_translations||!rowPresentation.title_ru||!selected?.result.row.presentation_en?.title_en)
   const needsInsights=preparedDocs?.some(d=>d.has_extracted_text&&
-    (rowPresentation?.document_workflow_version!==2||!rowPresentation.technical_analysis?.documents?.includes(d.sha256)))
+    (rowPresentation?.document_workflow_version!==DOCUMENT_WORKFLOW_VERSION||!rowPresentation.technical_analysis?.documents?.includes(d.sha256)))
   const needsTranslation=freeTranslation&&preparedDocs?.some(d=>d.has_extracted_text&&
     (d.translation_status!=='completed_unverified'||d.translation_status_en!=='completed_unverified'))
   const needsOpenAI=autoPaid&&preparedDocs?.some(d=>d.has_extracted_text)&&
     !!rowPresentation?.document_context_hash&&rowPresentation.document_context_hash!==rowPresentation.openai_document_attempt_hash
   const translationsCurrent=rowPresentation?.display_translations?.version===DISPLAY_TRANSLATION_VERSION
   const snippetTranslations=translationsCurrent?rowPresentation?.display_translations?.snippets:undefined
-  const needsSnippets=rowPresentation?.technical_analysis?.findings.some(f=>f.category!=='contact'&&!snippetTranslations?.[f.quote]?.[language])&&
+  const evidenceQuotes=[...(rowPresentation?.technical_analysis?.findings||[]),
+    ...relevanceEvidence(rowPresentation?.document_assessment)]
+  const needsSnippets=evidenceQuotes.some(f=>f.category!=='contact'&&f.quote&&!snippetTranslations?.[f.quote]?.[language])&&
     (freeTranslation||autoPaid||!translationsCurrent)
   const isSelectedProject=selected?.result.row.record_type==='planned_project'
   useEffect(()=>{
@@ -338,7 +393,6 @@ export default function App() {
   },[lastCardJob?.id,lastCardJob?.status,selectedId])
   const selectedDisplay=displayCard(selected?.result.row,language)
   const technicalAnalysis=rowPresentation?.technical_analysis||selectedDisplay?.technical_analysis
-  const documentAssessment=rowPresentation?.document_assessment
   const documentOverviewCurrent=!rowPresentation?.document_context_hash||rowPresentation.document_context_hash===rowPresentation.document_overview_hash
   const cardTranslations=rowPresentation?.display_translations
   const translatedNotice=cardTranslations?.notice?.[language]
@@ -348,7 +402,6 @@ export default function App() {
   const useDocumentDescription=!!rowPresentation?.document_overview_hash&&documentOverviewCurrent&&!!usableModelDescription&&
     !!selectedDisplay?.summary_ru&&(!translatedNotice?.description||(originalDescription?.length||0)<120)
   const translatedDescription=useDocumentDescription?usableModelDescription:translatedNotice?.description||usableModelDescription
-  const scopeExplanation=t(SCOPE_EXPLANATIONS[selected?.result.row.commercial_scope||'review']||SCOPE_EXPLANATIONS.review)
   const selectedOfficialUrl=selected?.result.row.official_page_url||selected?.result.row.official_url
   const toggleAutomaticOpenAI=(enabled:boolean)=>{
     if(enabled&&!window.confirm(t('Разрешить автоматический OpenAI после обработки документов? Общий резерв $5, до $0,05 на закупку.')))return
@@ -649,17 +702,8 @@ export default function App() {
             {!selectedDisplay&&!showOriginal&&<p className="quiet">{t(language==='en'?'Английский обзор пока не готов.':'Русский обзор пока не готов.')}</p>}
             {translationFailed&&needsTranslation&&!cardRunning&&<p className="quiet">{t('Сервис перевода не завершил работу. Обновление карточки продолжит перевод с сохранённого места.')}</p>}
             {!showOriginal&&selectedDisplay?.summary_ru&&documentOverviewCurrent&&<><h3>{t("AI-резюме")}</h3><p>{selectedDisplay.summary_ru}</p></>}
-            <h3>{t("Коммерческая релевантность")}</h3>
-            <p>{!showOriginal&&documentOverviewCurrent&&selectedDisplay?.relevance_ru||scopeExplanation}</p>
-            {!showOriginal&&documentAssessment?.level&&<details>
-              <summary>{t(documentAssessment.translation_only?'Оценка по машинному переводу · требуется сверка':'В оценке учтён документ')} · {t('Страница')} {documentAssessment.page}</summary>
-              {documentAssessment.quote&&<>
-                <p>{snippetTranslations?.[documentAssessment.quote]?.[language]||t('Перевод фрагмента пока недоступен.')}</p>
-                <details><summary>{t('Цитата из оригинала')}</summary><p>{documentAssessment.quote}</p></details>
-              </>}
-              {documentAssessment.url?<a href={documentAssessment.url} target="_blank" rel="noreferrer">{t('Оригинальный документ')}</a>:
-                documentAssessment.sha256&&<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+documentAssessment.sha256+'/original'} download>{t('Скачать оригинал')}</a>}
-            </details>}
+            <CommercialRelevance row={selected.result.row} docs={selected.docs} language={language}
+              sourceUrl={selectedOfficialUrl} showOriginal={showOriginal}/>
             <div className="detail-meta">
               <div><div className="meta-label">{t("Заказчик")}</div><div className="meta-value">{selected.result.row.buyer||t('Не указан')}</div></div>
               <div><div className="meta-label">{t("Срок подачи")}</div><div className="meta-value">

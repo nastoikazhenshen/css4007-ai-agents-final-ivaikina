@@ -19,6 +19,31 @@ def test_evidence_and_numbers():
     assert items[0]['interpretation_unverified']
 
 
+def test_commercial_assessment_cites_grid_scope_and_separate_material_rows():
+    from agent.document_assessment import context, evaluate as assess_documents
+
+    url='https://prod1.seace.gob.pe/bases.pdf'
+    grid='El proyecto comprende la obra de redes primarias en un nivel de tensión de 10-22.9 KV,'
+    insulator='2.02 AISLADOR POLIMERICO TIPO SUSPENSION DE 36 KV Und. 24.00'
+    fitting='3.06 GRAPA DE ANCLAJE TIPO PISTOLA 16-50 mm² Und. 24.00'
+    doc={'url':url,'source_sha256':'official','pages_total':139,'pages':[
+        {'page':31,'text':grid},
+        {'page':33,'text':'SUMINISTRO DE MATERIALES\n'+insulator},
+        {'page':34,'text':fitting},
+    ]}
+    negated={'url':None,'source_sha256':'upload','manual_upload':True,
+             'pages':[{'page':1,'text':'El contrato no incluye grapas de anclaje.'}]}
+    assessment=assess_documents([doc,negated], {})
+    assert assessment['level']=='direct'
+    assert assessment['pages_readable']==4 and assessment['pages_total']==140
+    assert {entry['category']:(entry['page'],entry['quote'],entry['url'])
+            for entry in assessment['evidence']}=={
+        'grid_project':(31,grid,url), 'insulators':(33,insulator,url), 'line_fittings':(34,fitting,url),
+    }
+    assert {entry['location'] for entry in context([],{},assessment,[doc,negated])}=={'page 31','page 33','page 34'}
+    assert assess_documents([negated], {})['evidence']==[]
+
+
 def test_paired_document_rag_experiment():
     output=evaluate()
     for case in output['cases']:
