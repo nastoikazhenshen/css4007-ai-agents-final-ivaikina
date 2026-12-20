@@ -134,6 +134,8 @@ test('long untranslated title is shown only in original mode',async()=>{
 
 test('opening a notice with new attachments starts a free check once and links to contact evidence', async()=>{
   const evidence='https://prod1.seace.gob.pe/documents/bases.pdf'
+  const upload='/api/v1/tenders/tender_peru/documents/digest/original'
+  const uploadedContact={email:'uploads@example.test',evidence_url:upload,page:21,manual_upload:true}
   const row={record_id:'tender_peru',record_type:'tender',title_original:'Peru transmission bid',country:'PE',
     contacts:[{email:'bids@example.test',evidence_url:evidence,evidence_location:'Page 4',original_excerpt:'Consultas: bids@example.test'}]}
   const requests:Record<string,unknown>[]=[]
@@ -144,9 +146,11 @@ test('opening a notice with new attachments starts a free check once and links t
       requests.push(JSON.parse(String(init.body)))
       return {ok:true,json:async()=>({id:'prepare-task',action:'prepare_document',record_id:row.record_id,status:'queued',countries:[]})}
     }
-    const result=path.endsWith('/documents')?{official_documents:[],local_prepared:[],auto_prepare:true}:
+    const result=path.endsWith('/documents')?{official_documents:[],local_prepared:[],auto_prepare:true,
+      uploaded_deadline:{deadline_date_proposed:'2026-12-28',deadline_time_proposed:'23:59',source_url:upload,page:9},
+      calendar_reference:{source_url:evidence,page:23,original_excerpt:'Según el cronograma de la ficha de selección en el SEACE.'}}:
       path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
-      path.endsWith('/tenders/tender_peru')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.endsWith('/tenders/tender_peru')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1',uploaded_contacts:[uploadedContact]}:
       path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:
       path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
       path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true}:null
@@ -160,6 +164,11 @@ test('opening a notice with new attachments starts a free check once and links t
   expect(requests[0]).toMatchObject({action:'prepare_document',authorize_paid:false,record_id:row.record_id})
   expect(screen.getByRole('link',{name:'Источник контакта'}).getAttribute('href')).toBe(evidence)
   expect(screen.getByText('Consultas: bids@example.test')).toBeTruthy()
+  const contacts=within(screen.getByRole('heading',{name:'Контакты закупки'}).parentElement!)
+  expect(contacts.getByText('uploads@example.test')).toBeTruthy()
+  expect(contacts.getByRole('link',{name:'Загружено вручную'}).getAttribute('href')).toBe(upload)
+  expect(await screen.findByRole('link',{name:'Дата в загруженном файле'})).toBeTruthy()
+  expect(screen.getByText('Документ отсылает к календарю SEACE.')).toBeTruthy()
   fireEvent.click(screen.getByRole('button',{name:'Закрыть карточку'}))
   fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
   await screen.findByRole('link',{name:'Источник контакта'})

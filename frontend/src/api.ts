@@ -6,6 +6,8 @@ export type PresentationRu={technical_analysis?:TechnicalAnalysis;title_ru:strin
   openai_document_attempt_hash?:string;openai_document_review_hash?:string;openai_document_review_status?:string;
   document_assessment?:RelevanceEvidence&{evidence?:RelevanceEvidence[];pages_readable?:number;pages_total?:number}}
 export type PresentationEn={title_en:string;description_en:string;summary_en:string;relevance_en:string;technical_analysis?:Omit<TechnicalAnalysis,'findings'>&{findings:Array<Omit<TechnicalAnalysis['findings'][number],'value_ru'>&{value_en:string}>}}
+export type ProcurementContact={email?:string;name?:string;phone?:string;verified?:boolean;role?:string;
+  evidence_url?:string;evidence_location?:string;original_excerpt?:string;method?:string;page?:number;manual_upload?:boolean}
 export type RecordRow = {
   presentation_ru?:PresentationRu; presentation_en?:PresentationEn; viewed_at?:string; shortlisted?:boolean; card_attempted?:boolean; card_paid_attempted?:boolean;
   record_id: string; record_type: string; country?: string; country_name?: string;
@@ -14,8 +16,7 @@ export type RecordRow = {
   central_decision?: string; sales_status?: string; sales_reason?: string; commercial_scope?: string; commercial_category?: string; commercial_subject?: string; commercial_scope_exclusion?: string; bid_deadline?: string; deadline_display_date?: string;
   deadline_display_status?: string; deadline_display_elapsed?: boolean; deadline_current_verified?: boolean;
   deadline_current_reason?: string; deadline_last_review_at?: string; contact_verified?: boolean;
-  contacts?: Array<{ email?: string; name?: string; phone?: string; verified?: boolean; role?: string;
-    evidence_url?: string; evidence_location?: string; original_excerpt?: string; method?: string }>;
+  contacts?: ProcurementContact[];
   docs_count?: number; last_seen?: string; source_deadline_original?: string;
   planned_completion_text?: string; deadline_display_time?: string; deadline_display_timezone?: string;
 }
@@ -34,14 +35,15 @@ export type Run = {run_id:string;source_id:string;country?:string;status:string;
 export type DocumentProgress={state:string;target?:'en'|'ru';document?:number;page?:number;pages_total?:number;total_documents?:number;ocr_pages?:number}
 export type Job = {collection_progress?:{source?:string;country?:string;finished:number;total:number};stage?:string;document_progress?:DocumentProgress;revision_hash?:string;id:string;action:"collect"|"offline_ai"|"research_free"|"research_paid"|"prepare_document"|"prepare_upload"|"translate_card_display"|"translate_document_free"|"translate_document_paid"|"card_free"|"card_paid";record_id?:string;countries:string[];status:string;
   created_at:string;finished_at?:string;message?:string;returncode?:number;result?:{stage_errors?:Array<{stage:string;reason:string}>}}
-export type RecordDetail = {row:RecordRow;canonical:Record<string,unknown>|null;
+export type RecordDetail = {row:RecordRow;canonical:Record<string,unknown>|null;uploaded_contacts?:ProcurementContact[];
   evidence:unknown[];research:unknown[];raw?:Record<string,unknown>;revision_hash?:string;source_details?:{url?:string;identifier?:string;error?:string;documents_error?:string}}
 export type DocumentInfo = {sha256:string;format?:string;pages:number;pages_processed?:number;source_url?:string;uploaded_filename?:string|null;extraction_complete:boolean;
   languages?:string;issues:Array<{reason?:string}>;has_extracted_text?:boolean;translation_ru:boolean;translation_en:boolean;ocr_pages?:number;ocr_pages_complete?:number;translation_status?:string;translation_status_en?:string}
 export type DocumentDate={deadline_date_proposed:string|null;deadline_time_proposed?:string;calendar_days?:number;calculated?:boolean;anchor_date?:string;timezone_proposed:string;date_type:string;source_url:string;original_excerpt:string;page:number;method?:string;sha256:string}
 export type DocumentSchedule={observations:DocumentDate[];candidate?:DocumentDate|null;conflicting:boolean;pages_readable:number;pages_total:number;next_event?:DocumentDate|null}
 export type Documents = {auto_prepare?:boolean;document_schedule?:DocumentSchedule;official_documents:Array<{title:string;url?:string;kind?:string;access?:string;download_error?:string|null}>;
-  local_prepared:DocumentInfo[]}
+  local_prepared:DocumentInfo[];uploaded_deadline?:DocumentDate|null;uploaded_deadline_conflicting?:boolean;
+  calendar_reference?:{source_url:string;page:number;original_excerpt:string}|null}
 export type DocumentText = {data:{pages:Array<{page:number;locator?:string;text?:string;translation?:string;original?:string;
   method?:string;status?:string;needs_review?:boolean}>;status?:string;quality_warnings?:unknown[]};
   machine_translation_unverified:boolean}

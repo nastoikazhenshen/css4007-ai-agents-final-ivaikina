@@ -403,6 +403,12 @@ export default function App() {
     !!selectedDisplay?.summary_ru&&(!translatedNotice?.description||(originalDescription?.length||0)<120)
   const translatedDescription=useDocumentDescription?usableModelDescription:translatedNotice?.description||usableModelDescription
   const selectedOfficialUrl=selected?.result.row.official_page_url||selected?.result.row.official_url
+  const procurementContacts=[...(selected?.result.row.contacts||[]),...(selected?.result.uploaded_contacts||[])]
+    .sort((a,b)=>Number(!!b.verified)-Number(!!a.verified)||Number(!!b.evidence_url)-Number(!!a.evidence_url))
+  const officialDeadline=selected?.docs?.document_schedule?.candidate
+  const submissionDate=selected?.result.row.deadline_display_date||selected?.result.row.bid_deadline||officialDeadline?.deadline_date_proposed
+  const uploadedDeadline=selected?.docs?.uploaded_deadline
+  const calendarReference=selected?.docs?.calendar_reference
   const toggleAutomaticOpenAI=(enabled:boolean)=>{
     if(enabled&&!window.confirm(t('Разрешить автоматический OpenAI после обработки документов? Общий резерв $5, до $0,05 на закупку.')))return
     if(enabled)sessionStorage.setItem('approveOpenAIDocumentReview','yes')
@@ -708,7 +714,20 @@ export default function App() {
               <div><div className="meta-label">{t("Заказчик")}</div><div className="meta-value">{selected.result.row.buyer||t('Не указан')}</div></div>
               <div><div className="meta-label">{t("Срок подачи")}</div><div className="meta-value">
                 {selected.result.row.record_type==='planned_project'?t('Закупка не опубликована'):
-                  date(selected.result.row.deadline_display_date||selected.result.row.bid_deadline||selected.docs?.document_schedule?.candidate?.deadline_date_proposed)} {selected.result.row.deadline_display_time||selected.docs?.document_schedule?.candidate?.deadline_time_proposed||''}{!selected.result.row.bid_deadline&&!selected.result.row.deadline_display_date&&selected.docs?.document_schedule?.candidate&&<div className="tiny">{t("Из документа · требует проверки актуальности")}</div>}</div></div>
+                  date(submissionDate)} {selected.result.row.deadline_display_time||officialDeadline?.deadline_time_proposed||''}
+                {!selected.result.row.bid_deadline&&!selected.result.row.deadline_display_date&&officialDeadline&&<div className="tiny">{t("Из документа · требует проверки актуальности")}</div>}
+                {!submissionDate&&uploadedDeadline&&<div className="tiny">
+                  <a href={uploadedDeadline.source_url} target="_blank" rel="noreferrer">{t('Дата в загруженном файле')}</a>
+                  {' · '+date(uploadedDeadline.deadline_date_proposed)}{uploadedDeadline.deadline_time_proposed?' '+uploadedDeadline.deadline_time_proposed:''}
+                  {' · '+t('Страница')+' '+uploadedDeadline.page+' · '+t('Требует проверки')}
+                </div>}
+                {!submissionDate&&selected.docs?.uploaded_deadline_conflicting&&<div className="tiny">{t('В загруженных файлах найдены разные даты подачи.')}</div>}
+                {!submissionDate&&calendarReference&&<div className="tiny">
+                  {t('Документ отсылает к календарю SEACE.')} <a href={calendarReference.source_url} target="_blank" rel="noreferrer">
+                    {t('Оригинальный документ')} · {t('Страница')} {calendarReference.page}
+                  </a>
+                  <details><summary>{t('Цитата из оригинала')}</summary><p>{calendarReference.original_excerpt}</p></details>
+                </div>}</div></div>
               {selected.docs?.document_schedule?.next_event&&<div><div className="meta-label">{t("Ближайший известный этап")}</div><div className="meta-value">{date(selected.docs.document_schedule.next_event.deadline_date_proposed)} {selected.docs.document_schedule.next_event.deadline_time_proposed||''}</div><div className="tiny">{t("Не обязательно срок подачи предложений")}</div></div>}
               <div><div className="meta-label">{t("Официальный источник")}</div><div className="meta-value">
                 {selectedOfficialUrl?<a href={selectedOfficialUrl} target="_blank" rel="noreferrer">
@@ -728,12 +747,13 @@ export default function App() {
             <p className="meta-value" style={{marginTop:17}}>{(!showOriginal&&translatedDescription)||originalDescription||t('Дополнительное описание отсутствует.')}</p>
             {selected.result.row.sales_reason&&showOriginal&&<div className="note">{selected.result.row.sales_reason}</div>}
             <div className="detail-section"><h3>{t("Контакты закупки")}</h3>
-              {selected.result.row.contacts?.length ? selected.result.row.contacts.map((c,i)=>
+              {procurementContacts.length ? procurementContacts.map((c,i)=>
                 <div className="doc-row" key={i}><BookOpen size={17} color="#08a08e"/><div className="grow">
                   <div className="meta-value">{[c.name,c.email,c.phone].filter(Boolean).join(' · ')}</div>
                   {c.role&&<div className="tiny">{c.role}</div>}
                   <span className={'pill '+(c.verified?'green':'amber')}>{c.verified?t('Проверен по источнику'):t('Требует проверки')}</span>
-                  {c.evidence_url&&<div className="tiny"><a href={c.evidence_url} target="_blank" rel="noreferrer">{t('Источник контакта')}</a>{c.evidence_location?' · '+c.evidence_location:''}{c.method==='ocr'?' · OCR':''}</div>}
+                  {c.evidence_url&&<div className="tiny"><a href={c.evidence_url} target="_blank" rel="noreferrer">{t(c.manual_upload?'Загружено вручную':'Источник контакта')}</a>
+                    {c.evidence_location?' · '+c.evidence_location:c.page?' · '+t('Страница')+' '+c.page:''}{c.method==='ocr'?' · OCR':''}</div>}
                   {c.original_excerpt&&<details><summary>{t('Цитата из оригинала')}</summary><p>{c.original_excerpt}</p></details>}</div></div>)
               :<p className="quiet">{t("Рабочий контакт закупки пока не найден.")}</p>}
             </div>

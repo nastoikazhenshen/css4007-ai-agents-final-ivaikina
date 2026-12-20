@@ -1,5 +1,23 @@
 """Extract dates from original text/OCR, without claiming current open status."""
+import re
+
 from agent.official_research import classify_dates_with_evidence
+
+
+SEACE_CALENDAR = re.compile(
+    r'\b(?:seg[uú]n|de acuerdo con)\s+el\s+cronograma\s+de\s+la\s+ficha\s+de\s+selecci[oó]n'
+    r'[^.]{0,140}\bSEACE\b[^.]{0,45}\.?', re.I)
+
+
+def seace_calendar_reference(documents):
+    """Recognize a reference to SEACE's separate calendar, without creating a date."""
+    for doc in documents:
+        for page in doc.get('pages', []):
+            text = ' '.join((page.get('text') or '').split())
+            if match := SEACE_CALENDAR.search(text):
+                return {'source_url': doc['url'], 'page': page['page'], 'original_excerpt': match[0]}
+    return None
+
 
 def extract_schedule(documents):
     rows=[];seen=set();readable=0;total=0
