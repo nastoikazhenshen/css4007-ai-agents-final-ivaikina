@@ -1,5 +1,9 @@
 """Regression coverage for description, evidence and language cache independence."""
 
+import json
+
+import pytest
+
 from agent.card_translation import display_cache, fill_display_translations, translate_items
 from agent.openrouter_client import Completion
 from integration.sales_priority import scope_match
@@ -56,6 +60,43 @@ def test_batch_rejects_copied_spanish_and_changed_quantity_without_losing_other_
     values=translate_items(Provider(),'offline','en',{'title':'Creación de la red primaria',
                             'quote_0':'Tensión nominal 10 kV','quote_1':'Instalación de postes'})
     assert values=={'quote_1':'Installation of poles'}
+
+
+@pytest.mark.parametrize('country,quote',[
+    ('ID','Pemasangan isolator untuk jaringan listrik dengan tegangan 115 kV.'),
+    ('TH','ติดตั้งฉนวนสำหรับสายส่งไฟฟ้าขนาด 115 กิโลโวลต์'),
+    ('TR','115 kV havai elektrik hattı için izolatör montajı.'),
+    ('US','Installation of insulators for a 115 kV overhead transmission line.'),
+    ('MX','Instalación de aisladores para una línea aérea de transmisión de 115 kV.'),
+    ('BR','Instalação de isoladores para uma linha aérea de transmissão de 115 kV.'),
+    ('AR','Montaje de aisladores en una línea aérea de transmisión de 115 kV.'),
+    ('PE','Instalación de aisladores en una línea de transmisión aérea de 115 kV.'),
+])
+def test_excerpt_translation_uses_selected_language_for_any_source_country(country,quote):
+    english='Installation of insulators for a 115 kV overhead transmission line.'
+    russian='Монтаж изоляторов для воздушной линии электропередачи напряжением 115 кВ.'
+
+    class Provider:
+        def complete(self,model,messages,**kwargs):
+            source=json.loads(messages[1]['content'])
+            assert source=={'quote_0':quote}
+            translated=russian if 'Russian' in messages[0]['content'] else english
+            return Completion(model,{'content':json.dumps({'quote_0':translated})},'stop',{},0,0,'offline')
+
+    row={'country':country}
+    presentation={'technical_analysis':{'findings':[{'quote':quote,'category':'technical','page':18}]}}
+    cache=display_cache(row,presentation)
+    fill_display_translations(row,presentation,cache,lambda target,source:translate_items(Provider(),'offline',target,source))
+    assert cache['snippets'][quote]=={'en':english,'ru':russian}
+    assert presentation['technical_analysis']['findings'][0]['quote']==quote
+
+
+def test_previous_unvalidated_snippet_cache_is_refreshed():
+    quote='mantenimiento de subestaciones de potencia'
+    presentation={'technical_analysis':{'findings':[{'category':'technical','quote':quote}]},
+                  'display_translations':{'snippets':{quote:{'en':'Mantenimiento de subestaciones de potencia.'}}}}
+    assert display_cache({},presentation)['snippets'][quote]=={
+        'en':'Maintenance of power substations','ru':'Техническое обслуживание силовых подстанций'}
 
 
 def test_uploaded_peru_spec_saves_display_translations_without_provider(tmp_path,monkeypatch):

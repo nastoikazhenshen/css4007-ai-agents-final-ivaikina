@@ -8,6 +8,7 @@ from agent.document_workbench import atomic_json, bundle_original, read_json, sh
 from collectors.common.document_formats import document_kind
 
 MAX_BYTES = 20_000_000
+MAX_UPLOAD_FILES = 6
 FORMATS = {"pdf", "doc", "docx", "xls", "xlsx", "zip", "png", "jpg", "webp"}
 
 
@@ -17,13 +18,17 @@ def _staging(path, record_id, digest):
     return Path(path) / ".uploads" / record_id / digest
 
 
-def stage_upload(root, record_id, filename, body):
+def _upload_metadata(filename, body):
     if not body or len(body) > MAX_BYTES:
         raise ValueError("invalid_upload_size")
     filename = re.sub(r"[\x00-\x1f\x7f]", "", filename.replace("\\", "/").rsplit("/", 1)[-1]).strip()
     kind = document_kind(body, Path(filename).suffix.lower().lstrip("."))
     if kind not in FORMATS:
         raise ValueError("unsupported_document_format")
+    return filename, kind
+
+
+def _stage(root, record_id, filename, body, kind):
     digest = sha(body)
     folder = _staging(root, record_id, digest)
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -33,6 +38,19 @@ def stage_upload(root, record_id, filename, body):
     os.replace(tmp.name, original)
     atomic_json(folder / "upload.json", {"filename": filename[:255] or original.name, "format": kind})
     return digest
+
+
+def stage_upload(root, record_id, filename, body):
+    filename,kind=_upload_metadata(filename,body)
+    return _stage(root,record_id,filename,body,kind)
+
+
+def stage_upload_batch(root, record_id, files):
+    if not 1 <= len(files) <= MAX_UPLOAD_FILES:
+        raise ValueError('invalid_upload_count')
+    # Validate the whole selection before writing any staged originals.
+    verified=[(_upload_metadata(filename,body),body) for filename,body in files]
+    return list(dict.fromkeys(_stage(root,record_id,filename,body,kind) for (filename,kind),body in verified))
 
 
 def staged_upload(root, record_id, digest):
@@ -46,12 +64,13 @@ def staged_upload(root, record_id, digest):
     return original, info["filename"]
 
 
-def uploaded_analysis_documents(root, record_id, *, limit=6, include_official=False, priority_digest=None):
+def uploaded_analysis_documents(root, record_id, *, limit=6, include_official=False, priority_digest=None, priority_digests=()):
     """Uploaded texts can inform technical notes only."""
     documents = []
     refs=tender_bundle_refs(root,record_id)
-    if priority_digest:
-        refs=sorted(refs,key=lambda pair:pair[0].name!=priority_digest)
+    priorities={*priority_digests,priority_digest}
+    if priority_digest or priority_digests:
+        refs=sorted(refs,key=lambda pair:pair[0].name not in priorities)
     for bundle, reference in refs:
         official=reference.get("document_url")
         if (official and not include_official) or (not official and not reference.get("uploaded_filename")):

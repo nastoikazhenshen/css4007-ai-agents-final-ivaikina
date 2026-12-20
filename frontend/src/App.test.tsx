@@ -217,8 +217,8 @@ test('attaching a file sends its bytes to the tender card and shows its manual p
   render(<App/>)
   fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
   fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
-  expect(await screen.findByRole('button',{name:'Загрузить файл'})).toBeTruthy()
-  fireEvent.change(screen.getByLabelText('Загрузить файл'),{target:{files:[file]}})
+  expect(await screen.findByRole('button',{name:'Загрузить файлы'})).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Выбрать файлы'),{target:{files:[file]}})
   expect(await screen.findByText('Bases.pdf · Загружено вручную')).toBeTruthy()
 })
 
@@ -272,8 +272,7 @@ test('reopening an attempted card does not post another AI job and refresh is ex
   await waitFor(()=>expect(screen.getByText('AI-резюме',{exact:true})).toBeTruthy())
   expect(posts).toHaveLength(0)
   vi.stubGlobal('confirm',vi.fn(()=>true))
-  fireEvent.click(screen.getByText('Дополнительно'))
-  fireEvent.click(screen.getByRole('button',{name:'Анализ с AI'}))
+  fireEvent.click(screen.getByRole('button',{name:'Анализ OpenAI'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0].refresh_card).toBe(true)
 })
@@ -307,7 +306,6 @@ test('one consent enables OpenAI for an already prepared document',async()=>{
   render(<App/>)
   fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
   fireEvent.click(await screen.findByRole('button',{name:row.presentation_ru.title_ru}))
-  fireEvent.click(await screen.findByText('Дополнительно'))
   expect(posts).toHaveLength(0)
   fireEvent.click(screen.getByRole('checkbox',{name:'Автоанализ OpenAI после обработки документов'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
@@ -323,7 +321,7 @@ test('a Peru card keeps translated evidence and relevance visible while review i
     presentation_ru:{document_workflow_version:2,document_context_hash:'new-documents',document_overview_hash:'previous-review',
       technical_analysis:{analysis_version:3,documents:['digest'],coverage:{pages_total:139,pages_readable:139,passages_analyzed:13},
         findings:[{category:'technical',quote,value_ru:quote,page:31,original_only:true,url:'https://example.test/spec.pdf'}]},
-      display_translations:{notice:{en:{description:'New residential electricity service in San Pedro de la Tortuga.'}},
+      display_translations:{version:2,notice:{en:{description:'New residential electricity service in San Pedro de la Tortuga.'}},
         snippets:{[quote]:{en:'Nominal voltage: 10 kV',ru:'Номинальное напряжение: 10 кВ'}}}}}
   const fetcher=fakeApi()
   fetcher.mockImplementation(async(url:string)=>{
@@ -346,6 +344,75 @@ test('a Peru card keeps translated evidence and relevance visible while review i
   fireEvent.click(screen.getByText('Original quotation · page 31'))
   expect(screen.getByText(quote)).toBeTruthy()
   expect(within(screen.getByRole('dialog')).queryByText(row.description,{exact:true})).toBeNull()
+})
+
+test('dropping three files sends one multipart upload to the current card', async()=>{
+  const row={record_id:'tender_drop',record_type:'tender',title_original:'Transmission line tender',country:'TH'}
+  const files=['Notice.pdf','Requirements.docx','Quantities.xlsx'].map(name=>new File(['document'],name))
+  const jobs:unknown[]=[]
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(path:string,init?:RequestInit)=>{
+    if(path.includes('/documents/upload')){
+      expect(path).toContain('/tender_drop/documents/upload')
+      expect(init?.headers).not.toHaveProperty('Content-Type')
+      const payload=init?.body as FormData
+      expect(payload.getAll('files').map(file=>(file as File).name)).toEqual(files.map(file=>file.name))
+      const job={id:'batch',action:'prepare_upload',record_id:row.record_id,status:'success',countries:[]}
+      jobs.push(job)
+      return {ok:true,json:async()=>job}
+    }
+    const result=path.endsWith('/documents')?{official_documents:[],local_prepared:[]}:
+      path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
+      path.endsWith('/tenders/tender_drop')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:path.includes('/jobs')?jobs:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
+      path.includes('/runs')?[]:path.includes('/health')?{database_exists:true}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  fireEvent.drop(await screen.findByRole('group',{name:'Перетащить документы'}),{dataTransfer:{files}})
+  await waitFor(()=>expect(jobs).toHaveLength(1))
+})
+
+test('an older Spanish interpretation is replaced by a locale-specific excerpt without starting research',async()=>{
+  localStorage.setItem('tenderscout.language','en')
+  const quote='mantenimiento de subestaciones de potencia'
+  const technical={coverage:{pages_total:18,pages_readable:18,passages_analyzed:1},
+    findings:[{category:'technical',quote,page:18,value_ru:'mantenimiento de subestaciones de potencia.'}]}
+  const ru={technical_analysis:technical,title_ru:'Закупка по обслуживанию'}
+  const row={record_id:'tender_mx',record_type:'tender',title_original:'Mantenimiento de la red',country:'MX',
+    presentation_ru:ru,presentation_en:{title_en:'Grid maintenance',technical_analysis:{...technical,
+      findings:[{...technical.findings[0],value_en:'Mantenimiento de subestaciones de potencia.'}]}}}
+  const posts:Array<{action:string;target:string}>=[]
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(url:string,init?:RequestInit)=>{
+    const path=String(url)
+    if(path.endsWith('/jobs')&&init?.method==='POST'){
+      posts.push(JSON.parse(String(init.body)))
+      const job={id:'translated',action:'translate_card_display',record_id:row.record_id,status:'success',countries:[]}
+      return {ok:true,json:async()=>job}
+    }
+    const localized=posts.length?{...row,presentation_ru:{...ru,display_translations:{version:2,snippets:{
+      [quote]:{en:'Maintenance of power substations',ru:'Обслуживание силовых подстанций'}}}}}:row
+    const result=path.endsWith('/documents')?{official_documents:[],local_prepared:[]}:
+      path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
+      path.endsWith('/tenders/tender_mx')?{row:localized,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[localized]}:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
+      path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true,keys_configured:{OPENROUTER_API_KEY:true}}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Tenders'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Grid maintenance'}))
+  expect(await screen.findByText('Maintenance of power substations',{exact:true})).toBeTruthy()
+  expect(posts).toContainEqual(expect.objectContaining({action:'translate_card_display',target:'en',authorize_paid:false}))
+  expect(posts.every(post=>post.action!=='card_paid')).toBe(true)
+  expect(screen.queryByText('Mantenimiento de subestaciones de potencia.',{exact:true})).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'RU'}))
+  expect(await screen.findByText('Обслуживание силовых подстанций',{exact:true})).toBeTruthy()
 })
 
 test('opening an older Turkish card resumes both document translations with the free provider', async()=>{

@@ -25,7 +25,7 @@ fi
 
 PY="$venv_dir/bin/python"
 echo "Python environment: $venv_dir"
-if [[ ! -f "$venv_dir/.tenderscout-installed" ]] || [[ "${1:-}" == "--setup" ]]; then
+if [[ ! -f "$venv_dir/.tenderscout-installed" ]] || [[ "${1:-}" == "--setup" ]] || ! "$PY" -c 'import python_multipart' >/dev/null 2>&1; then
   "$PY" -m pip install -r collectors/requirements.txt
   "$PY" -m playwright install chromium
   touch "$venv_dir/.tenderscout-installed"
