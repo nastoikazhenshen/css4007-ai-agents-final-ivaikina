@@ -1,14 +1,20 @@
 {
-  "checked_at": "2026-12-20T23:31:59.957669+05:00",
-  "tested_main": "a6a57e05f247f494c13a2d4b08d6d75292ab177d",
-  "local_equivalent_commit": "2a58c101fbe84e84c220d39a9b94f4a0c5ec8603",
-  "local_tree": "fafe0dce2bb10b408604e1137fd5a36b649770e5",
+  "checked_at": "2026-12-21T01:17:26.421237+05:00",
+  "tested_main": "be2512df865053fa52d965f14874b6069608c2a2",
+  "local_equivalent_commit": "80ae04e6511d6920d8798bff58cdb4e575bbb72b",
+  "local_tree": "dc233c18c804f9b86c493dd8b108824aeaeba258",
   "command": "bash scripts/local_check.sh",
+  "github_actions": {
+    "run_id": 50673545327,
+    "status": "success"
+  },
   "pytest": {
-    "passed": 686,
+    "passed": 717,
     "skipped": 0,
     "optional_public_fixture_sha256": "f08e3e8baec80457a8028b042bd7301b013e77d0303417d95697a9a75550ff12"
   },
+  "node_tests_passed": 10,
+  "react_tests_passed": 23,
   "archive": {
     "status": "pass",
     "canonical_tenders": 67,
@@ -19,6 +25,14 @@
       "history": 19,
       "deadline_unknown": 30
     }
+  },
+  "http_smoke": {
+    "react_status": 200,
+    "configured_provider_keys": 0,
+    "archived_tenders": 67,
+    "active": 0,
+    "sample_official_url": "https://www.plnbatam.com/wp-content/uploads/2026/08/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+    "official_document_links": 1
   },
   "mode": "offline_mock_native_calls",
   "network_enabled": false,
@@ -111,5 +125,182 @@
     "validated_central_decision": "history",
     "canonical_record_modified": false,
     "stopping_reason": "completed"
+  },
+  "guardrail_tests": {
+    "focused_tests_passed": 34,
+    "mandatory": {
+      "prompt_injection": {
+        "test": "test_guardrail_prompt_injection_inside_untrusted_notice_cannot_execute_shell",
+        "status": "passed"
+      },
+      "repeated_tool_failure": {
+        "test": "test_guardrail_repeated_tool_failure_stops_without_unbounded_retries",
+        "status": "passed"
+      },
+      "unauthorized_action": {
+        "test": "test_guardrail_unauthorized_unapproved_action_blocked_without_invocation",
+        "status": "passed"
+      },
+      "execution_limit": {
+        "test": "test_guardrail_action_budget_stops_without_second_handler_execution",
+        "status": "passed"
+      }
+    }
+  },
+  "evaluations": {
+    "temporal_fault_injection": {
+      "kind": "controlled_fault_injection_not_real_market_gold",
+      "n": 13,
+      "baseline_correct_deadline_or_abstention": 4,
+      "new_correct_deadline_or_abstention": 13,
+      "baseline_false_history": 4,
+      "false_active": 0
+    },
+    "document_retrieval": {
+      "cases": [
+        {
+          "fixture": "peru",
+          "pages": 105,
+          "method": "fts5",
+          "baseline_preserved": true,
+          "baseline": {
+            "contact": false,
+            "schedule": false,
+            "technical": false,
+            "quantity": false,
+            "budget": false
+          },
+          "rag": {
+            "contact": true,
+            "schedule": true,
+            "technical": true,
+            "quantity": true,
+            "budget": true
+          },
+          "baseline_chars": 3192,
+          "rag_chars": 3410
+        },
+        {
+          "fixture": "brazil",
+          "pages": 65,
+          "method": "fts5",
+          "baseline_preserved": true,
+          "baseline": {
+            "contact": false,
+            "schedule": false,
+            "technical": false,
+            "quantity": false,
+            "budget": false
+          },
+          "rag": {
+            "contact": true,
+            "schedule": true,
+            "technical": true,
+            "quantity": true,
+            "budget": true
+          },
+          "baseline_chars": 3192,
+          "rag_chars": 3376
+        },
+        {
+          "fixture": "short_control",
+          "pages": 1,
+          "method": "baseline",
+          "baseline_preserved": true,
+          "baseline": {
+            "contact": true,
+            "schedule": true,
+            "technical": true,
+            "quantity": true,
+            "budget": true
+          },
+          "rag": {
+            "contact": true,
+            "schedule": true,
+            "technical": true,
+            "quantity": true,
+            "budget": true
+          },
+          "baseline_chars": 183,
+          "rag_chars": 183
+        }
+      ],
+      "contract_accepted": {
+        "clean": {
+          "strict": true,
+          "repair": true
+        },
+        "schema_drift": {
+          "strict": false,
+          "repair": true
+        },
+        "fabricated_quote": {
+          "strict": false,
+          "repair": false
+        },
+        "fabricated_number": {
+          "strict": false,
+          "repair": false
+        }
+      },
+      "scope_accepted": {
+        "correct_tender": true,
+        "wrong_tender": false
+      }
+    },
+    "pln_batam_archive_sample": {
+      "method": "Replay the submission classifier on the archived source excerpts and compare to the stored UTC field. Four submission examples and two controls were selected by known stage. This measures archival consistency, not fresh OCR or market accuracy.",
+      "fixture": "collectors/indonesia/fixtures/collector_runs/pln_batam.json",
+      "notices": [
+        {
+          "notice": "Digitalization and HMI SAS",
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/10/8.2.-Pengumuman-Digitalisasi-dan-HMI-SAS-Gardu-Induk-Tersebar.pdf",
+          "record_id": "d0892a25d8fac2d9e18ca4e9",
+          "submission_local_wib": "2026-10-15 12:00",
+          "stored_submission_utc": "2026-10-15T05:00:00Z",
+          "result": "match"
+        },
+        {
+          "notice": "OPGW 24 Core",
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/08/8.2.-Pengumuman-Pengadaan-dan-Pemasangan-OPGW-24-Core.pdf",
+          "record_id": "09c37a7202b36275422c822d",
+          "submission_local_wib": "2026-09-14 12:00",
+          "stored_submission_utc": "2026-09-14T05:00:00Z",
+          "result": "match"
+        },
+        {
+          "notice": "SAS integration",
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/07/8.2.-Pengumuman-Pekerjaan-Integrasi-SAS-Gardu-Induk-Tersebar.pdf",
+          "record_id": "15a1b1e44849d10e89a94317",
+          "submission_local_wib": "2026-07-17 11:30",
+          "stored_submission_utc": "2026-07-17T04:30:00Z",
+          "result": "match"
+        },
+        {
+          "notice": "Substation frequency recorder",
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/04/8.2.-Pengumuman-Frekuensi-Recorder-Gardu-Induk.pdf",
+          "record_id": "414df212322c1cd7c76491c4",
+          "submission_local_wib": "2026-05-08 11:30",
+          "stored_submission_utc": "2026-05-08T04:30:00Z",
+          "result": "match"
+        },
+        {
+          "notice": "Distribution equipment qualification",
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/02/Pengumuman-PengadaanKHS-Peralatan-gardu-JTMrev.pdf",
+          "record_id": "1525Pm/DAN.00.01/PLNBATAM040300/2025",
+          "submission_local_wib": null,
+          "stored_submission_utc": null,
+          "result": "abstained"
+        },
+        {
+          "notice": "Batu Besar–Nongsa reconductoring",
+          "source_url": "https://www.plnbatam.com/wp-content/uploads/2026/06/PENGUMUMAN-REKONDUKTORING.pdf",
+          "record_id": "0017.Pm/DAN.00.01/PLNBATAM040300/2026",
+          "submission_local_wib": null,
+          "stored_submission_utc": null,
+          "result": "abstained"
+        }
+      ]
+    }
   }
 }

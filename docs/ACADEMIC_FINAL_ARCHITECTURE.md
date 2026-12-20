@@ -28,10 +28,10 @@ LangGraph owns graph-level state and branching. Native LLM tool selection occurs
 
 ## Defense checklist
 
-1. Execute `bash scripts/local_check.sh`; show the isolated reports directory and Git SHA.
-2. Explain a three-call offline trace; clearly say the model replies are mocked.
-3. Run `.venv/bin/python -m pytest -v tests/test_week15_guardrails.py tests/test_research_graph.py` and explain the four mandatory scenarios.
-4. Reproduce `.venv/bin/python -m tests.test_temporal_reliability` and discuss synthetic cases vs real evaluation.
-5. Show EN/RU UI switching and source-bound original documents.
-6. If separately authorized, run the live demo and inspect measured calls, outcome and remaining reservation budget.
-7. Present the research paper using the linked outline. State the remaining limitations and AI assistance.
+1. Run `bash scripts/local_check.sh` before the defense. Keep the printed path to its isolated evidence directory.
+2. Start the checked archive UI in a second terminal with `TENDERSCOUT_DB="<evidence-directory>/registry.sqlite3" .venv/bin/python -m scripts.serve_local`. Open [the local UI](http://127.0.0.1:8000), search for “OPGW 24 Core,” and select the August 2026 source. Show its official PDF link, the evidence and the tender's archive status. Switch the UI between English and Russian.
+3. Explain the [current LangGraph trace](../reports/evidence/final_offline_trace.json). Show the plan, three real tool dispatches with model replies supplied by a mock, independent validation and the stop reason. Use the [live OpenAI example](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/47590722336) for evidence of actual model tool selection.
+4. Keep `.venv/bin/python -m pytest -v tests/test_week15_guardrails.py tests/test_research_graph.py` ready for the unseen challenge. Explain what blocked the action, where the rejection was logged and which state was preserved.
+5. Present the paper using the [5–7 minute outline](PAPER_PRESENTATION_NOTES.md). Distinguish the controlled TenderScout comparisons from the paper's results and from the archived notice check. Disclose AI coding assistance.
+
+An optional real-model run of the current graph uses `.venv/bin/python -m scripts.academic_demo --live --authorize-paid` with the OpenAI key in the local ignored `.env`. The demo uses an archived notice and its persistent reservation limits. Show the result and trace rather than running a fresh market sweep in the timed demonstration.

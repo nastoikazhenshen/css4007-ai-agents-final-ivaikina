@@ -35,7 +35,7 @@ During Week 17, rehearse the demonstration on the student's machine. Submit the 
 
 ## Final code verification — 19 December 2026
 
-[GitHub Actions run 50506775288](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50506775288) recorded the 19 December baseline at `43342f873c89d0f3a5697910aebb49a220750bee`. The latest check is the 20 December release acceptance below.
+[GitHub Actions run 50506775288](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50506775288) recorded the 19 December baseline at `43342f873c89d0f3a5697910aebb49a220750bee`.
 
 
 ## Local acceptance and live-model error analysis — 19 December 2026
@@ -61,3 +61,9 @@ The 19 December revision `6bea41b92d8c6b246b99e41fcc0c9dbffd06371d` passed [CI 5
 The local acceptance ran ahead of Week 17 against the same tree as `main` revision `a6a57e0`. The clean checkout passed 684 Python cases with two optional fixture skips. With the original Indonesian PDF restored by matching its SHA-256 to the archived manifest, **686 Python cases passed with zero skips**. The 10 Node tests, 21 React tests, production build, report validation and 67-record archival replay passed. SQLite integrity was OK. The [LangGraph trace](evidence/final_offline_trace.json) records three mocked native-format calls and the preserved archive decision.
 
 The release adds an Active worklist with manually shortlisted tenders, an inline shortlist control, automatic recovery of known document links, direct file upload, and bilingual translation. Uploaded originals can support quoted technical findings. Verified dates and active status continue to use official-source evidence. Card details, attachments and history load in parallel. The paid summary is generated once from the available evidence. Real provider latency and live eight-country coverage were outside this run. The final defense includes the autonomous workflow, the guardrail challenge and the selected research paper.
+
+## Submission verification — 21 December 2026
+
+Checked the public fork against the instructor's README and A-level guide. Ran local acceptance on the application tree of [main be2512d](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/be2512df865053fa52d965f14874b6069608c2a2). The run passed 717 Python tests with zero skips, 10 Node tests, 23 React tests, the production build and report validation. SQLite integrity and all checks on the 67-record archive passed. The [current trace](evidence/final_offline_trace.json) records nine graph steps and three dispatched tools. The focused run includes the four mandatory guardrails in 34 tests.
+
+Reproduced the retrieval and deadline comparisons and checked six named PLN Batam records against their archived source excerpts. Verified that the local web app serves the archive and a card with an official document link without configured provider keys. Rechecked the earlier GitHub live OpenAI job log and the paper's arXiv publication date. Updated the final report and defense checklist with the latest evidence. The final technical demonstration and research presentation are performed during the defense.
