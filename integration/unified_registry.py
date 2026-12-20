@@ -17,6 +17,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from integration.collector_to_tender import require_schema, to_tender
 from integration.collector_validation import validate_run
+from integration.deadline_display import deadline_display_fields
+from integration.official_uri import brazil_public_tender_page
 from contracts.validation.validate_tender import semantic_errors
 
 
@@ -184,6 +186,11 @@ class UnifiedRegistry:
           evidence_json TEXT NOT NULL, review_json TEXT NOT NULL,
           effective_json TEXT, PRIMARY KEY(record_id, review_hash)
         );
+        CREATE TABLE IF NOT EXISTS temporal_reviews (
+          record_id TEXT NOT NULL, source_revision TEXT NOT NULL,
+          reviewed_at TEXT NOT NULL, snapshot_json TEXT NOT NULL, outcome_json TEXT NOT NULL,
+          PRIMARY KEY(record_id,source_revision,reviewed_at)
+        );
         CREATE TABLE IF NOT EXISTS research (
           record_id TEXT NOT NULL, evidence_hash TEXT NOT NULL,
           researched_at TEXT NOT NULL, tool_name TEXT NOT NULL,
@@ -211,8 +218,17 @@ class UnifiedRegistry:
         evidence; the newest full capture is canonical but no source data lost.
         """
         digest = _sha({'kind': kind, 'original': original, 'normalized': canonical})
-        prior = self.db.execute('SELECT revision_hash, source_tier, last_seen, kind FROM leads WHERE record_id=?',
+        prior = self.db.execute('SELECT revision_hash, source_tier, last_seen, kind, raw_json, canonical_json FROM leads WHERE record_id=?',
                                 (record_id,)).fetchone()
+        # The old classifier embeds a clock-dependent route in canonical JSON.
+        # An exact raw replay crossing its deadline is not a new source revision.
+        # Preserve the previous evidence revision if ONLY the derived route changes.
+        if prior and kind==prior[3]=='tender' and canonical and prior[4]==_json(original) and prior[5]:
+            before=json.loads(prior[5]);after=json.loads(_json(canonical))
+            def facts_only(obj):
+                obj=json.loads(_json(obj));obj['assessment'].pop('decision',None);obj['assessment'].pop('reason',None);return obj
+            if facts_only(before)==facts_only(after):
+                canonical=before;digest=prior[0]
         self.db.execute('''INSERT OR IGNORE INTO observations
           (record_id,revision_hash,observed_at,raw_json,canonical_json,validation_error)
           VALUES (?,?,?,?,?,?)''', (record_id, digest, observed_at, _json(original),
@@ -326,6 +342,7 @@ class UnifiedRegistry:
                 source_row=self.db.execute('SELECT raw_json FROM leads WHERE record_id=?',
                                            (rid,)).fetchone()
                 effective=self.get_enriched(rid) or tender
+                routed,_=self.effective_view(rid,now=now)
                 accepted_raw_json=source_row[0] if source_row else _json(raw)
                 self.db.execute('''INSERT INTO candidate_inbox
                   (record_id,source_id,state,raw_json,tender_json,updated_at)
@@ -334,8 +351,9 @@ class UnifiedRegistry:
                     state=excluded.state, raw_json=excluded.raw_json,
                     tender_json=excluded.tender_json, updated_at=excluded.updated_at
                   WHERE candidate_inbox.raw_json!=excluded.raw_json
-                     OR candidate_inbox.tender_json!=excluded.tender_json''',
-                  (rid,run.get('source_id'),effective['assessment']['decision'],
+                     OR candidate_inbox.tender_json!=excluded.tender_json
+                     OR candidate_inbox.state!=excluded.state''',
+                  (rid,run.get('source_id'),routed['assessment']['decision'],
                    accepted_raw_json,_json(effective),effective['audit']['last_checked_at']))
                 self.db.commit()
             count['received'] += 1
@@ -406,7 +424,9 @@ class UnifiedRegistry:
         item={'tool':name,'status':status,'facts':facts,'evidence':evidence,
               'model_facts_are_unverified':True}
         key=_sha(item)
-        self.db.execute('INSERT OR IGNORE INTO research VALUES (?,?,?,?,?,?)',
+        self.db.execute('''INSERT INTO research VALUES (?,?,?,?,?,?)
+                        ON CONFLICT(record_id,evidence_hash) DO UPDATE SET researched_at=excluded.researched_at
+                        WHERE excluded.tool_name='document_schedule' ''',
                         (record_id,key,(now or utcnow()).isoformat(),name,status,_json(item)))
         self.db.commit()
         return key
@@ -467,15 +487,23 @@ class UnifiedRegistry:
             raise ValueError('Only schema-valid CollectorRun tender records can receive fact reviews')
         revision,_,original_json=row
         original=json.loads(original_json)
-        reviewed=review_proposals(original,proposal,tool_evidence=tool_evidence,now=now)
+        review_hash=_sha({'revision':revision,'proposal':proposal,'evidence':tool_evidence})
+        existing=self.db.execute('SELECT review_json,effective_json FROM fact_reviews WHERE record_id=? AND review_hash=?',(record_id,review_hash)).fetchone()
+        if existing:
+            old=json.loads(existing[0])
+            return {'record_id':record_id,'accepted':len(old['accepted']),'rejected':old['rejected'],
+                    'central_route_unchanged':True,'review_hash':review_hash,
+                    'source_revision':revision,'effective_applied':existing[1] is not None,'replayed':True}
+        # Review against already confirmed values, not a blank original that can overwrite them.
+        current=self.get_enriched(record_id) or original
+        reviewed=review_proposals(current,proposal,tool_evidence=tool_evidence,now=now)
         effective=None
         if reviewed['accepted']:
-            try:effective=apply_review(original,reviewed,now=now)
+            try:effective=apply_review(current,reviewed,now=now)
             except (ValueError,KeyError,TypeError) as exc:
                 reviewed['rejected'].append({'field':'accepted','reason':'central_validator_rejected',
                                              'error_type':type(exc).__name__})
                 reviewed['accepted']=[]
-        review_hash=_sha({'revision':revision,'proposal':proposal,'evidence':tool_evidence})
         self.db.execute('''''''''INSERT OR IGNORE INTO fact_reviews
             (record_id,review_hash,source_revision,reviewed_at,model_name,
              proposal_json,evidence_json,review_json,effective_json)
@@ -488,6 +516,7 @@ class UnifiedRegistry:
                  WHERE record_id=?''''''''',
                 (_json(effective),original['assessment']['decision'],record_id))
         self.db.commit()
+        self.refresh_route(record_id,now=now)
         return {'record_id':record_id,'accepted':len(reviewed['accepted']),
                 'rejected':reviewed['rejected'],'central_route_unchanged':True,
                 'review_hash':review_hash,'source_revision':revision,
@@ -499,16 +528,60 @@ class UnifiedRegistry:
                             (record_id,)).fetchone()
         if not row or row[1]!='tender' or not row[2]:return None
         original=json.loads(row[2])
-        rows=self.db.execute('''''''''SELECT review_json,source_revision FROM fact_reviews
-                WHERE record_id=? AND effective_json IS NOT NULL
-                ORDER BY reviewed_at ASC, review_hash ASC''''''''',(record_id,)).fetchall()
-        accepted=[]
-        for text,revision in rows:
-            if revision==row[0]:accepted.extend(json.loads(text).get('accepted') or [])
-        if not accepted:return original
-        from integration.evidence_enrichment import apply_review
-        try:return apply_review(original,{'accepted':accepted})
-        except (ValueError,KeyError,TypeError):return original
+        # Each effective snapshot was validated and built on the preceding snapshot.
+        # Rowid provides insertion order even when two reviews share a timestamp.
+        # Do not revalidate historic proof against the wall clock on every read.
+        effective=self.db.execute("""SELECT effective_json FROM fact_reviews
+                WHERE record_id=? AND source_revision=? AND effective_json IS NOT NULL
+                ORDER BY rowid DESC LIMIT 1""",(record_id,row[0])).fetchone()
+        return json.loads(effective[0]) if effective else original
+
+    def effective_view(self, record_id, *, now=None):
+        """Current route, derived from latest trusted source review for this revision.
+        get_enriched is the immutable evidence overlay, not a publication route.
+        """
+        from integration.effective_routing import current_projection
+        original=self.get_enriched(record_id)
+        if not original:return None,None
+        row=self.db.execute('SELECT revision_hash,raw_json FROM leads WHERE record_id=?',(record_id,)).fetchone()
+        latest=self.db.execute('''SELECT snapshot_json,outcome_json FROM temporal_reviews
+                                  WHERE record_id=? AND source_revision=? ORDER BY reviewed_at DESC,rowid DESC LIMIT 1''',
+                               (record_id,row[0])).fetchone()
+        record,meta=current_projection(original,json.loads(latest[0]) if latest else None,now=now,raw=json.loads(row[1]) if row[1] else None)
+        if latest:
+            saved=json.loads(latest[1]);meta['last_review_at']=saved.get('checked_at')
+            meta['source_error']=saved.get('source_error')
+        return record,meta
+
+    def refresh_route(self, record_id, *, now=None):
+        # Inbox tender_json remains the evidence materialization; state is a
+        # cached route. All consumers requiring current truth use effective_view.
+        effective,_=self.effective_view(record_id,now=now)
+        if effective is not None:
+            self.db.execute('UPDATE candidate_inbox SET state=? WHERE record_id=?',
+                            (effective['assessment']['decision'],record_id))
+            self.db.commit()
+
+    def review_current_deadline(self, record_id, tools, *, now=None):
+        """Read-only Python tool capture; persist review, never let the LLM route."""
+        from integration.temporal_reliability import capture_from_tools,check_deadline
+        row=self.db.execute('SELECT raw_json,revision_hash FROM leads WHERE record_id=? AND kind=?',(record_id,'tender')).fetchone()
+        if not row:raise ValueError('unknown tender')
+        raw=json.loads(row[0]);record=self.get_enriched(record_id)
+        tender_id=str(raw.get('source_tender_id') or '')
+        if tools.tender!=record:raise ValueError('tool record mismatch')
+        capture,error=capture_from_tools(tools,tender_id)
+        now=now or utcnow()
+        outcome=check_deadline(capture,tender_id=tender_id,official_url=record['source']['tender_url'],permitted=tools.policy.permitted,now=now)
+        if error:outcome['source_error']=error
+        outcome['source_revision']=row[1]
+        # Separate trusted table: LLM research rows cannot grant current proof.
+        self.db.execute('''INSERT OR REPLACE INTO temporal_reviews
+                          VALUES (?,?,?,?,?)''',(record_id,row[1],now.astimezone(timezone.utc).isoformat(),_json(capture),_json(outcome)))
+        self.db.commit()
+        self.store_research(record_id,'deadline_reliability',outcome['decision'],outcome,[],now=now)
+        self.refresh_route(record_id,now=now)
+        return outcome
 
     def last_research(self, record_id):
         rows=self.db.execute('SELECT proposal_json FROM research WHERE record_id=? ORDER BY researched_at',
@@ -519,29 +592,54 @@ class UnifiedRegistry:
         row=self.db.execute('SELECT canonical_json FROM leads WHERE record_id=?',(record_id,)).fetchone()
         return json.loads(row[0]) if row and row[0] else None
 
-    def inventory(self, *, now: datetime | None = None):
+    def inventory(self, *, now: datetime | None = None, record_ids=None):
         from agent.portfolio import report_row
         now=now or utcnow()
         items=[]
-        for row in self.db.execute('''SELECT record_id,kind,source_id,country,first_seen,last_seen,
-                                     raw_json,canonical_json,validation_error FROM leads ORDER BY record_id'''):
-            rid,kind,src,country,first,last,raw_text,canon_text,error=row
+        sql = '''SELECT record_id,kind,source_id,country,first_seen,last_seen,
+                 raw_json,canonical_json,validation_error,
+                 (SELECT proposal_json FROM research r WHERE r.record_id=leads.record_id
+                  AND r.tool_name='document_schedule'
+                  AND json_extract(r.proposal_json, '$.facts.source_revision')=leads.revision_hash
+                  ORDER BY r.researched_at DESC, r.rowid DESC LIMIT 1)
+                 FROM leads'''
+        params = tuple(record_ids) if record_ids is not None else ()
+        if record_ids is not None:
+            if not params:return []
+            sql += ' WHERE record_id IN (' + ','.join('?' for _ in params) + ')'
+        for row in self.db.execute(sql + ' ORDER BY record_id', params):
+            rid,kind,src,country,first,last,raw_text,canon_text,error,schedule_json=row
             raw=json.loads(raw_text) if raw_text else {}
             obj=json.loads(canon_text) if canon_text else {}
             if kind=='tender' and obj:
-                obj=self.get_enriched(rid) or obj
+                obj,temporal=self.effective_view(rid,now=now)
                 item=report_row(obj,raw)
+                item['deadline_current_verified']=temporal['deadline_current_verified']
+                item['deadline_current_reason']=temporal['reason']
+                item['deadline_current_proof']=temporal.get('proof')
+                item['prior_deadline']=temporal.get('prior_deadline')
+                item['deadline_last_review_at']=temporal.get('last_review_at')
+                item['deadline_source_error']=temporal.get('source_error')
                 item['pipeline_bucket']=deadline_bucket(obj,now=now,raw=raw)
                 item['deadline_evidence_verified']=_evidence(obj)
                 hint=_source_deadline_evidence(raw,now=now)
                 item['source_deadline_original']=raw.get('deadline_text')
                 item['source_deadline_window_verified']=bool(hint and hint['source_proven'])
+                # A sourced date can be displayed even when canonical
+                # procurement.deadline_date is intentionally still unknown.
+                # Never use display fields for Active eligibility/routing.
+                schedule = json.loads(schedule_json).get("facts") if schedule_json else None
+                item.update(deadline_display_fields(item, raw, temporal, schedule=schedule, now=now))
                 item['central_decision']=obj['assessment']['decision']
+                from integration.sales_priority import annotate_row
+                annotate_row(item,record=obj,raw=raw,now=now)
             elif kind=='planned_project' and obj:
                 item=report_row(obj,raw)
                 item['pipeline_bucket']='planned_project'
                 item['deadline_evidence_verified']=False
                 item['central_decision']=None
+                from integration.sales_priority import annotate_row
+                annotate_row(item,now=now)
             elif kind in ('reported_tender','reported_plan'):
                 item={'record_id':rid,'record_type':kind,'country':country,
                     'source_id':src,'title_original':obj.get('title_original'),
@@ -570,6 +668,9 @@ class UnifiedRegistry:
                       'central_decision':None,'opportunity_group_id':'quarantine:'+rid}
             for key in ('official_url','direct_tender_url','official_source_url'):
                 if key in item:item[key]=_public_url(item.get(key))
+            public_page=brazil_public_tender_page(src,item.get('direct_tender_url'),raw)
+            if public_page:
+                item['official_page_url']=public_page
             for contact in item.get('contacts') or []:
                 if isinstance(contact,dict) and 'evidence_url' in contact:
                     contact['evidence_url']=_public_url(contact.get('evidence_url'))
@@ -586,13 +687,14 @@ class UnifiedRegistry:
                   'deadline_unknown':3,'reported_only_requires_refresh':4,
                   'planned_project':5,'planned_project_unverified':5,
                   'past_deadline_review':6,'history':7,'excluded':8}
-        rows.sort(key=lambda r:(priority.get(r['pipeline_bucket'],9), r.get('bid_deadline') or '9999-12-31',
+        rows.sort(key=lambda r:(priority.get(r['pipeline_bucket'],9), r.get('bid_deadline') or r.get('deadline_display_date') or '9999-12-31',
                                 r.get('country') or '',r.get('record_id') or ''))
         return {'generated_at':(now or utcnow()).isoformat(),
                 'counts':dict(by),'total':len(rows),
+                'sales_status_counts':dict(Counter(r.get('sales_status','review') for r in rows)),
                 'actionable_future_bid_count':by['future_bid_evidenced']+by['future_bid_source_verified'],
                 'source_native_future_bid_count':by['future_bid_source_verified'],
-                'needs_verification_count':sum(by[k] for k in ['future_bid_unverified','today_time_unverified','deadline_unknown','reported_only_requires_refresh']),
+                'needs_verification_count':sum(by[k] for k in ['future_bid_unverified','today_time_unverified','deadline_unknown','reported_only_requires_refresh','past_deadline_review']),
                 'planned_projects':by['planned_project']+by['planned_project_unverified'],
                 'fully_sourced_planned_projects':by['planned_project'],
                 'report_only_planned_projects':by['planned_project_unverified'],
@@ -602,11 +704,19 @@ class UnifiedRegistry:
     def export(self, directory, *, now: datetime | None = None):
         directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
         snapshot=self.snapshot(now=now)
+        # Re-materialize time-dependent inbox state on every export; never
+        # alter stored evidence or the original source revision.
+        self.db.executemany('UPDATE candidate_inbox SET state=? WHERE record_id=?',
+                            [(r['central_decision'],r['record_id']) for r in snapshot['rows'] if r.get('record_type')=='tender'])
+        self.db.commit()
         (directory/'all_candidates.json').write_text(json.dumps(snapshot,ensure_ascii=False,indent=2,default=str)+'\n',encoding='utf-8')
         cols=['record_id','record_type','country','source_id','title_original','direct_tender_url',
-              'official_url','pipeline_bucket','central_decision','bid_deadline','source_deadline_original',
-              'source_deadline_window_verified','deadline_timezone',
-              'deadline_evidence_verified','contact_email','contact_name','contact_phone',
+              'official_url','pipeline_bucket','central_decision','sales_status','commercial_scope','commercial_subject','sales_reason','bid_deadline','source_deadline_original',
+              'source_deadline_window_verified','bid_deadline_time','deadline_timezone',
+              'deadline_display_date','deadline_display_time','deadline_display_timezone',
+              'deadline_display_timezone_type','deadline_display_origin',
+              'deadline_display_current_verified','deadline_display_status',
+              'deadline_evidence_verified','deadline_current_verified','deadline_current_reason','deadline_last_review_at','deadline_source_error','contact_email','contact_name','contact_phone',
               'contact_verified','contact_evidence_url','first_seen','last_seen']
         def write_csv(path,rows):
             with path.open('w',encoding='utf-8-sig',newline='') as fh:
@@ -626,9 +736,9 @@ class UnifiedRegistry:
         (directory/'summary.json').write_text(json.dumps(public,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         views = {
             'future_deadlines': {'future_bid_evidenced','future_bid_source_verified','future_bid_unverified'},
-            'needs_verification': {'today_time_unverified','deadline_unknown','reported_only_requires_refresh','quarantine_requires_review'},
+            'needs_verification': {'today_time_unverified','deadline_unknown','reported_only_requires_refresh','quarantine_requires_review','past_deadline_review'},
             'future_projects': {'planned_project','planned_project_unverified'},
-            'history': {'history','past_deadline_review'},
+            'history': {'history'},
             'excluded': {'excluded'},
         }
         for name,buckets in views.items():

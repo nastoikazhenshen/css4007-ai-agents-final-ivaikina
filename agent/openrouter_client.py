@@ -75,10 +75,31 @@ class Completion:
 
 
 class OpenRouterClient:
+    supports_finalization=True
+    supports_response_schema=True
+
+    @staticmethod
+    def estimate_input_tokens(messages,tools=None):
+        # Conservative UTF-8 byte bound for text + framing margin; images use
+        # a separate allowance, not their base64 length. Provider tokenizer
+        # may differ; actual usage is still checked before more actions.
+        cleaned=[];images=0
+        for msg in messages:
+            m=dict(msg)
+            if isinstance(m.get('content'),list):
+                parts=[]
+                for part in m['content']:
+                    if part.get('type')=='image_url':images+=1
+                    else:parts.append(part)
+                m['content']=parts
+            cleaned.append(m)
+        return len(json.dumps({'messages':cleaned,'tools':tools or []},ensure_ascii=False).encode('utf-8'))+512+128*len(messages)+8192*images
+
     def __init__(self, *, api_key: str | None = None, timeout: float = 45.0):
         self._api_key = api_key if api_key is not None else os.environ.get("OPENROUTER_API_KEY")
         self.timeout = min(max(timeout, 1), 120)
         self._catalog: list[dict] | None = None
+        self._paused_models=set()
 
     def _request(self, url: str, *, payload: dict | None = None, auth: bool = False) -> dict:
         if auth and not self._api_key:
@@ -117,15 +138,28 @@ class OpenRouterClient:
         return verify_model(model, self.catalog(), image=image, tools=tools)
 
     def complete(self, model: str, messages: list[dict], *, tools: list[dict] | None = None,
-                 max_tokens: int = 800, image: bool = False) -> Completion:
+                 max_tokens: int = 800, image: bool = False, response_schema=None) -> Completion:
+        if model in self._paused_models:raise ProviderError('OpenRouter HTTP 429 (model paused for this run)')
         self.check(model, image=image, tools=bool(tools))
+        meta=next(x for x in self.catalog() if x.get("id")==model)
+        parameters=set(meta.get("supported_parameters") or [])
         # Never use implicit model selection, default paid models, or automatic paid fallbacks.
         request = {"model": model, "messages": messages, "max_tokens": max_tokens,
                    "temperature": 0, "provider": {"allow_fallbacks": False}}
         if tools:
             request.update(tools=tools, tool_choice="auto")
+        elif messages and any("JSON" in str(m.get("content","")) for m in messages):
+            # Do not let hidden reasoning consume the entire compact JSON budget.
+            if "reasoning" in parameters:request["reasoning"]={"enabled":False}
+            if response_schema and "structured_outputs" in parameters:
+                request["response_format"]={"type":"json_schema","json_schema":{"name":"tender_final","strict":True,"schema":response_schema}}
+            elif "response_format" in parameters:request["response_format"]={"type":"json_object"}
+            request["provider"]["require_parameters"]=True
         begin = time.monotonic()
-        obj = self._request(BASE_URL + "/chat/completions", payload=request, auth=True)
+        try:obj = self._request(BASE_URL + "/chat/completions", payload=request, auth=True)
+        except ProviderError as exc:
+            if 'HTTP 429' in str(exc):self._paused_models.add(model)
+            raise
         elapsed = round(time.monotonic() - begin, 3)
         choices = obj.get("choices") or []
         if not choices or not isinstance(choices[0].get("message"), dict):

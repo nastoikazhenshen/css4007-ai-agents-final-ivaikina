@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Restricted SPSE and unverified feeds are deliberately absent.
 INDONESIA_LEGACY = {
     "pln_batam": ("ID", frozenset({"www.plnbatam.com"}), ("https://www.plnbatam.com/pengumuman-pengadaan/",)),
-    "world_bank": ("ID", frozenset({"search.worldbank.org"}), ("https://search.worldbank.org/api/v2/procnotices",)),
+    "world_bank": ("ID", frozenset({"search.worldbank.org", "projects.worldbank.org", "documents1.worldbank.org"}), ("https://search.worldbank.org/api/v2/procnotices",)),
 }
 EMAIL = re.compile(r'(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![\w-])')
 CONTACT_ROLE = re.compile(
@@ -37,8 +37,9 @@ STATUS_TERMINAL = re.compile(r'\bcontract award\b|\bawarded\b|\bcancelled\b|\bca
 OFFER = re.compile(r'\b(?:bids?|submission|offers?|proposal|closing|deadline|tender|penawaran|pemasukan|'
     r'propostas?|ofertas?|presentaci[oó]n|apertura|teklif|son\s+tarih|'
     r'ยื่นข้อเสนอ|เสนอราคา|ประกวดราคา)', re.I)
-BID_EXPLICIT = re.compile(r'(?:bid(?:s)?\s+(?:close|deadline|submission)|submission\s+(?:of\s+)?(?:bids?|offers?|proposals?)|bid\s+closing|deadline\s+for\s+(?:bid|offer|proposal)|pemasukan\s+penawaran|batas\s+akhir\s+penawaran|(?:envio|recebimento|encerramento)\s+de\s+propostas?|presentaci[oó]n\s+de\s+ofertas|recepci[oó]n\s+de\s+ofertas|teklif\s+(?:verme\s+)?son\s+tarihi|son\s+teklif\s+(?:verme\s+)?tarih(?:i|\s+ve\s+saati)?|ยื่นข้อเสนอ|ยื่นซอง|เสนอราคา)',re.I)
-DATE_OTHER = re.compile(r'(?:registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน|opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง|publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ|completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan)',re.I)
+# Prefer the closest explicit date label. A generic procurement word is not a submission label.
+BID_EXPLICIT = re.compile(r'(?:bid(?:s)?\s+(?:close|deadline|submission)|submission\s+(?:of\s+)?(?:bids?|offers?|proposals?)|bid\s+closing|deadline\s+for\s+(?:bid|offer|proposal)|pemasukan\s+(?:dokumen\s+)?penawaran|batas\s+akhir\s+penawaran|(?:envio|recebimento|encerramento|entrega)\s+d(?:e|as?)\s+propostas?|presentaci[oó]n\s+de\s+ofertas\s+y\s+apertura\s+de\s+ofertas\s+t[eé]cnicas|(?:presentaci[oó]n|recepci[oó]n|entrega)\s+de\s+(?:las\s+)?(?:ofertas|propuestas)|при[её]м\s+заявок|подач[аи]\s+(?:заявок|предложений)|teklif\s+(?:verme\s+)?son\s+tarihi|son\s+teklif\s+(?:verme\s+)?tarih(?:i|\s+ve\s+saati)?|ยื่นข้อเสนอ|ยื่นซอง|เสนอราคา)',re.I)
+DATE_OTHER = re.compile(r'(?:registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน|opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง|publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ|ลงวันที่|completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan)',re.I)
 REGISTER = re.compile(r'registration|pendaftaran|inscriç|inscripci[oó]n|kayıt|ลงทะเบียน', re.I)
 DATE_NUM = re.compile(r'(?<!\d)(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?!\d)|(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)')
 CLOCK = re.compile(r'\b(?:[01]?\d|2[0-3])[:.]\d{2}\b|\b(?:[01]?\d|2[0-3])h(?:[0-5]\d)?\b', re.I)
@@ -55,8 +56,16 @@ MONTHS = {
     'october':10,'oct':10,'oktober':10,'outubro':10,'octubre':10,'ekim':10,'ตุลาคม':10,
     'november':11,'nov':11,'novembro':11,'kasım':11,'พฤศจิกายน':11,
     'december':12,'dec':12,'desember':12,'dezembro':12,'diciembre':12,'aralık':12,'ธันวาคม':12,
+    'января':1,'февраля':2,'марта':3,'апреля':4,'мая':5,'июня':6,
+    'июля':7,'августа':8,'сентября':9,'октября':10,'ноября':11,'декабря':12,
 }
-MONTH_PATTERN = re.compile(r'(\d{1,2})\s+(?:de\s+)?('+'|'.join(sorted(map(re.escape,MONTHS),key=len,reverse=True))+r')\s+(?:de\s+)?(\d{4})',re.I)
+THAI_DIGITS = str.maketrans('๐๑๒๓๔๕๖๗๘๙', '0123456789')
+THAI_MONTHS = {month: number for number, month in enumerate(
+    ('ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'), 1)}
+THAI_DATE = re.compile(r'(\d{1,2})\s*('+'|'.join(map(re.escape, THAI_MONTHS))+r')\s*(\d{4}|\d{2})(?!\d)')
+RANGE_START = re.compile(r'(?:\bfrom\b|\bmulai\b|\bdari\b|\bdesde\b|\bde\b|\ba partir de\b|ตั้งแต่|จาก)\s*[:\-]?\s*$', re.I)
+RANGE_JOIN = re.compile(r'^\s*(?:(?:[01]?\d|2[0-3])[:.]\d{2}\s*(?:น\.\s*)?)?(?:until|through|to|hasta|até|a|sampai(?:\s+dengan)?|hingga|s\.\s*d\.|ถึง|–|—|-)\s*$', re.I)
+MONTH_PATTERN = re.compile(r'(\d{1,2})\s+(?:de\s+)?('+'|'.join(sorted(map(re.escape,MONTHS),key=len,reverse=True))+r')(?:\s*,)?\s+(?:de\s+)?(\d{4})',re.I)
 ZONE_LABELS = {'WIB':'Asia/Jakarta','WITA':'Asia/Makassar','WIT':'Asia/Jayapura',
                'UTC':'UTC','GMT':'UTC','TÜRKIYE SAATI':'Europe/Istanbul',
                'HORÁRIO DE BRASÍLIA':'America/Sao_Paulo','HORA DE LIMA':'America/Lima',
@@ -105,8 +114,17 @@ class OfficialReader:
     def __init__(self, policy: SourcePolicy, *, client: httpx.Client | None = None,
                  max_requests: int = 4, max_bytes: int = 8_000_000):
         self.policy=policy
-        self.client=client or httpx.Client(timeout=12,follow_redirects=False,
-                                          headers={'User-Agent':'public_research-TenderScout/0.1 (+read-only official tender research)'})
+        if client is None:
+            options = {'timeout':12, 'follow_redirects':False,
+                       'headers':{'User-Agent':'TenderScout/0.1 (+read-only official tender research)'}}
+            try:
+                client = httpx.Client(**options)
+            except ImportError as exc:
+                if 'socksio' not in str(exc):
+                    raise
+                from collectors.common.runtime import CurlTransport
+                client = httpx.Client(**options, transport=CurlTransport(), trust_env=False)
+        self.client=client
         self.max_requests=max_requests
         self.max_bytes=max_bytes
         self.requests=0
@@ -126,21 +144,33 @@ class OfficialReader:
             except (httpx.HTTPError, ValueError):self._robots[host]=False
         return self._robots[host]
 
-    def get(self, url: str):
+    def get(self, url: str, *, public_redirects: int = 0):
         if not self.policy.permitted(url):raise ResearchBlocked('source_not_permitted')
         if self.requests>=self.max_requests:raise ResearchBlocked('request_budget')
         p=urlsplit(url);policy=self._robot(p.hostname)
-        if policy is False or (isinstance(policy,RobotFileParser) and not policy.can_fetch('public_research-TenderScout',url)):
+        if policy is False or (isinstance(policy,RobotFileParser) and not policy.can_fetch('TenderScout',url)):
             raise ResearchBlocked('robots_disallow_or_unavailable')
         self.requests+=1
         try:
             with self.client.stream('GET',url,follow_redirects=False,timeout=15) as r:
+                if r.status_code in (301, 302, 303, 307, 308):
+                    target = urljoin(url, r.headers.get('location', ''))
+                    if not public_redirects or target == url:
+                        raise ResearchBlocked('redirect_not_followed')
+                    r.close()
+                    return self.get(target, public_redirects=public_redirects-1)
                 if 300 <= r.status_code < 400:raise ResearchBlocked('redirect_not_followed')
                 if r.status_code in (401,403,429):raise ResearchBlocked('access_restricted')
                 if r.status_code != 200:raise ResearchBlocked('http_'+str(r.status_code))
                 mime=r.headers.get('content-type','').split(';')[0].lower()
+                disposition=r.headers.get('content-disposition','')
                 if mime not in ('text/html','text/plain','application/json','application/pdf',
-                                'image/png','image/jpeg','image/webp','application/octet-stream'):
+                                'image/png','image/jpeg','image/webp','application/octet-stream','application/zip',
+                                'binary/octet-stream','application/force-download','application/x-download',
+                                'application/x-zip-compressed','application/msword','application/vnd.ms-excel',
+                                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') and not (
+                                    not mime and disposition.lower().startswith('attachment')):
                     raise ResearchBlocked('unsupported_content_type')
                 chunks=[];size=0
                 for x in r.iter_bytes():
@@ -149,6 +179,7 @@ class OfficialReader:
                     chunks.append(x)
                 payload=b''.join(chunks)
                 return {'url':url,'content':payload,'content_type':mime,
+                        'content_disposition':disposition,
                         'sha256':hashlib.sha256(payload).hexdigest(),
                         'status_code':200}
         except httpx.HTTPError:raise ResearchBlocked('network_unavailable') from None
@@ -169,15 +200,17 @@ def visible_text(blob:bytes,content_type:str):
     return ''
 
 
+# Explicit labels are kept distinct; an opening/publication date is not a bid cutoff.
 DATE_TYPES={
     'physical_documents':re.compile(r'recepci[oó]n de documentos(?: en soporte f[ií]sico)?|physical documents|documentos em suporte f[ií]sico',re.I),
-    'clarifications':re.compile(r'clarifications?|sesion de aclaraciones|sesi[oó]n de aclaraciones|esclarecimentos|a[çc]ıklama|aanwijzing|ชี้แจง',re.I),
+    'clarifications':re.compile(r'clarifications?|sesion de aclaraciones|sesi[oó]n de aclaraciones|esclarecimentos|a[çc]ıklama|aanwijzing|ชี้แจง|สอบถาม',re.I),
     'award':re.compile(r'award date|fecha (?:del )?fallo|fallo|adjudicaci[oó]n|adjudica[çc][ãa]o|ihale karar[ıi]|penetapan pemenang',re.I),
     'validity':re.compile(r'bid validity|validez de la oferta|validade da proposta|masa berlaku penawaran|teklif ge[çc]erlilik',re.I),
     'hearing':re.compile(r'audiencia p[uú]blica|public hearing|audi[eê]ncia p[uú]blica',re.I),
     'registration':re.compile(r'registration|pendaftaran|inscriç(?:ão|ões)?|inscripci[oó]n|kayıt|ลงทะเบียน',re.I),
     'opening':re.compile(r'opening\s+of\s+(?:bids?|offers?)|bid\s+opening|apertura|abertura|açılış|pembukaan|เปิดซอง',re.I),
-    'publication':re.compile(r'publication|published|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ',re.I),
+    'publication':re.compile(r'publication|published|опубликован[ао]?|публикаци[яи]|publicaç|publicaci[oó]n|yayın|pengumuman|ประกาศ|ลงวันที่',re.I),
+    'document_availability':re.compile(r'ดาวน์โหลด\s*เอกสาร(?:ประกวดราคา)?|จัดเตรียมเอกสารข้อเสนอ',re.I),
     'guarantee_document':re.compile(r'ส่งต้นฉบับเอกสาร|ตรวจสอบ\s*ความถูกต้อง|original\s+(?:bid\s+)?guarantee\s+documents?',re.I),
     'completion':re.compile(r'completion\s+of\s+works|construction\s+completion|conclusão\s+da\s+obra|fin\s+de\s+obra|teslim\s+tarihi|penyelesaian\s+pekerjaan',re.I),
 }
@@ -191,7 +224,8 @@ ZONE_LABELS.update({'BRT':'America/Sao_Paulo','ICT':'Asia/Bangkok',
 def classify_dates_with_evidence(text:str,url:str,*,max_candidates:int=30):
     """Return typed date occurrences with original excerpts, never an Active claim."""
     text=(text or '')[:45000]
-    matches=sorted([(m.start(),m.end(),m) for rx in (DATE_NUM,MONTH_PATTERN) for m in rx.finditer(text)],key=lambda x:x[0])
+    normalized = text.translate(THAI_DIGITS)
+    matches=sorted([(m.start(),m.end(),m) for rx in (DATE_NUM,MONTH_PATTERN,THAI_DATE) for m in rx.finditer(normalized)],key=lambda x:x[0])
     found=[]
     previous_end=0
     for i,(start,end,m) in enumerate(matches):
@@ -201,13 +235,24 @@ def classify_dates_with_evidence(text:str,url:str,*,max_candidates:int=30):
         labels=[(x.end(),'submission') for x in BID_EXPLICIT.finditer(before)]
         for kind,rx in DATE_TYPES.items():labels.extend((x.end(),kind) for x in rx.finditer(before))
         kind=max(labels,key=lambda x:x[0])[1] if labels else 'unknown'
-        # Exclude explicit start dates of a submission period.
-        if kind=='submission' and re.search(r'(?:\bfrom\b|\bmulai\b|\bdesde\b|\ba partir de\b)\s*[:\-]?\s*$',before,re.I):kind='submission_start'
-        if kind=='submission' and EXTENSION.search(before):kind='extended_submission'
+        joins_next = i+1 < len(matches) and RANGE_JOIN.fullmatch(normalized[end:matches[i+1][0]])
+        if kind == 'submission' and (RANGE_START.search(before) or joins_next):
+            kind = 'submission_start'
+        elif kind == 'submission' and EXTENSION.search(before):
+            kind = 'extended_submission'
+        if (kind == 'unknown' and found and found[-1]['date_type'] == 'submission_start'
+                and i and RANGE_JOIN.fullmatch(normalized[matches[i-1][1]:start])):
+            kind = 'submission'
+            left = max(0, matches[i-1][0]-95)
+            before = text[left:start]
         try:
             if m.re is DATE_NUM:
                 if m.group(1):year,month,day=map(int,m.group(1,2,3))
                 else:day,month,year=map(int,m.group(4,5,6))
+            elif m.re is THAI_DATE:
+                day, month, year = int(m[1]), THAI_MONTHS[m[2]], int(m[3])
+                if year < 100:
+                    year += 2500
             else:day=int(m.group(1));month=MONTHS[m.group(2).lower()];year=int(m.group(3))
             if year>=2400:year-=543
             iso=datetime(year,month,day).date().isoformat()
@@ -219,7 +264,7 @@ def classify_dates_with_evidence(text:str,url:str,*,max_candidates:int=30):
         if next_labels:after=after[:min(next_labels)]
         # Thai original quotes often use national digits and a submission window.
         # Normalize only a same-length working copy, never the preserved evidence.
-        clock_area=after[:75].translate(str.maketrans('๐๑๒๓๔๕๖๗๘๙','0123456789'))
+        clock_area=after[:75].translate(THAI_DIGITS)
         clocks=list(CLOCK.finditer(clock_area))
         clock=clocks[0] if clocks else None
         if len(clocks)>1:
@@ -236,7 +281,6 @@ def classify_dates_with_evidence(text:str,url:str,*,max_candidates:int=30):
         else:clock_text=None
         region='unconfirmed'
         context=before+text[start:end]+after
-        upper=context.upper()
         # Prefer only zone after this date, then a zone explicitly in its label.
         for zone_text in (after.upper(),before[max([pos for pos,_ in labels],default=len(before)):].upper()):
             for label,tz in sorted(ZONE_LABELS.items(),key=lambda x:-len(x[0])):
@@ -266,7 +310,8 @@ def contact_evidence(text:str,url:str,*,notice_specific:bool):
         left=max(0,match.start()-150);right=min(len(text),match.end()+100)
         excerpt=text[left:right]
         local=text[max(0,match.start()-95):min(len(text),match.end()+45)]
-        attribution=bool(CONTACT_ROLE.search(local))
+        from agent.contact_roles import non_buyer_contact
+        attribution=bool(CONTACT_ROLE.search(local)) and not non_buyer_contact(text,email)
         contacts.append({'email':email,'name':None,'phone':None,'evidence_url':url,
                          'original_excerpt':excerpt[:260],
                          'role_evidence':'explicit_tender_context' if notice_specific and attribution else 'unconfirmed',
@@ -290,3 +335,86 @@ def official_anchors(content:bytes, base_url:str, policy:SourcePolicy):
         if policy.permitted(url) and url!=base_url and url not in found:found.append(url)
         if len(found)>=2:break
     return found
+
+
+DOCUMENT_PATH = re.compile(r'\.(?:pdf|docx?|xlsx?|zip|png|jpe?g|webp)(?:$|/)|/(?:download|descarga)[\w.-]*(?:$|/)',re.I)
+DOCUMENT_URL = re.compile(r'https://[^\s<>"\']+?\.(?:pdf|docx?|xlsx?|zip|png|jpe?g|webp)'
+                          r'(?:\?[^\s<>"\']*)?(?=$|[\s<>"\',;)]|\.(?:\s|$))',re.I)
+
+
+def attachment_links(content: bytes, base_url: str, policy: SourcePolicy) -> list[str]:
+    from lxml import etree, html
+
+    try:
+        tree = html.fromstring(content)
+    except (etree.ParserError, TypeError, ValueError):
+        return []
+    # Public sites often repeat unrelated PDF links in the navigation or sidebar.
+    # Prefer the actual procurement article when the page provides one.
+    main = (tree.xpath('(self::main | .//main | self::*[@role="main"] | .//*[@role="main"])[1]') or [tree])[0]
+    if policy.source_id == 'us_grda':
+        article = main.xpath('.//*[contains(concat(" ", normalize-space(@class), " "), " entry-content ")]')
+        if article:
+            main = article[0]
+    links = []
+    outside = 'not(ancestor::aside or ancestor::nav or ancestor::footer or ancestor::header)'
+
+    def add(url):
+        if url != base_url and url not in links and policy.permitted(url):
+            links.append(url)
+
+    for anchor in main.xpath(f'descendant-or-self::a[@href][{outside}] | descendant-or-self::*[@data-download-url][{outside}]'):
+        download_url = anchor.get('data-download-url')
+        url = urljoin(base_url, download_url or anchor.get('href') or '')
+        if url == base_url or url in links or not policy.permitted(url):
+            continue
+        path = urlsplit(url).path
+        label = ' '.join((anchor.text_content(), anchor.get('title') or '', anchor.get('aria-label') or ''))
+        if (download_url or 'download' in anchor.attrib or
+                DOCUMENT_PATH.search(path) or
+                re.search(r'descarg\w*|baixa[rt]|anexos?|adjuntos?|download|bases integradas|bidding documents?|pliego|'
+                          r'unduh|lampiran|dokumen (?:lelang|pengadaan)|şartname|dosya indir|ดาวน์โหลด|เอกสารแนบ|'
+                          r'amendment|addendum|corrigendum|prorroga|retifica|adenda|modificaci[oó]n|perubahan|zeyilname|แก้ไข|ขยาย', label, re.I)):
+            add(url)
+        if len(links) == 6:
+            break
+    if len(links)<6:
+        for chunk in main.xpath(f'.//text()[{outside} and not(ancestor::script or ancestor::style or ancestor::a)]'):
+            for match in DOCUMENT_URL.finditer(chunk):
+                add(match[0].rstrip('.,;)'))
+                if len(links)==6:return links
+    return links
+
+
+def official_documents(content, base_url, source_id):
+    return [
+        {'title': 'Official attachment', 'url': url, 'kind': 'other', 'access': 'unknown'}
+        for url in attachment_links(content, base_url, SourcePolicy.load(source_id))
+    ]
+
+
+def pdf_attachment_links(content: bytes, base_url: str, policy: SourcePolicy) -> list[str]:
+    """Keep public file links given in a specification or invitation PDF."""
+    import fitz
+
+    links = []
+    try:
+        with fitz.open(stream=content,filetype='pdf') as pdf:
+            for page in pdf.pages(0,min(10,len(pdf))):
+                targets = []
+                for annotation in page.get_links():
+                    if annotation.get('kind')==fitz.LINK_URI and annotation.get('uri'):
+                        targets.append(annotation['uri'])
+                targets.extend(match[0].rstrip('.,;)') for match in DOCUMENT_URL.finditer(page.get_text()))
+                for target in targets:
+                    try:
+                        url=urljoin(base_url,target)
+                        if (url!=base_url and url not in links and policy.permitted(url)
+                                and DOCUMENT_PATH.search(urlsplit(url).path)):
+                            links.append(url)
+                    except ValueError:
+                        continue
+                    if len(links)==6:return links
+    except (RuntimeError, ValueError, TypeError):
+        pass
+    return links

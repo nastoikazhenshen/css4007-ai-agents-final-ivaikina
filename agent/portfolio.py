@@ -50,14 +50,20 @@ def report_row(tender, raw_notice=None):
         if c.get('email') or c.get('name') or c.get('phone'):
             contacts.append({'email':c.get('email'),'name':c.get('name'),
               'phone':c.get('phone'),'verified':c.get('verified') is True,
+              'role':c.get('role'),'evidence_location':c.get('evidence_location'),
               'evidence_url':c.get('evidence_url') or c.get('source_url')})
     return {'record_id':tender.get('record_id') or tender.get('project_key'),
         'opportunity_group_id':group_id,'record_type':'planned_project' if planned else 'tender',
         'country':country,'title_original':title,'official_url':official,
+        'buyer':tender.get('company') if planned else project.get('buyer_name'),
+        'description':(tender.get('description') or tender.get('description_original') or project.get('description')) if planned else project.get('description'),
+        'missing_fields':(tender.get('assessment') or {}).get('missing_fields',[]),
+        'evidence':tender.get('evidence') or [],
         'direct_tender_url':direct,'official_source_url':landing,
         'source_id':source.get('source_id') or tender.get('source_id'),
         'route':evidence_category(tender),
         'bid_deadline':None if planned else procurement.get('deadline_date'),
+        'bid_deadline_time':None if planned else procurement.get('deadline_time'),
         'deadline_timezone':None if planned else procurement.get('deadline_timezone'),
         'contacts':contacts,
         'contact_needed':not any(c.get('email') for c in contacts),
@@ -66,6 +72,8 @@ def report_row(tender, raw_notice=None):
         'needs_direct_url':not bool(direct) if not planned else False,
         'missing_identity':not bool(title and country and official),
         'not_an_open_tender':planned,
+        'planned_completion_text':tender.get('planned_completion_text') if planned else None,
+        'source_status_text':tender.get('source_status_text') if planned else None,
         'no_contact_does_not_delete':True,
     }
 

@@ -94,9 +94,19 @@ class CurlTransport(httpx.BaseTransport):
             return httpx.Response(int(p.stdout[-3:]),headers=hs,content=body.read_bytes() if body.exists() else b'',request=request)
 
 class Fetcher:
-    def __init__(self,config,state,client=None,sleep=time.sleep,interval=0.3):
+    def __init__(self,config,state,client=None,sleep=time.sleep,interval=0.3,deadline=None,max_attempts=3):
         schema(config,'source_config.schema.json');self.config=config;self.state=state;self.client=client or httpx.Client(timeout=45,follow_redirects=False)
         self.sleep=sleep;self.interval=interval;self.last=0.;self.observations=[];self.robots={};self.requests=0;self.paused_origins={}
+        self.deadline=deadline;self.max_attempts=max(1,min(3,max_attempts))
+    def remaining(self):
+        if self.deadline is None:return None
+        left=self.deadline-time.monotonic()
+        if left<=0:raise SourceError('source time budget exhausted; retained pages remain resumable','timeout',True)
+        return left
+    def bounded_sleep(self,seconds):
+        left=self.remaining()
+        if left is not None and seconds>=left:raise SourceError('retry delay exceeds source time budget','timeout',True)
+        self.sleep(seconds)
     def get(self,url,*,policy=False,form=None):
         if form is not None:
             public_table=self.config['source_id']=='tr_tredas' and url=='https://tredas.com.tr/modules/load/bids'
@@ -111,25 +121,37 @@ class Fetcher:
             if not key:raise SourceError('SAM_API_KEY required to resume','auth_required')
             u=urlsplit(url);q=[(k,key if k=='api_key' else v) for k,v in parse_qsl(u.query)];url=urlunsplit((u.scheme,u.netloc,u.path,urlencode(q),u.fragment))
         for hop in range(5):
+            self.remaining()
             origin=urlsplit(url).scheme+'://'+urlsplit(url).netloc
             if origin in self.paused_origins:raise self.paused_origins[origin]
-            for attempt in range(3):
-                self.sleep(max(0,self.interval-(time.monotonic()-self.last)));self.last=time.monotonic();self.requests+=1
+            for attempt in range(self.max_attempts):
+                self.bounded_sleep(max(0,self.interval-(time.monotonic()-self.last)));self.last=time.monotonic();self.requests+=1
                 try:
-                    response=self.client.post(url,data=form) if form is not None else self.client.get(url);status=response.status_code
+                    left=self.remaining()
+                    kwargs={'timeout':min(12,left)} if left is not None else {}
+                    response=self.client.post(url,data=form,**kwargs) if form is not None else self.client.get(url,**kwargs);status=response.status_code
                 except httpx.TimeoutException:
                     self.observations.append(dict(url=safe_url(url),status_code=None,observed_at=utc(),note='timeout'))
-                    if attempt==2:
+                    if attempt==self.max_attempts-1:
                         error=SourceError('timeout; origin paused for this run','timeout',True);self.paused_origins[origin]=error;raise error
-                    self.sleep(2**attempt);continue
+                    self.bounded_sleep(2**attempt);continue
                 except httpx.TransportError:
                     self.observations.append(dict(url=safe_url(url),status_code=None,observed_at=utc(),note='transport error'))
-                    if attempt==2:
+                    if attempt==self.max_attempts-1:
                         error=SourceError('network transport error; origin paused for this run','other',True);self.paused_origins[origin]=error;raise error
-                    self.sleep(2**attempt);continue
+                    self.bounded_sleep(2**attempt);continue
                 self.observations.append(dict(url=safe_url(url),status_code=status,observed_at=utc(),note='attempt '+str(attempt+1)))
                 self.state.raw(self.config['source_id'],safe_url(url),datetime.now(timezone.utc),response.content)
                 if status in {401,403}:raise SourceError('HTTP '+str(status),'http_403' if status==403 else 'auth_required')
+                if status==429 and self.config['source_id']=='us_sam':
+                    # A low-quota personal API key can be exhausted for the day.
+                    # Repeating 429 requests spends workflow minutes without
+                    # increasing GSA quota. Preserve partial evidence and stop.
+                    error=SourceError('SAM.gov public API quota reached (HTTP 429); '
+                        'stop and resume a bounded search in a later quota window',
+                        'http_429',True)
+                    self.paused_origins[origin]=error
+                    raise error
                 if status in {408,429,500,502,503,504}:
                     ra=response.headers.get('retry-after','');delay=float(ra) if ra.isdigit() else 2**attempt
                     if ra and not ra.isdigit():
@@ -138,9 +160,9 @@ class Fetcher:
                             delay=max(0,(parsedate_to_datetime(ra)-datetime.now(timezone.utc)).total_seconds())
                         except (ValueError,TypeError,OverflowError):pass
                     code='http_429' if status==429 else 'http_503' if status==503 else 'other'
-                    if attempt==2 or delay>60:
+                    if attempt==self.max_attempts-1 or delay>60:
                         error=SourceError('HTTP '+str(status)+' retry limit / Retry-After; retry_delay_seconds='+str(delay)+'; retry_after_header='+(ra[:100] or 'absent')+'; origin paused for this run',code,True);self.paused_origins[origin]=error;raise error
-                    self.sleep(delay);continue
+                    self.bounded_sleep(delay);continue
                 if response.is_redirect:
                     target=urljoin(str(response.url),response.headers.get('location',''))
                     if not allowed(target,self.config['approved_hosts']):raise SourceError('Redirect outside approved hosts','auth_required')
@@ -169,8 +191,10 @@ class Fetcher:
                 # A real absent robots file is not an authorization wall. Permission still comes from SourceConfig.
                 if str(e) in {'HTTP 404','HTTP 410'}:parser=RobotFileParser();parser.parse([]);self.robots[origin]=parser
                 else:return False,'robots_policy_unresolved: '+str(e)
-        return (True,None) if self.robots[origin].can_fetch('public_research-TenderScout',url) else (False,'robots_disallowed')
+        return (True,None) if self.robots[origin].can_fetch('TenderScout',url) else (False,'robots_disallowed')
     def attachment(self,source,identifier,doc,directory):
+        from .document_formats import document_hint, document_kind
+
         url=doc['url'];out=dict(source_url=url,title=doc.get('title'),document_kind=doc.get('kind'),download_status='not_downloaded',download_reason=None)
         try:
             ok,why=self.public_file_allowed(url)
@@ -179,7 +203,9 @@ class Fetcher:
             if not body or 'text/html' in mime or body.lstrip().startswith((b'<html',b'<!DOCTYPE')):raise SourceError('HTML/login/empty attachment','parse_error')
             pdf=body.startswith(b'%PDF')
             if (urlsplit(url).path.lower().endswith('.pdf') or 'pdf' in mime) and not pdf:raise SourceError('PDF magic missing','parse_error')
-            digest=hashlib.sha256(body).hexdigest();suffix='.pdf' if pdf else '.zip' if body.startswith(b'PK') else '.bin'
+            kind=document_kind(body,document_hint(str(r.url),mime,r.headers.get('content-disposition','')))
+            digest=hashlib.sha256(body).hexdigest()
+            suffix='.'+kind if kind!='unsupported' else '.bin'
             dest=Path(directory)/'documents'/(digest+suffix);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(body)
             out.update(download_status='downloaded',downloaded_at=utc(),sha256=digest,local_path=str(dest.resolve()),http_status=r.status_code)
         except SourceError as e:out.update(download_status='access_restricted' if e.code in {'http_403','auth_required','captcha'} else 'failed',download_reason=str(e))

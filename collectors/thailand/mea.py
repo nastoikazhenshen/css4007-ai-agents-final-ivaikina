@@ -10,13 +10,30 @@ from collectors.common.runtime import SourceError, utc
 HOME='https://procurement.mea.or.th'
 SEARCH=HOME+'/Procurement/Search'
 MONTHS={'ม.ค.':1,'ก.พ.':2,'มี.ค.':3,'เม.ย.':4,'พ.ค.':5,'มิ.ย.':6,'ก.ค.':7,'ส.ค.':8,'ก.ย.':9,'ต.ค.':10,'พ.ย.':11,'ธ.ค.':12}
+MONTHS.update({month: number for number, month in enumerate(
+    ('มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน',
+     'กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'), 1)})
+THAI_DATE = re.compile(r'(\d{1,2})\s+('+'|'.join(map(re.escape, MONTHS))+r')\s+(\d{4}|\d{2})(?!\d)')
 def thai_date(value,clock=None):
     value=str(value).translate(str.maketrans('๐๑๒๓๔๕๖๗๘๙','0123456789'))
-    m=re.search(r'(\d{1,2})\s+('+'|'.join(re.escape(k) for k in MONTHS)+r')\s+(\d{2,4})',value)
+    m=THAI_DATE.search(value)
     if not m:return None
     year=int(m[3]);year=year+2500 if year<100 else year;year=year-543 if year>=2400 else year
-    hh,mm=map(int,(clock or '00:00').split(':'))
-    return datetime(year,MONTHS[m[2]],int(m[1]),hh,mm,tzinfo=timezone(timedelta(hours=7))).isoformat()
+    try:
+        hh,mm=map(int,(clock or '00:00').split(':'))
+        return datetime(year,MONTHS[m[2]],int(m[1]),hh,mm,tzinfo=timezone(timedelta(hours=7))).isoformat()
+    except (ValueError, TypeError):
+        return None
+
+def submission_schedule(value):
+    """Explicit bid schedule field only: one date and a clear closing clock."""
+    value=str(value or '').translate(str.maketrans('๐๑๒๓๔๕๖๗๘๙','0123456789'))
+    dates=list(THAI_DATE.finditer(value))
+    if len(dates)!=1:return None
+    clocks=list(re.finditer(r'(?<!\d)\d{1,2}:\d{2}(?!\d)',value))
+    if len(clocks) not in (1,2):return None
+    if len(clocks)==2 and not re.fullmatch(r'\s*(?:น\.?\s*)?(?:ถึง|-|–|—)\s*',value[clocks[0].end():clocks[1].start()]):return None
+    return thai_date(dates[0].group(0),clocks[-1].group(0))
 
 def listing(options,partition):return SEARCH+'?'+urlencode(dict(start=0,length=min(options.get('page_size',100),100),draw=1))
 def loader(fetch,url):
@@ -43,6 +60,8 @@ def needs_enrichment(record):
         return False
     return True
 def enrich(fetch,record):
+    from agent.official_research import official_documents
+
     url=record['tender_url'];r=fetch.get(url);h=html.fromstring(r.text)
     fields={}
     for tr in h.xpath('//table[contains(@class,"detailTable")]//tr'):
@@ -50,8 +69,8 @@ def enrich(fetch,record):
         if th and td:fields[text(th[0].text_content())]=text(td[0].text_content())
     title=fields.get('ชื่อโครงการที่จัดซื้อจัดจ้าง')
     if not title or title!=record['title_original']:raise SourceError('MEA detail identity/title mismatch','parse_error')
-    schedule=fields.get('กำหนดเสนอราคา','');clocks=re.findall(r'\b\d{1,2}:\d{2}\b',schedule)
-    deadline=thai_date(schedule,clocks[-1]) if clocks else None
+    schedule=fields.get('กำหนดเสนอราคา','')
+    deadline=submission_schedule(schedule)
     sale=fields.get('กำหนดระยะเวลาประกาศและซื้อแบบประกวดราคาอิเล็กทรอนิกส์','')
     sale_dates=sale.split(' - ');sale_end=thai_date(sale_dates[-1],'23:59') if sale else None
     plain=' '.join(h.xpath('//table[contains(@class,"detailTable")]')[0].text_content().split())
@@ -66,9 +85,27 @@ def enrich(fetch,record):
     for a in h.xpath('//table[contains(@class,"detailTable")]//a[@href]'):
         link=urljoin(url,a.get('href'))
         if urlsplit(link).path.lower().endswith('.pdf'):documents[link]=dict(title=a.get('download') or text(a.getparent().text_content())[:250],url=link,kind='other',access='unknown')
+    detail_table=h.xpath('//table[contains(@class,"detailTable")]')[0]
+    for document in official_documents(html.tostring(detail_table),url,'th_mea'):
+        documents.setdefault(document['url'],document)
+    # Only images explicitly embedded in the procurement-contact row of this
+    # identity-checked notice; never treat image OCR as a verified contact.
+    for tr in h.xpath('//table[contains(@class,"detailTable")]//tr'):
+        label=' '.join(tr.xpath('./th//text()'))
+        if not re.search(r'e-?mail|อีเมล|อีเมล์|อีเม็ล|จดหมายอิเล็กทรอนิกส์',label,re.I):continue
+        for img in tr.xpath('./td//img[@src]'):
+            link=urljoin(url,img.get('src'))
+            parsed=urlsplit(link)
+            if parsed.scheme!='https' or parsed.hostname!=urlsplit(url).hostname or parsed.username or parsed.password or parsed.fragment:continue
+            if parsed.port not in (None,443):continue
+            documents[link]=dict(title='Official procurement contact email image',url=link,kind='other',access='unknown')
     record.update(deadline_text=deadline,raw_status='Published bid schedule',documents=list(documents.values()))
     raw=record['raw_payload'];raw['verified_detail']=dict(source_id=record['source_tender_id'],title=title,submission_deadline=deadline,document_sale_end=sale_end,deadline_basis='MEA กำหนดเสนอราคา published closing time',fields=fields)
     raw.update(detail_url=url,detail_checked_at=utc(),deadline_basis='published bid closing time, Asia/Bangkok')
+    # The MEA email is embedded in the notice (no standalone image URL).
+    from collectors.thailand.mea_contact import inline_contact_images
+    raw['contact_images']=inline_contact_images(h,url,r.content,fetch.state.directory) if getattr(fetch,'state',None) else []
+    for image in raw['contact_images']:image['checked_at']=raw['detail_checked_at']
     if not email_matches:raw['missing_fields'].append('Email not available as text; detail renders email as an image. Name/phone retained.')
     if contacts:raw['missing_fields']=[v for v in raw['missing_fields'] if v!='contacts not published in parsed record']
     return record

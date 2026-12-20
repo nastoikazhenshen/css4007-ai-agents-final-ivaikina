@@ -5,9 +5,15 @@ from collectors.common.runtime import SourceError
 from collectors.common.records import candidate
 from collectors.planning.models import project
 API='https://search.worldbank.org/api/v2/projects'
-def listing(cc,size=1000):return API+'?'+urlencode(dict(format='json',rows=size,os=0,countrycode_exact=cc,srt='id',order='asc'))
+def listing(cc, size=100, *, status=None):
+    params = dict(format='json', rows=size, os=0, countrycode_exact=cc, srt='id', order='asc')
+    if status:
+        params['status_exact'] = status
+    return API+'?'+urlencode(params)
 def page(obj,url):
     entries=obj.get('projects');total=obj.get('total')
+    if total in (0, '0') and entries is None:
+        entries = {}
     if not isinstance(entries,dict) or total is None:raise SourceError('Invalid World Bank projects envelope','parse_error')
     rows=[v for k,v in entries.items() if isinstance(v,dict) and v.get('id')];total=int(total)
     q={k:v[0] for k,v in parse_qs(urlsplit(url).query).items()};offset=int(q['os']);size=int(q['rows']);q['os']=offset+size

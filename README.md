@@ -1029,3 +1029,32 @@ A-level projects add two further expectations:
 The objective is not to reward the largest application or the most complicated framework.
 
 The objective is to develop students who can design, implement, evaluate, and understand useful AI systems.
+
+
+## TenderScout AI — local academic application
+
+Run `bash scripts/start_local.sh --setup` with Python 3.12 and Node.js 22+ to install dependencies and build the React UI, then open http://127.0.0.1:8000. The localhost database starts empty. Configure credentials in a local ignored `.env` using `.env.example`. Paid research requires explicit approval and uses the persistent USD 1 reservation ledger. Tesseract handles scanned pages and Chromium renders supported source pages.
+
+Use the heart beside a tender or Add to shortlist in its card to put it in the Active worklist. Each record retains its source status and verification status. If a portal requires a manual download, choose Upload file under Documents and translation in the same card. The reader supports PDF, Word, Excel, ZIP and images up to 20 MB. With OpenRouter configured, the upload job prepares English and Russian translations. AI analysis can quote the uploaded original, and official deadline verification uses source evidence.
+
+
+## Academic final candidate — TenderScout
+
+The project-specific implementation and evidence are described in [Final Report](reports/final-report.md), [Week 16 results](reports/week-16.md), [Week 17 preparation](reports/week-17.md), [architecture and defense checklist](docs/ACADEMIC_FINAL_ARCHITECTURE.md), and [paper presentation notes](docs/PAPER_PRESENTATION_NOTES.md).
+
+### Local acceptance (no paid calls)
+
+From the academic repository root, with Python 3.12 and Node 22+:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r collectors/requirements.txt
+npm --prefix frontend install --no-audit --no-fund
+bash scripts/local_check.sh
+```
+
+This runs the full Python suite, Node checks, Week 10–17 report validation, 67-record archival replay in a fresh database, graph demonstration, and React build/tests. It prints the commit hash and isolated artifact directory. Optional Tesseract OCR language packs and antiword are needed for corresponding real documents. The offline tests do not require credentials.
+
+After acceptance, run `.venv/bin/python -m scripts.serve_local` and open http://127.0.0.1:8000. To use a provider, configure keys only in a local ignored .env. A separate explicitly authorized real-API demonstration is available via `.venv/bin/python -m scripts.academic_demo --live --authorize-paid`. It uses the existing $1 reservation ledger; do not delete or reset it. The earlier live Week 14 evidence is not a current graph live benchmark.
+
+The [migration PR](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/pull/1) records the academic integration. The archival checks measure reproducible software behavior against saved inputs.

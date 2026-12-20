@@ -1,0 +1,31 @@
+{
+  "tested_commit": "40ba53a7f3017331a0ece7ece9abf045662e3564",
+  "run_id": 50503462682,
+  "run_url": "https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50503462682",
+  "mode": "offline_regression",
+  "python_pytest": {
+    "passed": 566,
+    "skipped": 2
+  },
+  "frontend": {
+    "passed": 7,
+    "build": "success"
+  },
+  "guardrails": {
+    "passed": 25
+  },
+  "archival_replay": {
+    "source_runs": 6,
+    "records": 67,
+    "ingestion_errors": 0,
+    "integrity": "ok",
+    "acceptance": "pass",
+    "actionable_future_bid_count": 0
+  },
+  "ablation": {
+    "rule_based": null,
+    "single_llm": null,
+    "graph_agent": null,
+    "status": "not_run"
+  }
+}

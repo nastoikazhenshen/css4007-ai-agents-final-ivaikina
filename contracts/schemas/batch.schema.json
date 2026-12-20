@@ -54,8 +54,8 @@
     "errors"
   ],
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://independent research.example/schemas/batch.schema.json",
-  "title": "independent research TenderScout AI — AgentBatch 1.0.0",
+  "$id": "https://tenderscout.example/schemas/batch.schema.json",
+  "title": "TenderScout AI — AgentBatch 1.0.0",
   "$defs": {
     "tender": {
       "type": "object",

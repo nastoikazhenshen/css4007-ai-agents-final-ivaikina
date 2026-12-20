@@ -1,0 +1,63 @@
+"""No real API calls: paid workflow shares one conservative ledger across providers."""
+from decimal import Decimal
+import pytest
+
+from agent.openai_provider import MODEL, ProviderError
+from agent.release_paid import ReleasePaidProvider, paid_snapshot, safe_model_trace
+
+
+def test_explicit_authorization_and_shared_cap(tmp_path):
+    path=tmp_path/'paid.sqlite3'
+    with pytest.raises(ValueError):
+        ReleasePaidProvider(path)
+    a=ReleasePaidProvider(path,authorize_paid=True,api_key='test')
+    b=ReleasePaidProvider(path,authorize_paid=True,api_key='test')
+    a.budget.reserve(Decimal('0.80'))
+    with pytest.raises(ProviderError,match='paid_budget_exhausted'):
+        b.budget.reserve(Decimal('0.21'))
+    b.budget.reserve(Decimal('0.20'))
+    r=paid_snapshot(path)
+    assert r['reserved_usd']==1 and r['unmatched_reservations']==2
+    assert not r['all_usage_measured']
+
+
+def test_durable_usage_and_shared_fail_closed(tmp_path,monkeypatch):
+    path=tmp_path/'paid.sqlite3'
+    a=ReleasePaidProvider(path,authorize_paid=True,api_key='test')
+    def fake(endpoint,payload):
+        if endpoint=='/input_tokens':return {'input_tokens':100}
+        return {'id':'resp_fake','status':'completed','model':MODEL,
+                'usage':{'input_tokens':100,'output_tokens':20},
+                'output':[{'type':'message','content':[{'type':'output_text','text':'OK'}]}]}
+    monkeypatch.setattr(a,'_post',fake)
+    a.complete(MODEL,[{'role':'user','content':'OK'}],max_tokens=64)
+    b=ReleasePaidProvider(path,authorize_paid=True,api_key='test')
+    assert paid_snapshot(path)['all_usage_measured']
+    assert paid_snapshot(path)['audited_requests']==1
+    def fail(endpoint,payload):
+        if endpoint=='/input_tokens':return {'input_tokens':100}
+        raise ProviderError('simulated connection failure')
+    monkeypatch.setattr(b,'_post',fail)
+    with pytest.raises(ProviderError):
+        b.complete(MODEL,[{'role':'user','content':'OK'}],max_tokens=64)
+    assert paid_snapshot(path)['paid_request_reservations']==2
+    assert not paid_snapshot(path)['all_usage_measured']
+    with pytest.raises(ProviderError,match='paid_budget_stopped'):
+        a.complete(MODEL,[{'role':'user','content':'OK'}],max_tokens=64)
+
+
+def test_trace_preserves_actual_tool_and_verifier_separation():
+    row=safe_model_trace({'record_id':'real-id','country':'BR',
+        'agent':{'native_tool_calls':1,'tools':[{'name':'inspect_document','status':'success',
+                 'actual_model_tool_call':True,'raw_secret':'never exported'}],
+                 'research_evidence':[{'raw':'not exported'}]},
+        'review':{'accepted':0,'rejected':[{'reason':'unbound_evidence'}]}})
+    assert row['tools'][0]['actual_model_tool_call']
+    assert row['verified_facts_accepted']==0 and row['verified_facts_rejected']==1
+    assert 'raw_secret' not in str(row) and 'not exported' not in str(row)
+
+
+def test_missing_paid_ledger_is_not_proof_of_usage(tmp_path):
+    r=paid_snapshot(tmp_path/"missing.sqlite3")
+    assert r["status"]=="not_started"
+    assert not r["all_usage_measured"] and r["reserved_usd"]==0

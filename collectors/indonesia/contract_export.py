@@ -1,4 +1,4 @@
-"""Bridge existing Indonesia collector output to independent research collector_run JSON Schema v1.0.0.
+"""Bridge existing Indonesia collector output to TenderScout collector_run JSON Schema v1.0.0.
 
 Operates on local run data only. Does not make network requests or invent verification.
 """
@@ -101,6 +101,8 @@ def make_run(src: dict, records: list[dict], started_at: str, finished_at: str):
         status = "unavailable"
     else:
         status = "failed"
+    if records and status not in {"success", "partial"}:
+        status = "partial"
     total = src.get("source_total")
     discovered = int(src.get("records_loaded", src.get("documents_discovered", len(records))))
     pages = int(src.get("pages", 0))
@@ -158,6 +160,18 @@ def validate(run: dict):
     return True
 
 
+def write_collector_run(output: Path, source: dict, records: list[dict], started_at: str, finished_at: str):
+    run = make_run(source, records, started_at, finished_at)
+    validate(run)
+    directory = output / "collector_runs"
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{source['source_id']}.json"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(run, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
 def export_collector_runs(output: Path):
     report = json.loads((output / "last_run.json").read_text(encoding="utf-8"))
     source_records = defaultdict(list)
@@ -166,20 +180,11 @@ def export_collector_runs(output: Path):
         if path.exists():
             for obj in json.loads(path.read_text(encoding="utf-8")):
                 source_records[obj["source_id"]].append(obj)
-    directory = output / "collector_runs"
-    directory.mkdir(exist_ok=True)
-    written = []
-    for src in report["sources"]:
-        source_id = src["source_id"]
-        run = make_run(src, source_records[source_id], report["observed_at"],
-                       report.get("finished_at", report["observed_at"]))
-        validate(run)
-        path = directory / f"{source_id}.json"
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(run, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        tmp.replace(path)
-        written.append(path)
-    return written
+    return [
+        write_collector_run(output, source, source_records[source["source_id"]],
+                            report["observed_at"], report.get("finished_at", report["observed_at"]))
+        for source in report["sources"]
+    ]
 
 
 if __name__ == "__main__":

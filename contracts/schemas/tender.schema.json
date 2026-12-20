@@ -612,7 +612,7 @@
     "audit"
   ],
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://independent research.example/schemas/tender.schema.json",
-  "title": "independent research TenderScout AI — TenderRecord 1.0.0",
+  "$id": "https://tenderscout.example/schemas/tender.schema.json",
+  "title": "TenderScout AI — TenderRecord 1.0.0",
   "description": "One extracted and assessed tender record. Agent output is untrusted until semantic validation."
 }

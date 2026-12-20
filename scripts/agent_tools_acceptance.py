@@ -23,7 +23,7 @@ def acceptance(paths,*,output,plans=()):
     from contracts.validation.validate_tender import semantic_errors
     from integration.candidate_store import CandidateInbox
     entries=[];runs=[];failures=[]
-    with TemporaryDirectory(prefix='public_research_agent_acceptance_') as folder:
+    with TemporaryDirectory(prefix='tenderscout_agent_acceptance_') as folder:
         inbox=CandidateInbox(Path(folder)/'candidates.sqlite')
         for path in paths:
             path=Path(path)

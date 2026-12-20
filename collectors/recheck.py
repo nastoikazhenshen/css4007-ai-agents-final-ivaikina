@@ -18,7 +18,7 @@ def recheck(original,*,directory):
             from collectors.mexico.sidof import apply_detail
             apply_detail(r,raw['verified_detail'],raw['detail_url'],raw['detail_checked_at'])
         for d in raw.get('documents',[]):
-            path=Path(d.get('local_path') or '/nonexistent-public_research-document')
+            path=Path(d.get('local_path') or '/nonexistent-tenderscout-document')
             if not path.is_file() or not d.get('sha256'):continue
             if hashlib.sha256(path.read_bytes()).hexdigest()!=d['sha256']:
                 raw.setdefault('reanalysis_errors',[]).append(dict(reason='Document hash mismatch',url=d['source_url']));continue

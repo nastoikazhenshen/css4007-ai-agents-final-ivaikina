@@ -1,5 +1,6 @@
 """PNCP adapter extending the recovered pilot's URL/identity helpers."""
-from urllib.parse import urlencode,urlsplit,parse_qs
+import re
+from urllib.parse import urlencode,urlsplit,parse_qs,urljoin
 from collectors.common.pagination import Page
 from collectors.common.runtime import SourceError
 from collectors.common.records import notice
@@ -10,6 +11,7 @@ def listing(options,modality):
     mode=options.get('mode','full');route='proposta' if options.get('open_proposals') else 'atualizacao' if mode=='incremental' else 'publicacao'
     params=dict(dataFinal=options['end'].replace('-',''),pagina=1,tamanhoPagina=options.get('page_size',50))
     if modality is not None:params['codigoModalidadeContratacao']=modality
+    if options.get('pncp_uf'):params['uf']=options['pncp_uf']
     if route!='proposta':params['dataInicial']=options['start'].replace('-','')
     return API+route+'?'+urlencode(params)
 def page(obj,url):
@@ -31,10 +33,24 @@ def parse(config,row,observed):
     return r
 def documents(fetch,record):
     row=record['raw_payload']['source_record'];url=attachments_url(row,'arquivos');obj=fetch.json(url)
+    return document_entries(obj,url)
+
+
+def document_entries(obj,url):
     if not isinstance(obj,list):raise SourceError('PNCP attachment response is not array','parse_error')
     result=[]
     for d in obj:
-        link=d.get('url')
-        if not link and d.get('sequencialDocumento'):link=attachments_url(row,'arquivos/'+str(d['sequencialDocumento']))
-        if link:result.append(dict(title=d.get('titulo') or 'Official attachment',url=link,kind='other',access='unknown'))
-    return result
+        if not isinstance(d,dict):continue
+        sequence=str(d.get('sequencialDocumento') or '')
+        link=url+'/'+str(int(sequence)) if re.fullmatch(r'[0-9]{1,10}',sequence) and int(sequence)>0 else None
+        published=d.get('url')
+        if not link and isinstance(published,str) and published:
+            candidate=urljoin(url+'/',published)
+            parsed=urlsplit(candidate)
+            if parsed.scheme=='https' and parsed.netloc=='pncp.gov.br' and not parsed.fragment:link=candidate
+        if not link:continue
+        title=d.get('titulo') or d.get('tipoDocumentoNome') or 'Official attachment'
+        label=(str(title)+' '+str(d.get('tipoDocumentoNome') or '')).casefold()
+        kind='tender_notice' if 'edital' in label else 'specification' if any(word in label for word in ('termo de referência','projeto básico','especifica')) else 'other'
+        result.append(dict(title=str(title),url=link,kind=kind,access='unknown'))
+    return sorted(result,key=lambda doc:('tender_notice','specification','other').index(doc['kind']))

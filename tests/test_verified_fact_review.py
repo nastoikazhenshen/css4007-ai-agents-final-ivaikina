@@ -242,3 +242,19 @@ def test_older_collector_replay_does_not_overwrite_newer_inbox_revision(tmp_path
         assert json.loads(inbox[0])['description_original']=='Newer official corrected description'
         assert json.loads(inbox[1])==db.get_enriched(rid)
         assert db.db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+
+def test_successive_contact_and_deadline_reviews_preserve_both_facts(tmp_path):
+    with UnifiedRegistry(tmp_path/'u.db') as db:
+        run=make_run(missing_deadline=True,with_contact=True)
+        db.ingest_run(run,now=NOW)
+        rid=db.inventory(now=NOW)[0]['record_id']
+        assert review(db,proposal_contact())['accepted']==1
+        assert review(db,proposal_deadline())['accepted']==1
+        effective=db.get_enriched(rid)
+        assert any(c.get('email')==EMAIL and c.get('verified') for c in effective['contacts'])
+        assert effective['procurement']['deadline_date']=='2026-12-12'
+        assert effective['assessment']['decision']=='pending_verification'
+        assert json.loads(db.db.execute('SELECT tender_json FROM candidate_inbox').fetchone()[0])==effective
+        assert review(db,proposal_contact())['replayed']
+        assert db.db.execute('SELECT COUNT(*) FROM fact_reviews').fetchone()[0]==2
+        assert db.get(rid)['procurement']['deadline_date'] is None

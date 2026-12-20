@@ -17,7 +17,7 @@ def _record():
 
 def test_three_tool_calls_execute_with_mocked_model():
     report = BoundedOrchestrator(
-        MockModel(), limits=AgentLimits(max_actions=3, max_completions=4)
+        MockModel(), limits=AgentLimits(max_actions=4, max_completions=4)
     ).run(_record(), FREE_MODELS[0], enable_network=False)
     assert report["status"] == "completed"
     assert [tool["name"] for tool in report["tools"]] == [
@@ -40,7 +40,7 @@ def test_truncated_final_response_is_not_success():
     from agent.openrouter_client import Completion
 
     class TruncatedModel:
-        finalize_after_tool_results = 2
+        supports_finalization = True
 
         def __init__(self):
             self.calls = []
@@ -65,8 +65,9 @@ def test_truncated_final_response_is_not_success():
     report = BoundedOrchestrator(client, limits=AgentLimits(
         max_actions=3, max_completions=3, max_tokens=4000
     )).run(_record(), FREE_MODELS[0], enable_network=False)
-    assert report["status"] == "final_response_truncated"
+    assert report["status"] == "truncated_final_json"
     assert report["facts_model_proposed"] is None
     assert len(report["tools"]) == 2
-    assert client.calls[2]["max_tokens"] == 1700
+    assert client.calls[2]["tools"] is None
+    assert 1024 <= client.calls[2]["max_tokens"] <= 1600
     assert client.calls[0]["max_tokens"] == 800

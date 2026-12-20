@@ -101,6 +101,81 @@ def test_unknown_email_is_not_required_for_retention():
     assert tools.verify_status_and_deadline().facts['central_routing']=='pending_verification'
     tools.close()
 
+
+def test_world_bank_reads_exact_notice_and_attributes_the_contact_to_its_api():
+    identifier = 'OP00231428'
+    url = 'https://projects.worldbank.org/en/projects-operations/procurement-detail/' + identifier
+    record = tender(country='PE', source='pe_world_bank')
+    record['source']['tender_url'] = url
+    record['procurement']['tender_number'] = identifier
+    record['documents'] = []
+    policy = SourcePolicy.load('pe_world_bank')
+
+    def handle(request):
+        if request.url.path == '/robots.txt':
+            return httpx.Response(404)
+        assert request.url.host == 'search.worldbank.org'
+        assert request.url.params['id'] == identifier
+        return httpx.Response(200, json={'procnotices': [
+            {'id': 'OP99999999', 'notice_text': 'Unrelated procurement'},
+            {'id': identifier, 'notice_text': '<p>Reconstrucción de la línea 220 kV</p>',
+             'contact_email': 'bids@example.test', 'contact_name': 'Procurement Office'},
+        ]})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        tools = TenderTools(record, reader=OfficialReader(policy, client=client), enable_network=True)
+        try:
+            detail = tools.inspect_tender().facts
+            assert detail['description'] == 'Reconstrucción de la línea 220 kV'
+            contact = tools.search_official_contact().facts['new_contact_candidates'][0]
+            assert contact['email'] == 'bids@example.test'
+            assert contact['evidence_url'] == detail['details_source_url']
+            assert tools.reader.requests == 1
+        finally:
+            tools.close()
+
+
+def test_world_bank_collector_keeps_the_exact_official_attachment_url():
+    from collectors.common.config import load
+    from collectors.common.world_bank import parse
+
+    document='https://documents1.worldbank.org/download/bid?id=7'
+    row={'id':'OP00231428','project_ctry_name':'Peru','bid_description':'220 kV overhead line',
+         'notice_text':f'<div><a download href="{document}">Bases integradas</a>'
+                       '<a href="https://external.example/another.pdf">Other PDF</a></div>'}
+    record=parse(load('pe_world_bank'),row,'2026-12-20T00:00:00Z')
+    assert [doc['url'] for doc in record['documents']]==[document]
+
+
+@pytest.mark.parametrize('secure, expected', [(0, True), (1, False)])
+def test_nypa_resolves_public_rfq_route_and_keeps_only_public_document(secure, expected):
+    tender_url='https://rfp.nypa.gov/#/bid-details?rfqId=6680'
+    document='https://rfp.nypa.gov/documents/6680.pdf'
+    record=tender(country='US',source='us_nypa',host='rfp.nypa.gov')
+    record['source']['tender_url']=tender_url
+    record['procurement']['tender_number']='6680'
+    record['documents']=[]
+    title=record['project']['title']
+
+    def reply(request):
+        if request.url.path=='/robots.txt':
+            return httpx.Response(404)
+        assert request.url.host=='api.nypa.gov'
+        assert request.url.params.get('rfqId')=='6680'
+        return httpx.Response(200,json={'rfqName':title,'abstract':'Public description',
+                                        'docLink':document,'secure':secure})
+
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        reader=OfficialReader(SourcePolicy.load('us_nypa'),client=client)
+        tools=TenderTools(record,reader=reader,enable_network=True)
+        try:
+            details=tools.source_details()
+            assert details['text']=='Public description'
+            assert [d['url'] for d in details['documents']]==([document] if expected else [])
+        finally:
+            tools.close()
+
+
 def test_confirmed_deadline_without_email_stays_pending_by_existing_rules():
     t=tender(email=None);t['evidence']=[{'source_url':t['source']['tender_url'],
         'field_path':'procurement.deadline_date','excerpt':'Bids close 18 December 2026 at 14:00'}]

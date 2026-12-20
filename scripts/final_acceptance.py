@@ -7,14 +7,9 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
-import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
 from contracts.validation.validate_tender import semantic_errors
 from integration.collector_to_tender import require_schema
@@ -76,6 +71,14 @@ def assess(db_path, *, now=None, repair_known_uri=False):
                 report['issues'].append('llm_changed_procurement_status:'+rid)
             if rid in canon_ids:report['issues'].append('duplicate_canonical_id:'+rid)
             canon_ids[rid]=True
+            routed,temporal=db.effective_view(rid,now=now)
+            trusted_status=(temporal.get('deadline_current_verified') and temporal.get('reason') in ('source_native_current_window','pncp_current_published_schedule_verified') and (temporal.get('proof') or {}).get('status_excerpt') and routed['procurement']['status']=='open')
+            if (routed['procurement']['status']!=effective['procurement']['status'] and not trusted_status) or routed['contacts']!=effective['contacts']:
+                report['issues'].append('temporal_projection_changed_status_or_contacts:'+rid)
+            if routed['assessment']['decision']=='history' and routed['procurement']['status'] not in {'awarded','closed','cancelled'} and not temporal['deadline_current_verified']:
+                report['issues'].append('unverified_expiry_routed_history:'+rid)
+            if routed['assessment']['decision']=='active' and not temporal['deadline_current_verified']:
+                report['issues'].append('unverified_temporal_active:'+rid)
             if effective!=saved:
                 report['issues'].append('saved_effective_does_not_match_canonical_review:'+rid)
         if report['canonical_tenders']!=len(canon_ids):report['issues'].append('candidate_count_inconsistent')

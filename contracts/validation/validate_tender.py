@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate independent research final tender JSON with existing checks plus expired bid deadline History gate."""
+"""Validate TenderScout final tender JSON with existing checks plus expired bid deadline History gate."""
 import argparse
 import json
 import sys
@@ -138,10 +138,12 @@ def semantic_errors(record, allowlist, *, now=None):
                 err.append('Active requires evidence for commercial relevance and categories')
         elif assessment['is_power_line_project'] != 'yes':
             err.append('Legacy Active requires confirmed power-line project')
-        if project['scale'] != 'industrial':
-            err.append('Active requires industrial-scale project confirmation')
-        if not project['buyer_name'] or not project['title']:
-            err.append('Active requires buyer_name and project title')
+        # v1.1 commercial monitoring: confirmed small projects are excluded;
+        # unknown scale and missing buyer/contact do not block a sourced line opportunity.
+        if project['scale'] == 'small' or (not is_v11 and project['scale'] != 'industrial'):
+            err.append('Active requires non-small project scope')
+        if not project['title'] or (not is_v11 and not project['buyer_name']):
+            err.append('Active requires project title (legacy also buyer_name)')
         if not source['tender_url']:
             err.append('Active requires direct tender URL')
         if allowlist is None:
@@ -153,11 +155,12 @@ def semantic_errors(record, allowlist, *, now=None):
             c['kind'] in {'tender_specific', 'procurement_department'}
             for c in record['contacts']
         )
-        if not confirmed_email:
-            err.append('Active requires verified tender/procurement work email with evidence URL')
+        if not is_v11 and not confirmed_email:
+            err.append('Legacy Active requires verified tender/procurement work email with evidence URL')
 
         evidence_paths = {e['field_path'] for e in record['evidence']}
-        missing = REQUIRED_EVIDENCE - evidence_paths
+        required = REQUIRED_EVIDENCE - {'project.buyer_name'} if is_v11 else REQUIRED_EVIDENCE
+        missing = required - evidence_paths
         if missing:
             err.append('Active lacks per-field evidence: ' + ', '.join(sorted(missing)))
 

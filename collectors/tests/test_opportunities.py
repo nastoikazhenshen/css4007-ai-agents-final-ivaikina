@@ -9,10 +9,10 @@ from collectors.common.runtime import CollectorState,Fetcher,CurlTransport,Sourc
 from collectors.common.relevance import assess
 from collectors.common.opportunity import decide,instant_bounds
 from collectors.brazil import pncp
-from collectors.thailand import mea
+from collectors.thailand import egp, mea
 from collectors.argentina import contratar
 from collectors.turkey import tredas
-from collectors.usa import okanogan
+from collectors.usa import grda, okanogan
 from collectors.opportunities import execute
 
 NOW=datetime(2026,11,22,12,tzinfo=timezone.utc)
@@ -27,7 +27,8 @@ def purchase():
  'Aquisição canoa havaiana','Rede de distribuição de água potável',
  'Rede de distribuição de gás natural','Sistema de bombeamento do poço tubular com instalações elétricas e rede de distribuição',
  'Underground cable line construction','จ้างก่อสร้างท่อร้อยสายไฟฟ้าใต้ดิน สายส่ง 115 kV',
- 'Building internal wiring repair','Vegetation clearance and right of way mowing'])
+ 'Building internal wiring repair','Vegetation clearance and right of way mowing',
+ 'Enerji Nakil Hattı Boyunca Bitki Örtüsü Temizliği ve Ağaç Budama Hizmet Alımı'])
 def test_unrelated_or_underground_not_promoted(title):assert assess(title)['verdict']=='excluded'
 
 @pytest.mark.parametrize('title',[
@@ -40,8 +41,42 @@ def test_target_without_min_voltage_volume_or_contact(title):assert assess(title
 
 @pytest.mark.parametrize('title',[
  'Manutenção preventiva e corretiva de rede de distribuição de energia elétrica',
- 'Sistema de microgeração fotovoltaica com conexão na rede elétrica'])
+ 'Sistema de microgeração fotovoltaica com conexão na rede elétrica',
+ 'Llamado a licitación del sistema argentino de transmisión eléctrica'])
 def test_uncertain_scope_stays_for_documents(title):assert assess(title)['verdict']=='needs_documents'
+
+
+def test_grda_public_archive_collects_a_bid_deadline_not_a_question_cutoff(tmp_path):
+    url=grda.ARCHIVE+'synthetic-line-notice/'
+    older=grda.ARCHIVE+'older-synthetic-line-notice/'
+    archive=(
+        '<main><h1>Archives: Bids</h1><article><h2>'
+        f'<a href="{url}">Synthetic Transmission Line EPC</a>'
+        '</h2><p>Open bid notice.</p></article>'
+        f'<article><h2><a href="{older}">Older Transmission Line EPC</a></h2></article></main>'
+    )
+    detail=(
+        '<main><h1>Synthetic Transmission Line EPC</h1><p class="the-date">Dec 14, 2026</p>'
+        '<p>The Bid Submission Deadline is January 18, 2027, at 2:00pm Central Time.</p>'
+        '<p>The Question Submission Deadline is January 14, 2027, at 2:00pm Central Time.</p>'
+        '<a href="/file/epc.pdf">Specifications</a><aside><a href="/file/park.pdf">Park map</a></aside></main>'
+    )
+    old_detail='<main><h1>Older Transmission Line EPC</h1><p class="the-date">Sep 1, 2026</p></main>'
+    def handle(request):
+        pages={'https://grda.com/robots.txt':'User-agent: *\nAllow: /', grda.ARCHIVE:archive,url:detail,older:old_detail}
+        return httpx.Response(200,text=pages[str(request.url)])
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        run,_=execute('us_grda',dict(output=tmp_path,request_interval=0,
+                                   start='2026-10-20',end='2026-12-20'),client=client)
+    assert run['metrics']['records_seen']==2
+    assert run['metrics']['records_emitted']==1
+    record=run['tenders'][0]
+    assert record['published_on']=='2026-12-14'
+    assert record['deadline_text']=='2027-01-18T14:00:00-06:00'
+    assert record['raw_payload']['bid_deadline_at_utc']=='2027-01-18T20:00:00+00:00'
+    assert [d['url'] for d in record['documents']]==['https://grda.com/file/epc.pdf']
+    assert record['raw_payload']['verification']['state']=='pending_verification'
 
 def test_current_pncp_purchase_requires_source_detail_but_not_email():
     r=purchase();assert not r['contact_hints'];assert decide(r,'br_pncp',now=NOW)['state']=='open_verified'
@@ -82,12 +117,56 @@ def test_ar_opening_not_accepted_as_submission_cutoff():
     r['tender_url']='https://contratar.gob.ar/example'
     assert decide(r,'ar_contratar',now=NOW)['state']=='pending_verification'
     r['deadline_text']='2026-12-14T11:00:00';r['raw_payload']['verified_detail'].update(submission_deadline=r['deadline_text'],deadline_basis='physical_documents_submission')
+    assert decide(r,'ar_contratar',now=NOW)['state']=='pending_verification'
+    r['raw_payload']['verified_detail']['deadline_basis']='explicit_offer_submission'
     assert decide(r,'ar_contratar',now=NOW)['state']=='open_verified'
 
 def test_thai_year_and_bid_closing_time_are_explicit():
     assert mea.thai_date('๒ ธ.ค. ๖๙','12:00')=='2026-12-02T12:00:00+07:00'
     assert mea.thai_date('2 ธ.ค. 2569','12:00')=='2026-12-02T12:00:00+07:00'
     assert mea.thai_date('not a date') is None
+
+
+def test_egp_rss_invitations_feed_retains_the_official_document_and_date(tmp_path):
+    link = 'https://process5.gprocurement.go.th/egp-template-service/dwnt/view-pdf-file?templateId=example'
+    items = [
+        ('12345678901', 'งานก่อสร้างสายส่งระบบ 115 เควี', '2026-12-18'),
+        ('12345678902', 'ซื้ออุปกรณ์สายยึดโยง', '2026-12-18'),
+        ('12345678903', 'งานก่อสร้างสายส่งระบบ 115 เควี', '2026-12-10'),
+        ('12345678904', 'จ้างก่อสร้างสายส่งไฟฟ้าใต้ดิน', '2026-12-18'),
+    ]
+    entries=''.join(
+        f'<item><title>{title}</title><link>{link}</link><description>{identifier}, published</description>'
+        f'<pubDate>{day}</pubDate></item>' for identifier,title,day in items
+    )
+    body=('<?xml version="1.0" encoding="Windows-874"?>'
+          f'<rss version="2.0"><channel><lastBuildDate>test</lastBuildDate>{entries}</channel></rss>')
+    seen=[]
+
+    def handle(request):
+        assert request.method=='GET'
+        assert request.url.params['anounceType']=='D0'
+        seen.append(request.url.params['deptId'])
+        return httpx.Response(200,content=body.encode('cp874'))
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        run,_=execute('th_egp',dict(output=tmp_path,start='2026-12-17',end='2026-12-20',
+                                   max_pages=2,request_interval=0),client=client)
+    assert seen==['S506','S504']
+    assert run['run_status']=='partial'
+    assert not run['coverage']['verified_complete']
+    assert {row['source_tender_id'] for row in run['tenders']}=={'12345678901','12345678902'}
+    for row in run['tenders']:
+        assert row['buyer_original']=='Provincial Electricity Authority (PEA)'
+        assert row['tender_url']==link
+        assert row['documents'][0]['kind']=='tender_notice'
+        assert row['deadline_text'] is None
+        assert row['raw_payload']['verification']['state']=='pending_verification'
+
+
+def test_egp_html_error_is_not_an_empty_rss_feed():
+    with pytest.raises(SourceError,match='RSS'):
+        egp.page(b'<html>Service unavailable</html>',egp.FEED)
 
 def test_mea_detail_contact_and_schedule_without_email_is_kept(tmp_path):
     row=dict(KEY_ID='synthetic-id',SUBJECT='งานก่อสร้างสายส่งอากาศ',DETAIL_DT_TEXT='20 พ.ย. 69',BID_DT_TEXT='2 ธ.ค. 69')
@@ -98,11 +177,13 @@ def test_mea_detail_contact_and_schedule_without_email_is_kept(tmp_path):
       <tr><th>กำหนดระยะเวลาประกาศและซื้อแบบประกวดราคาอิเล็กทรอนิกส์</th><td>20 พ.ย. 69 - 2 ธ.ค. 69</td></tr>
       <tr><th>สอบถามทางโทรศัพท์</th><td>000000000</td></tr>
       <tr><th></th><td>ผู้ลงประกาศ : Synthetic Buyer ตำแหน่ง : Procurement Email : <img src="data:image/png;base64,AA=="/></td></tr>
-      <tr><th>เอกสาร</th><td><a href="/spec.pdf" download="spec.pdf">PDF</a></td></tr></table>'''
+      <tr><th>เอกสาร</th><td><a href="/spec.pdf" download="spec.pdf">PDF</a>
+      <button data-download-url="/file/notice">ดาวน์โหลด</button></td></tr></table>'''
     st=CollectorState(tmp_path);c=httpx.Client(transport=httpx.MockTransport(lambda req:httpx.Response(200,text=body)))
     f=Fetcher(load('th_mea'),st,c,sleep=lambda _:None);mea.enrich(f,r)
     assert r['deadline_text'].endswith('12:00:00+07:00') and r['contact_hints'][0]['name']=='Synthetic Buyer'
     assert r['contact_hints'][0]['email'] is None and r['documents'][0]['url'].endswith('/spec.pdf')
+    assert r['documents'][1]['url'].endswith('/file/notice')
     r['raw_payload']['detail_checked_at']=NOW.isoformat();assert decide(r,'th_mea',now=NOW)['state']=='open_verified'
     r['raw_payload']['verified_detail']['document_sale_end']='2026-11-20T23:59:00+07:00'
     assert decide(r,'th_mea',now=NOW)['state']=='pending_verification';st.close();c.close()
@@ -241,6 +322,41 @@ def test_sidof_all_editions_and_hidden_cfe_scope():
     assert r['published_on']=='2026-11-20' and r['deadline_text'] is None
 
 
+def test_sidof_uses_mexico_publication_date_before_mexico_midnight():
+    from collectors.mexico import sidof
+    # Already 20 December in Almaty, still 19 December in Mexico City.
+    assert sidof.publication_day(datetime(2026,12,19,19,tzinfo=timezone.utc)).isoformat() == '2026-12-19'
+
+
+def test_sidof_researches_a_recent_notice_before_an_old_date_can_consume_its_budget(tmp_path):
+    requested_editions = []
+
+    def reply(request):
+        path = request.url.path
+        if path == '/robots.txt':
+            return httpx.Response(404)
+        if path.endswith('/nota/7'):
+            return httpx.Response(200, json={'messageCode':200,'Nota':{'codNota':7,
+                'cadenaContenido':'<p>Construcción línea aérea. CFE-0004-EXAMPLE-2026.</p>'}})
+        edition = path.rsplit('/',1)[-1]
+        requested_editions.append(edition)
+        row = dict(codNota=7,fecha=edition,titulo='Synthetic invitation',codOrgaDos='CFE')
+        return httpx.Response(200, json=dict(messageCode=200,
+            NotasMatutinas=[row] if edition=='17-12-2026' else [],
+            NotasVespertinas=[],NotasExtraordinarias=[]))
+
+    with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+        run, report = execute('mx_sidof',dict(start='2026-11-01',end='2026-12-19',
+                                             max_pages=3,request_interval=0,output=str(tmp_path)),client=client)
+
+    assert requested_editions == ['19-12-2026','18-12-2026','17-12-2026']
+    assert report['planned_partitions'] > report['attempted_partitions'] == 3
+    assert run['run_status'] == 'partial' and not run['coverage']['verified_complete']
+    assert json.loads(run['coverage']['next_cursor'])[0].endswith('/16-12-2026')
+    assert run['tenders'][0]['source_tender_id'] == '7'
+    assert run['tenders'][0]['raw_payload']['verification']['state'] == 'pending_verification'
+
+
 def test_sidof_publication_contact_does_not_create_current_status(tmp_path):
     from collectors.mexico import sidof
     row=dict(codNota=1,fecha='20-11-2026',titulo='Synthetic invitation',codOrgaDos='CFE')
@@ -265,10 +381,11 @@ def test_listing_forbidden_stops_source_partitions_without_bypass(tmp_path):
 
 def test_sidof_epc_body_title_and_offer_event_are_not_guessed():
     from collectors.mexico import sidof
-    row=dict(codNota=1,fecha='20-11-2026',titulo='SYNTHETIC generic publication heading',codOrgaDos='CFE')
+    row=dict(codNota=1,fecha='20-11-2026',titulo='SYNTHETIC generic publication heading',codOrgaDos='null')
     r=sidof.parse(load('mx_sidof'),row,NOW.isoformat())
-    body='CFE-0004-EXAMPLE-2026, para la contratación de los trabajos de la 999 SLT Suministro de energía eléctrica de ejemplo. Los interesados pueden consultar. Presentación de Ofertas y Apertura de Ofertas Técnicas: 15 de enero de 2027 10:00 horas El personal de contacto es Synthetic Procurement Group, con correo electrónico office@example.test.'
-    sidof.apply_detail(r,dict(cadenaContenido=body),sidof.API+'/nota/1',NOW.isoformat())
+    body='COMISION FEDERAL DE ELECTRICIDAD CFE-0004-EXAMPLE-2026, para la contratación de los trabajos de la 999 SLT Suministro de energía eléctrica de ejemplo. Los interesados pueden consultar. Presentación de Ofertas y Apertura de Ofertas Técnicas: 15 de enero de 2027 10:00 horas El personal de contacto es Synthetic Procurement Group, con correo electrónico office@example.test.'
+    sidof.apply_detail(r,dict(cadenaContenido=body,nombOrganismo='null'),sidof.API+'/nota/1',NOW.isoformat())
+    assert r['buyer_original']=='COMISION FEDERAL DE ELECTRICIDAD'
     assert r['title_original']=='999 SLT Suministro de energía eléctrica de ejemplo'
     assert r['deadline_text']=='2027-01-15T10:00:00' and r['contact_hints'][0]['email']=='office@example.test'
     assert decide(r,'mx_sidof',now=NOW)['state']=='pending_verification'
@@ -279,3 +396,14 @@ def test_sidof_explicit_award_notice_goes_to_history():
     r=sidof.parse(load('mx_sidof'),dict(codNota=1,fecha='20-11-2026',titulo='SYNTHETIC publication',codOrgaDos='CFE'),NOW.isoformat())
     sidof.apply_detail(r,dict(cadenaContenido='COMISION FEDERAL DE ELECTRICIDAD AVISO MULTIPLE DE ADJUDICACION DE CONTRATOS. Línea de transmisión. El concursante adjudicado fue Synthetic Supplier.'),sidof.API+'/nota/1',NOW.isoformat())
     assert decide(r,'mx_sidof',now=NOW)['state']=='closed_or_unavailable'
+
+def test_mea_keeps_notice_if_publication_date_is_malformed():
+    from collectors.common.config import load
+    from collectors.thailand import mea
+
+    data = dict(KEY_ID='mea-invalid-publish', SUBJECT='งานก่อสร้างสายส่งอากาศ',
+                DETAIL_DT_TEXT='31 พ.ย. 69', BID_DT_TEXT='๑๘ ธันวาคม ๒๕๖๙')
+    record = mea.parse(load('th_mea'), data, '2026-11-26T00:00:00Z')
+    assert record['published_on'] is None
+    assert record['title_original'] == data['SUBJECT']
+    assert mea.thai_date(data['BID_DT_TEXT']).startswith('2026-12-18')

@@ -113,7 +113,8 @@ def test_guardrail_action_budget_stops_without_second_handler_execution():
     result = execute(model, limits=AgentLimits(max_actions=1))
     assert result["status"] == result["stopping_reason"] == "action_limit"
     assert len(result["tools"]) == 1
-    assert result["trace"][-1]["error_code"] == "action_budget"
+    assert result["trace"][-1]["remaining_action_budget"] == 0
+    assert len(model.observed) == 1
 
 
 def test_recovery_single_transient_failure_followed_by_success():
@@ -189,8 +190,8 @@ def test_forged_model_active_status_does_not_change_central_state():
     model = FakeModel({"content": json.dumps({"status": "active", "evidence": [],
                                                "title": "fabricated"})})
     result = execute(model, tender)
-    assert result["status"] == "completed"
-    assert result["facts_model_proposed"]["status"] == "active"
+    assert result["status"] == "invalid_final_json"
+    assert result["facts_model_proposed"] is None
     assert result["validated_central_decision"] == original_status
     assert result["canonical_record_modified"] is False
 
@@ -227,7 +228,7 @@ def test_trace_does_not_expose_url_query_secrets():
 def test_malformed_final_model_output_is_unverified_not_completed():
     model = FakeModel({"content": "I will call inspect_tender but here is no JSON"})
     outcome = execute(model)
-    assert outcome["status"] == outcome["stopping_reason"] == "invalid_final_output"
+    assert outcome["status"] == outcome["stopping_reason"] == "invalid_final_json"
     assert outcome["output_validation"] == "invalid_json"
     assert outcome["facts_model_proposed"] is None
     assert outcome["tools"] == []
@@ -250,3 +251,60 @@ def test_large_tool_observation_is_bounded_but_remains_parseable_json():
     assert parsed["status"] == "success"
     assert len(observed["content"]) <= 3200
     assert result["status"] == "completed"
+
+
+def test_adaptive_offline_catalog_prevents_unavailable_document_loop():
+    """Reproduce the live archive's constraints without any paid request."""
+    class AdaptiveProvider:
+        supports_finalization = True
+        def __init__(self):
+            self.offered = []
+        def complete(self, model, messages, **kwargs):
+            offered = [s["function"]["name"] for s in (kwargs.get("tools") or [])]
+            self.offered.append(offered)
+            if offered:
+                message = call(offered[0], call_id="adaptive_"+str(len(self.offered)))
+                finish = "tool_calls"
+            else:
+                # A selection response abstains from unsupported claims.
+                content = {"selected_evidence_ids": []} if "Select up to one" in messages[0]["content"] else {
+                    "contact_email": None, "deadline": None, "deadline_time": None,
+                    "timezone": None, "evidence": [], "notes": "Archived evidence only."
+                }
+                message = {"content": json.dumps(content)}
+                finish = "stop"
+            return Completion(model, message, finish,
+                              {"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30},
+                              0.0, 0.01, "adaptive-fixture")
+    model = AdaptiveProvider()
+    result = execute(model)
+    assert result["status"] == "completed"
+    assert result["executed_tool_calls"] >= 2
+    assert model.offered[-1] == []
+    for names in model.offered:
+        assert not set(names) & {"inspect_document", "translate_and_extract", "extract_image_text"}
+    executed = [a["name"] for a in result["tool_attempts"] if a["executed"]]
+    assert len(set(executed)) == len(executed)
+    assert result["validated_central_decision"] == "history"
+    assert result["canonical_record_modified"] is False
+
+
+def test_adaptive_catalog_does_not_weaken_duplicate_guard():
+    class RepeatingProvider(FakeModel):
+        supports_finalization = True
+    model = RepeatingProvider(call("inspect_tender"), call("inspect_tender"), call("inspect_tender"))
+    result = execute(model)
+    assert result["status"] == "repeated_tool_failure"
+    assert result["executed_tool_calls"] == 1
+    assert [a["error_code"] for a in result["tool_attempts"][-2:]] == ["duplicate_action", "duplicate_action"]
+
+
+def test_adaptive_catalog_retains_documents_when_local_bytes_or_network_available():
+    from agent.orchestrator import remaining_tool_specs, TOOL_SPECS
+    for network, documents in [(True, {}), (False, {"https://example.org/doc.pdf": "local.pdf"})]:
+        names = {s["function"]["name"] for s in remaining_tool_specs(
+            TOOL_SPECS, {("inspect_tender", "{}")}, network=network,
+            documents=documents, images=False, document_budget=1)}
+        assert {"inspect_document", "translate_and_extract"} <= names
+        assert "inspect_tender" not in names
+        assert "extract_image_text" not in names

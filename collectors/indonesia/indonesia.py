@@ -149,22 +149,37 @@ def parse_window(block: str):
     return dt.astimezone(timezone.utc), tz, block[date.start():time.end()]
 
 
+def preferred_ocr_languages(available: str) -> str:
+    """Use Indonesian plus English when installed; never assume traineddata exists."""
+    langs=set(available.split())
+    return 'ind+eng' if {'ind','eng'}<=langs else 'ind' if 'ind' in langs else 'eng'
+
+
 def pdf_text(blob: bytes, ocr: bool) -> tuple[str, str]:
     reader = PdfReader(io.BytesIO(blob))
     txt = "\n".join(page.extract_text() or "" for page in reader.pages[:5])
-    if len(clean(txt)) >= 100 or not ocr or not all(shutil.which(x) for x in ("pdftoppm", "tesseract")):
+    # A PDF can mix selectable text with scanned deadlines on later pages.
+    # Require OCR for text-sparse pages even when other pages are searchable.
+    sparse=[i+1 for i,page in enumerate(reader.pages[:5]) if len(clean(page.extract_text() or ''))<35]
+    if not sparse or not ocr or not all(shutil.which(x) for x in ("pdftoppm", "tesseract")):
         return txt, "PDF pp. 1–5"
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         file = root / "notice.pdf"
         file.write_bytes(blob)
-        subprocess.run(["pdftoppm", "-f", "1", "-l", "2", "-r", "180", "-png", str(file),
-                        str(root / "page")], check=True, timeout=20, capture_output=True)
-        pages = []
-        for image in sorted(root.glob("page-*.png")):
-            pages.append(subprocess.run(["tesseract", str(image), "stdout", "-l", "eng"],
-                         check=True, timeout=20, capture_output=True, text=True).stdout)
-        return "\n".join(pages), "PDF pp. 1–2 (OCR)"
+        listed=subprocess.run(["tesseract", "--list-langs"], timeout=5,
+                              capture_output=True, text=True, check=True)
+        langs=preferred_ocr_languages(listed.stdout+'\n'+listed.stderr)
+        pages=[]
+        for number in sparse[:2]:  # Strict maximum two rendered pages per document.
+            target=root / f"scan-{number}"
+            subprocess.run(["pdftoppm", "-f", str(number), "-l", str(number),
+                            "-r", "180", "-singlefile", "-png", str(file),str(target)],
+                           check=True, timeout=20, capture_output=True)
+            recognized=subprocess.run(["tesseract",str(target)+'.png',"stdout","-l",langs],
+                                      check=True,timeout=20,capture_output=True,text=True).stdout
+            pages.append(f"[OCR PDF page {number}] {recognized}")
+        return txt+'\n'+'\n'.join(pages), f"PDF pp. 1–5 (OCR pages {sparse[:2]}; language {langs})"
 
 
 def batam_record(title, description, url, blob, txt, locator, now, updates=()):
@@ -289,7 +304,7 @@ def document_text(blob, ocr, state=None):
 
 
 def fetch_batam_pdf(client, robots, url, ocr, state=None):
-    if not robots.can_fetch("independent research-TenderScout", url):
+    if not robots.can_fetch("TenderScout", url):
         raise ValueError("robots.txt excludes notice PDF")
     cached = state.pdf(url) if state else None
     headers = {}
@@ -343,7 +358,7 @@ def notice_title(label, description):
     return label
 
 
-def batam(client, now, ocr, state=None):
+def batam(client, now, ocr, state=None, document_limit=None):
     robots = RobotFileParser()
     r = client.get(urljoin(BATAM, "/robots.txt"))
     if r.status_code in {404, 410}:
@@ -351,7 +366,7 @@ def batam(client, now, ocr, state=None):
     else:
         r.raise_for_status()
         robots.parse(r.text.splitlines())
-    if not robots.can_fetch("independent research-TenderScout", BATAM):
+    if not robots.can_fetch("TenderScout", BATAM):
         raise ValueError("robots.txt excludes procurement index")
     r = client.get(BATAM)
     r.raise_for_status()
@@ -362,6 +377,9 @@ def batam(client, now, ocr, state=None):
     found = {}
     candidates = []
     errors = []
+    attempted_documents = 0
+    deferred_documents = 0
+    attempted_updates = 0
     for a in page.xpath('//a[@href]'):
         url = urljoin(BATAM, a.get("href"))
         parts = urlsplit(url)
@@ -385,17 +403,26 @@ def batam(client, now, ocr, state=None):
         if not candidate_reason(title, description):
             continue
         blob, txt, locator = b"", "", "PDF"
-        try:
-            blob, txt, locator, cached = fetch_batam_pdf(client, robots, url, ocr, state)
-            cached_pdfs += int(cached)
-        except Exception as error:
-            errors.append({"url": url, "error": f"{type(error).__name__}: {error}"})
+        if document_limit is None or attempted_documents < document_limit:
+            attempted_documents += 1
+            try:
+                blob, txt, locator, cached = fetch_batam_pdf(client, robots, url, ocr, state)
+                cached_pdfs += int(cached)
+            except Exception as error:
+                errors.append({"url": url, "error": f"{type(error).__name__}: {error}"})
+        else:
+            deferred_documents += 1
         matching = []
         identifier = NOTICE_ID.search(clean(txt))
         for update_url, update_label in updates:
             if not related_update(title, identifier[1] if identifier else None, update_label, update_url):
                 continue
+            if update_url not in update_cache and document_limit is not None and attempted_documents >= document_limit:
+                deferred_documents += 1
+                update_cache[update_url] = (b"", "", "PDF")
             if update_url not in update_cache:
+                attempted_documents += 1
+                attempted_updates += 1
                 try:
                     *pdf, cached = fetch_batam_pdf(client, robots, update_url, ocr, state)
                     cached_pdfs += int(cached)
@@ -417,9 +444,10 @@ def batam(client, now, ocr, state=None):
             card.documents.extend(pdf_links(blob, url))
         card.verification_notes.append(candidate_reason(title, description))
         candidates.append(card)
-    return candidates, {"source_id": "pln_batam", "url": BATAM, "status": "partial" if errors else "ok",
+    return candidates, {"source_id": "pln_batam", "url": BATAM, "status": "partial" if errors or deferred_documents else "ok",
                         "documents_discovered": len(found), "candidates": len(candidates),
-                        "related_updates_checked": len(update_cache), "unchanged_pdf_http_304": cached_pdfs, "errors": errors}
+                        "documents_deferred": deferred_documents,
+                        "related_updates_checked": attempted_updates, "unchanged_pdf_http_304": cached_pdfs, "errors": errors}
 
 
 def publication_date(row):
@@ -566,7 +594,7 @@ def spse_cards(browser, client, now, slug):
     rules.raise_for_status()
     robots.parse(rules.text.splitlines())
     rows, stats = spse.search(browser, slug, now.astimezone(ZoneInfo("Asia/Jakarta")).year,
-                              relevant, lambda url: robots.can_fetch("independent research-TenderScout", url))
+                              relevant, lambda url: robots.can_fetch("TenderScout", url))
     records = []
     for row in rows:
         evidence = [digest(index, now, "SPSE search result", " | ".join(
@@ -631,7 +659,7 @@ def probe_spse(client, year, slug):
     rules = client.get(SPSE + "robots.txt")
     rules.raise_for_status()
     robots.parse(rules.text.splitlines())
-    if not robots.can_fetch("independent research-TenderScout", index):
+    if not robots.can_fetch("TenderScout", index):
         raise ValueError("robots.txt excludes SPSE index")
     r = client.get(index, params={"tahun": year})
     r.raise_for_status()
@@ -640,7 +668,7 @@ def probe_spse(client, year, slug):
     if not endpoint or not token or not endpoint[1].startswith(f"/{slug}/dt/lelang?"):
         raise ValueError("SPSE public search form changed")
     url = urljoin(SPSE, endpoint[1])
-    if not robots.can_fetch("independent research-TenderScout", url):
+    if not robots.can_fetch("TenderScout", url):
         raise ValueError("robots.txt excludes SPSE results")
     params = {"draw": 1, "start": 0, "length": 20, "search[value]": "jaringan listrik",
               "search[regex]": "false", "order[0][column]": 5, "order[0][dir]": "desc",
@@ -710,17 +738,20 @@ def vms_result(client, now, browser):
     return records, info
 
 
-def run(output, bank_pages, ocr, browser=None, spse_authorized=False, state=None):
+def run(output, bank_pages, ocr, browser=None, spse_authorized=False, state=None, document_limit=None):
+    from contract_export import write_collector_run
+
     if state is None:
         raise ValueError("Persistent State is required to retain source data and documents")
     now = datetime.now(timezone.utc)
     sources = []
     records = {}
+    attachment_requests = 0
     with httpx.Client(timeout=httpx.Timeout(18, connect=7), follow_redirects=False,
-                      headers={"User-Agent": "independent research-TenderScout/1.0"}) as client:
+                      headers={"User-Agent": "TenderScout/1.0"}) as client:
         downloader = Documents(client, state, output / "documents")
         for source, url, fetch in (
-            ("pln_batam", BATAM, lambda: batam(client, now, ocr, state)),
+            ("pln_batam", BATAM, lambda: batam(client, now, ocr, state, document_limit)),
             ("world_bank", BANK, lambda: bank(client, now, bank_pages, state)),
             ("pln_eproc", PLN, lambda: central_pln(client, now, state)),
             ("pln_vms", VMS, lambda: vms_result(client, now, browser)),
@@ -730,7 +761,16 @@ def run(output, bank_pages, ocr, browser=None, spse_authorized=False, state=None
             try:
                 cards, info = fetch()
                 for card in cards:
-                    card.documents = [downloader.fetch(source, card.source_tender_id, doc) for doc in card.documents]
+                    documents = []
+                    for doc in card.documents:
+                        doc_url = doc["source_url"]
+                        cached = doc_url in downloader.fetched or state.pdf(doc_url) is not None
+                        if not cached and document_limit is not None and attachment_requests >= document_limit:
+                            documents.append(doc)
+                            continue
+                        attachment_requests += int(not cached)
+                        documents.append(downloader.fetch(source, card.source_tender_id, doc))
+                    card.documents = documents
                 info["with_official_url"] = sum(bool(card.title_original and card.tender_url) for card in cards)
                 info["with_contacts"] = sum(any(contact.name or contact.email for contact in card.contacts) for card in cards)
                 info["with_documents"] = sum(bool(card.documents) for card in cards)
@@ -745,6 +785,9 @@ def run(output, bank_pages, ocr, browser=None, spse_authorized=False, state=None
                 previous = records.get(key)
                 if not previous or len(card.evidence) > len(previous.evidence):
                     records[key] = card
+            source_records = [card.model_dump(mode="json") for (kind, _), card in records.items() if kind == source]
+            write_collector_run(output, sources[-1], source_records, now.isoformat(),
+                                datetime.now(timezone.utc).isoformat())
             print(json.dumps(sources[-1], ensure_ascii=False), flush=True)
     sheets = {"Active Tenders": [], "Pending Verification": [], "Tender History": []}
     for record in records.values():
@@ -765,8 +808,6 @@ def run(output, bank_pages, ocr, browser=None, spse_authorized=False, state=None
               "counts": {k: len(v) for k, v in sheets.items()}, "sources": sources}
     save(output / "last_run.json", report)
     save(output / "tender_record.schema.json", TenderRecord.model_json_schema())
-    from contract_export import export_collector_runs
-    export_collector_runs(output)  # Validated against central collector_run.schema.json
     print(json.dumps(report["counts"], ensure_ascii=False), flush=True)
 
 
@@ -781,6 +822,7 @@ if __name__ == "__main__":
     cli.add_argument("--output", type=Path, default=Path("run"))
     cli.add_argument("--bank-pages", type=int, choices=range(1, 16), default=15, metavar="1–15")
     cli.add_argument("--ocr", action="store_true")
+    cli.add_argument("--document-limit", type=int, help="Limit notice reads and additional attachment downloads independently")
     cli.add_argument("--browser", action="store_true", help="Use Chromium for permitted public interfaces (VMS)")
     cli.add_argument("--chromium-executable", help="Path to a system Chromium for --browser")
     cli.add_argument("--spse-authorized", action="store_true", help="Enable SPSE crawler only after obtaining written operator permission; requires --browser")
@@ -790,6 +832,8 @@ if __name__ == "__main__":
     args = cli.parse_args()
     if args.interval_minutes < 0:
         cli.error("--interval-minutes must be non-negative")
+    if args.document_limit is not None and args.document_limit < 0:
+        cli.error("--document-limit must be non-negative")
     if args.spse_authorized and not args.browser:
         cli.error("--spse-authorized requires --browser")
     import time
@@ -797,7 +841,7 @@ if __name__ == "__main__":
     state = State(args.state_dir)
     def collect(browser=None):
         while True:
-            run(args.output, args.bank_pages, args.ocr, browser, args.spse_authorized, state)
+            run(args.output, args.bank_pages, args.ocr, browser, args.spse_authorized, state, args.document_limit)
             if not args.interval_minutes:
                 return
             time.sleep(args.interval_minutes * 60)

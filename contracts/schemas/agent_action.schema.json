@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://independent research.example/schemas/agent_action.schema.json",
-  "title": "independent research TenderScout AI — agent_action 1.0.0",
+  "$id": "https://tenderscout.example/schemas/agent_action.schema.json",
+  "title": "TenderScout AI — agent_action 1.0.0",
   "description": "Agent tool choice proposal. Enforcement of URL allowlist, permission and budget is in Python executor.",
   "type": "object",
   "additionalProperties": false,

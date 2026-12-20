@@ -7,9 +7,9 @@ from integration.temporal_reliability import check_deadline
 from integration.collector_to_tender import classify_record
 
 NOW=datetime(2026,12,6,tzinfo=timezone.utc)
-URL='https://procurement.example.org/Procurement/Detail/case'
-A='https://procurement.example.org/amendment/A.pdf'
-B='https://procurement.example.org/amendment/B.pdf'
+URL='https://procurement.mea.or.th/Procurement/Detail/case'
+A='https://procurement.mea.or.th/amendment/A.pdf'
+B='https://procurement.mea.or.th/amendment/B.pdf'
 ID='DEMO-2026-123'
 OLD=('2026-12-02','12:00','UTC')
 NEW=('2026-12-25','12:00','UTC')

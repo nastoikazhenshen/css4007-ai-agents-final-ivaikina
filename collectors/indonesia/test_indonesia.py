@@ -18,6 +18,13 @@ class ParsingTests(unittest.TestCase):
         self.assertFalse(relevant("Pembangunan jaringan fiber optic FO ADSS"))
         self.assertFalse(relevant("Pembangunan utility box jalur kabel SKTM"))
 
+
+    def test_ocr_prefers_indonesian_when_installed(self):
+        from indonesia import preferred_ocr_languages
+        self.assertEqual(preferred_ocr_languages("List of available languages (2):\nind\neng\n"), "ind+eng")
+        self.assertEqual(preferred_ocr_languages("List of available languages (1):\neng\n"), "eng")
+        self.assertEqual(preferred_ocr_languages("List of available languages (1):\nind\n"), "ind")
+
     def test_registration_is_effective_deadline(self):
         r = batam_record(TITLE, INVITE, URL, b"pdf", REGISTRATION + CONTACT, "PDF p. 1", NOW)
         self.assertEqual(r.deadline_at_utc, r.registration_deadline_at_utc)
