@@ -87,7 +87,11 @@ def localization_source(payload):
 
 
 def localization_hash(payload):
-    return hashlib.sha256(json.dumps(localization_source(payload),sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+    source=localization_source(payload)
+    analysis=payload.get('technical_analysis') or {}
+    if analysis.get('analysis_version',0)>=3:
+        source['document_citations']=analysis.get('findings',[])
+    return hashlib.sha256(json.dumps(source,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 
 def overview_hash(payload):
@@ -128,7 +132,7 @@ def localize_english(client, model, payload):
     technical=deepcopy(payload.get('technical_analysis'))
     if technical is not None:
         for f,text,original in zip(technical.get('findings',[]),translated,source['technical_values']):
-            f['value_en']=checked(text,original,500)
+            f['value_en']=original if f.get('category')=='contact' else checked(text,original,500)
             f.pop('value_ru',None)
         english['technical_analysis']=technical
     english.update(source_hash=fingerprint,overview_hash=overview_hash(payload),machine_translation_unverified=True)

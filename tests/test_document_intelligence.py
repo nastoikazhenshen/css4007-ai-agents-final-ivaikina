@@ -1,7 +1,13 @@
+import json
+import sqlite3
+from types import SimpleNamespace
+
 import pytest
-from agent.document_intelligence import select_passages,validate_findings
+from agent.document_intelligence import analyze,retrieve_passages,select_passages,validate_findings
+from agent.document_retrieval import EXTRA_LIMIT,MAX_EVIDENCE_CHARS,contact_value_quoted
 from agent.browser_research import render_official_page
 from agent.official_research import SourcePolicy,ResearchBlocked
+from scripts.evaluate_document_rag import evaluate,evidence_hit,fixtures
 
 def test_evidence_and_numbers():
     documents=[{'url':'https://example.org/a.pdf','source_sha256':'abc','pages_total':2,'pages':[{'page':1,'text':'Supply 120 glass insulators rated 160 kN','complete':True,'method':'embedded_text'}]}]
@@ -11,6 +17,55 @@ def test_evidence_and_numbers():
     items,rejected=validate_findings({'findings':[good,{**good,'value_ru':'125 изоляторов'},{**good,'quote':'fabricated quote'}]},passages)
     assert len(items)==1 and rejected==2 and items[0]['page']==1
     assert items[0]['interpretation_unverified']
+
+
+def test_paired_document_rag_experiment():
+    output=evaluate()
+    for case in output['cases']:
+        assert case['baseline_preserved'] and all(case['rag'].values())
+        assert 0<=case['rag_chars']-case['baseline_chars']<=EXTRA_LIMIT*MAX_EVIDENCE_CHARS
+    assert any(case['baseline']!=case['rag'] for case in output['cases'])
+    assert output['contract_accepted']=={
+        'clean': {'strict':True,'repair':True},
+        'schema_drift': {'strict':False,'repair':True},
+        'fabricated_quote': {'strict':False,'repair':False},
+        'fabricated_number': {'strict':False,'repair':False},
+    }
+    assert output['scope_accepted']=={'correct_tender':True,'wrong_tender':False}
+
+
+def test_missing_fts5_preserves_original_evidence(monkeypatch):
+    def unavailable(_):
+        raise sqlite3.OperationalError('no such module: fts5')
+
+    monkeypatch.setattr('agent.document_retrieval.sqlite3.connect',unavailable)
+    _,document,targets=next(fixtures())
+    passages,coverage=retrieve_passages([document])
+    assert coverage['retrieval']=='pattern_fallback'
+    assert all(evidence_hit(passages,document,target) for target in targets.values())
+
+
+def test_rag_uses_one_analysis_call_and_keeps_missed_fields_with_original_pages():
+    _,document,targets=next(fixtures())
+    calls=[]
+
+    class Provider:
+        def complete(self,model,messages,*,max_tokens,response_schema):
+            calls.append(max_tokens)
+            passages=json.loads(messages[1]['content'])
+            page,quote=targets['technical']
+            passage=next(row for row in passages if row['page']==page)
+            invalid={'category':'technical','value_ru':'22.9 кВ','quote':quote,'passage_id':[]}
+            accepted={'category':'technical','text_ru':'22.9 кВ','excerpt':quote,'evidence_id':passage['id']}
+            return SimpleNamespace(finish_reason='stop',message={'content':json.dumps({'findings':[invalid,accepted]})})
+
+    findings=analyze(Provider(),'offline-test',[document])
+    assert calls==[3200] and findings['rejected']==1
+    for category,(page,quote) in targets.items():
+        evidence=next(f for f in findings['findings'] if f['category']==category)
+        assert evidence['page']==page and evidence['url']==document['url'] and quote in evidence['quote']
+        assert evidence['original_only']==(category!='technical')
+    assert not contact_value_quoted('vendor@example.org','Supplier email: vendor@example.org')
 
 def test_browser_refuses_unapproved_url_before_network():
     class Reader:

@@ -281,7 +281,9 @@ test('opening an older Turkish card resumes both document translations with the 
   const sha='e'.repeat(64)
   const row={record_id:'tender_tr',record_type:'tender',title_original:'TREDAŞ teknik şartname',country:'TR',commercial_scope:'review',
     presentation_ru:{title_ru:'Спецификация TREDAŞ',description_ru:'Описание',summary_ru:'Сводка',relevance_ru:'Требуется проверка',
-      technical_analysis:{analysis_version:2,documents:[sha],status:'reviewed',findings:[],coverage:{pages_total:7,pages_readable:7,passages_analyzed:7}}},
+      technical_analysis:{analysis_version:3,documents:[sha],status:'reviewed',findings:[{category:'contact',value_ru:'ihale@example.test',
+        quote:'E-posta: ihale@example.test',page:7,url:'https://example.test/specification.pdf'}],
+        coverage:{pages_total:7,pages_readable:7,passages_analyzed:7}}},
     presentation_en:{title_en:'TREDAŞ technical specification',description_en:'Description',summary_en:'Summary',relevance_en:'Review'}}
   const posts:Record<string,unknown>[]=[]
   const fetcher=fakeApi()
@@ -310,6 +312,9 @@ test('opening an older Turkish card resumes both document translations with the 
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0]).toMatchObject({action:'translate_document_free',target:'both',record_id:row.record_id,
     document_digest:sha,authorize_paid:false})
+  expect(screen.getByText('Контакт из документа')).toBeTruthy()
+  fireEvent.click(screen.getByText('Оригинальная цитата · стр. 7'))
+  expect(screen.getByRole('link',{name:'Оригинальный документ'}).getAttribute('href')).toBe('https://example.test/specification.pdf')
   expect(confirm).not.toHaveBeenCalled()
 })
 

@@ -54,6 +54,21 @@ The offline demonstration saves a graph trace: validate, scope and timeline, pla
 
 Musa Shams, LayerRAG-Bench: A Cross-Layer Reliability Benchmark for Agentic Retrieval-Augmented Generation (arXiv preprint, 29 July 2026): https://arxiv.org/abs/2607.27353. See [selection](paper-selection.md) and [5–7 minute defense outline](../docs/PAPER_PRESENTATION_NOTES.md). The controlled fault-injection evaluation is inspired by the paper, not a reproduction of its results. The oral presentation and unseen defense remain student responsibilities.
 
+### Paired document retrieval experiment
+
+The tender card keeps the existing passage selection and uses SQLite FTS5 to rank short excerpts for five fields that the original selection may have missed. The fields are procurement contact, bid submission date, technical specification, quantity and budget. It adds at most five excerpts of up to 420 characters each to the existing analysis request. Findings link to the original document and page. If the model is unavailable, the card can display original excerpts. Official deadline and contact verification still run independently.
+
+Run `python -m scripts.evaluate_document_rag` from the repository root. A retrieval hit requires the labelled original excerpt, document digest and page to match. Both arms use the same extracted text and labelled excerpts.
+
+| Synthetic fixture | Pages | Existing selection | Augmented selection | Evidence characters before / after |
+| --- | ---: | ---: | ---: | ---: |
+| Peruvian bases, Spanish | 105 | 0/5 | 5/5 | 3192 / 3410 |
+| Brazilian procurement, Portuguese | 65 | 0/5 | 5/5 | 3192 / 3376 |
+| Short English control | 1 | 5/5 | 5/5 | 183 / 183 |
+| Total | 171 | 5/15 | 15/15 | 6567 / 6969 |
+
+Following LayerRAG-Bench, the evaluation checks the failure layers separately. The scope check rejects evidence bound to another tender. The output validator recovers a known change in field names. A fabricated quote and a number absent from the quote are rejected under both strict and repair settings. The two long fixtures deliberately place the requested facts after repeated procurement language. These measurements describe controlled retrieval, scope and output validation. They do not estimate live-model accuracy, OCR quality, production recall, latency or API cost.
+
 ## AI Assistance Disclosure
 
 ChatGPT assisted with implementation, integration, code review, regression tests, troubleshooting, documentation and preparation of the paper outline. The student must run the project locally, verify the evidence, explain the architecture and limitations, and demonstrate independent understanding. The original public research paper is cited separately from AI assistance and project measurements.

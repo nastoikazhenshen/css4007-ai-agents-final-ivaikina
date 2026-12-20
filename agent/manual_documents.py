@@ -63,3 +63,37 @@ def uploaded_analysis_documents(root, record_id, *, limit=6, include_official=Fa
         if len(documents) >= limit:
             break
     return documents
+
+
+def documents_bound_to_tender(root,record_id,documents):
+    """Accept the original document identity and exact link bound to this card."""
+    scoped=[]
+    for doc in documents:
+        digest=doc.get('source_sha256') or ''
+        if not isinstance(digest,str) or not re.fullmatch(r'[a-f0-9]{64}',digest):
+            continue
+        bundle=Path(root)/digest
+        refs=bundle/'source_refs.json'
+        if bundle.is_symlink() or refs.is_symlink():
+            continue
+        try:
+            manifest=read_json(refs)
+            if manifest.get('source_sha256')!=digest:
+                continue
+            links=manifest.get('links',[])
+        except (OSError,ValueError,AttributeError):
+            continue
+        if not isinstance(links,list):
+            continue
+        for link in links:
+            if not isinstance(link,dict) or link.get('record_id')!=record_id:
+                continue
+            if doc.get('manual_upload'):
+                if link.get('link_type')!='manual_upload' or doc.get('url'):
+                    continue
+            elif (link.get('link_type')!='verified_original_cached_file_only'
+                  or not doc.get('url') or link.get('document_url')!=doc['url']):
+                continue
+            scoped.append(doc)
+            break
+    return scoped

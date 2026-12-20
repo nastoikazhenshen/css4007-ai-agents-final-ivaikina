@@ -243,7 +243,7 @@ export default function App() {
   const needsOverview=freeTranslation&&selected?.result.row.record_type==='tender'&&selectedScope!=='out_of_scope'
     &&(!rowPresentation?.title_ru||!selected?.result.row.presentation_en?.title_en)
   const needsInsights=preparedDocs?.some(d=>d.has_extracted_text&&
-    (rowPresentation?.technical_analysis?.analysis_version!==2||!rowPresentation.technical_analysis.documents?.includes(d.sha256)))
+    (rowPresentation?.technical_analysis?.analysis_version!==3||!rowPresentation.technical_analysis.documents?.includes(d.sha256)))
   const paidTranslation=!!keys.OPENAI_API_KEY&&!!budget&&!budget.stop_reason&&budget.remaining_reserved_budget_usd>0
   useEffect(()=>{
     if(!selectedId||detailLoading||jobActive||submitting)return
@@ -609,7 +609,7 @@ export default function App() {
             {selected.result.row.sales_reason&&showOriginal&&<div className="note">{selected.result.row.sales_reason}</div>}
             {!showOriginal&&technicalAnalysis&&<div className="detail-section"><h3>{t("Технический анализ документов")}</h3>
               <p className="quiet">{t("Прочитано страниц:")} {technicalAnalysis.coverage.pages_readable} {t("из")} {technicalAnalysis.coverage.pages_total}{t(". Проанализировано фрагментов:")} {technicalAnalysis.coverage.passages_analyzed}. {technicalAnalysis.coverage.limited_coverage?t('Анализ ограничен выбранными фрагментами.'):''}</p>
-              {technicalAnalysis.findings.map((f,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения')} as Record<string,string>)[f.category]||t('Требование')}</strong><p>{technicalOriginalFallback?f.quote:f.value_ru}</p><details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p>
+              {technicalAnalysis.findings.map((f,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения'),contact:t('Контакт из документа')} as Record<string,string>)[f.category]||t('Требование')}</strong><p>{technicalOriginalFallback?f.quote:f.value_ru}</p><details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p>
                 {f.manual_upload&&f.sha256?<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+f.sha256+'/original'} download>{t('Загружено вручную')} · {t('Скачать оригинал')}</a>:
                   f.url&&<a href={f.url} target="_blank" rel="noreferrer">{t("Оригинальный документ")}</a>}</details></div></div>)}
               {!technicalAnalysis.findings.length&&<p className="quiet">{t("Подтверждённые цитатами технические сведения пока не найдены.")}</p>}

@@ -504,7 +504,10 @@ def test_uploaded_document_runs_local_extraction_without_becoming_official_evide
     assert item['has_extracted_text'] and item['extraction_complete']
     assert response['official_documents']==before['official_documents']
     assert response['document_schedule']==before['document_schedule']
-    assert 'manual@example.test' not in client.get(f'/api/v1/tenders/{rid}').text
+    row=client.get(f'/api/v1/tenders/{rid}').json()['row']
+    assert all(c.get('email')!='manual@example.test' for c in row.get('contacts',[]))
+    assert any(f['category']=='contact' and f['manual_upload'] and 'manual@example.test' in f['quote']
+               for f in row['presentation_ru']['technical_analysis']['findings'])
     digest=item['sha256']
     assert client.get(f'{base}/{digest}/original').content==original
     assert phrase in client.get(f'{base}/{digest}/text?target=original').text
