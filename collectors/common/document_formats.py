@@ -9,13 +9,27 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from email.message import Message
 from pathlib import Path
+from urllib.parse import urlsplit
+
+
+def document_hint(url, mime="", disposition=""):
+    headers=Message()
+    if disposition:
+        headers["Content-Disposition"]=disposition
+    filename=headers.get_filename() or urlsplit(url).path
+    extension=Path(filename).suffix.lower().lstrip(".")
+    return {
+        "application/msword":"doc", "application/vnd.ms-excel":"xls", "text/html":"html",
+    }.get(mime.split(";",1)[0].lower(),extension)
 
 
 def document_kind(body: bytes, hint=""):
     if body.startswith(b"%PDF"):return "pdf"
     if body.startswith(b"\x89PNG\r\n\x1a\n"):return "png"
     if body.startswith(b"\xff\xd8\xff"):return "jpg"
+    if body.startswith(b"RIFF") and body[8:12]==b"WEBP":return "webp"
     if body.startswith(b"PK"):
         try:
             with zipfile.ZipFile(io.BytesIO(body)) as archive:

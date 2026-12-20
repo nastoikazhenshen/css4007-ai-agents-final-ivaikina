@@ -175,13 +175,14 @@ def run_free_llm(db: UnifiedRegistry, *, model=None, limit=0, network=False, pai
         max_actions=8,max_tokens=32000,max_seconds=180,max_documents=3,
         max_cost_usd=0.0,max_completions=9))
     wanted=[r for r in db.inventory() if r.get('record_type')=='tender'
+            and r.get('commercial_scope')!='out_of_scope' and r.get('central_decision')!='excluded'
             and r.get('pipeline_bucket') in {'future_bid_evidenced','future_bid_source_verified','future_bid_unverified',
                                              'today_time_unverified','deadline_unknown','past_deadline_review'}]
     from collectors.common.relevance import assess
     wanted.sort(key=lambda r:({'relevant':0,'needs_documents':1,'excluded':2}.get(assess(r.get('title_original'),r.get('description'))['verdict'],2),
                                not r.get('contact_needed',True), not r.get('docs_count'),
                                r['pipeline_bucket'] not in {'future_bid_evidenced','future_bid_source_verified','future_bid_unverified'},r['record_id']))
-    # Interleave countries, without excluding any collected raw candidates.
+    # Interleave countries after screening the research queue. Raw candidates stay in the registry.
     groups={c:[x for x in wanted if x['country']==c] for c in sorted({x['country'] for x in wanted})}
     wanted=[group[i] for i in range(max((len(v) for v in groups.values()),default=0)) for group in groups.values() if i<len(group)]
     reports=[]

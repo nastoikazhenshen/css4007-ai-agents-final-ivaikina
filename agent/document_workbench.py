@@ -53,11 +53,11 @@ def _ocr(pix,langs,timeout):
         return None,"ocr_timeout"
     except OSError:
         return None,"ocr_unavailable"
+    # Tesseract can exit successfully after silently falling back to English.
+    missing_model=b"Failed loading language" in p.stderr or b"Error opening data file" in p.stderr
     if p.returncode:
-        # Errors may include paths/configuration. Do not leak them into artifacts.
-        return None,"ocr_failed_or_language_unavailable"
-    reason = "ocr_failed_or_language_unavailable" if b"Failed loading language" in p.stderr else None
-    return p.stdout.decode("utf-8",errors="replace"),reason
+        return None,"ocr_language_unavailable" if missing_model else "ocr_process_failed"
+    return p.stdout.decode("utf-8",errors="replace"),"ocr_language_unavailable" if missing_model else None
 
 
 def _large_page_image(page):
@@ -158,7 +158,8 @@ def prepare_pdf(source,root,*,ocr_langs="por+eng",max_pages=40,
         old=read_json(extracted)
         config={"version":VERSION,"extraction_version":PDF_EXTRACTION_VERSION,"source_sha256":digest,"ocr_langs":ocr_langs,
                 "max_pages":max_pages,"max_page_chars":max_page_chars}
-        retryable={"ocr_unavailable","ocr_failed_or_language_unavailable","tesseract_not_installed","ocr_timeout"}
+        retryable={"ocr_unavailable","ocr_failed_or_language_unavailable","ocr_language_unavailable",
+                   "ocr_process_failed","tesseract_not_installed","ocr_timeout"}
         failed_ocr=retry_ocr and any(issue.get("reason") in retryable for issue in old.get("issues", []))
         if not failed_ocr and all(old.get(k)==v for k,v in config.items()):
             if progress:progress("cached",old.get("pages_processed",0),old.get("pages_total",0))
@@ -205,7 +206,7 @@ def bundle_original(bundle, *, verify=True):
     bundle=Path(bundle)
     meta=read_json(bundle/"extracted.json")
     name=meta.get("original_file","original.pdf")
-    if not isinstance(name,str) or not re.fullmatch(r"original\.(pdf|docx|doc|xlsx|xls|html|png|jpg|zip)",name):
+    if not isinstance(name,str) or not re.fullmatch(r"original\.(pdf|docx|doc|xlsx|xls|html|png|jpg|webp|zip)",name):
         raise ValueError("unsupported_original_filename")
     path=bundle/name
     if path.is_symlink() or not path.is_file() or path.stat().st_size>20_000_000:
@@ -215,7 +216,7 @@ def bundle_original(bundle, *, verify=True):
     return path
 
 
-def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None,retry_ocr=False):
+def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None,retry_ocr=False,format_hint=""):
     """Uniform immutable bundle for PDF, Office, HTML, image and safe ZIP text."""
     from collectors.common.document_formats import document_kind
     from collectors.common.document_text import extract,text_sections
@@ -223,7 +224,8 @@ def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None,re
     if not source.is_file() or source.is_symlink() or source.stat().st_size>20_000_000:
         raise ValueError("document_unavailable_or_byte_budget")
     body=source.read_bytes()
-    kind=document_kind(body,source.suffix.lower().lstrip("."))
+    extension=source.suffix.lower().lstrip(".")
+    kind=document_kind(body,format_hint if extension in ("","bin") else extension)
     if kind=="pdf":
         return prepare_pdf(source,root,ocr_langs=ocr_langs,max_pages=max_pages,progress=progress,retry_ocr=retry_ocr)
     if kind=="unsupported":raise ValueError("unsupported_document_format")
@@ -244,7 +246,7 @@ def prepare_document(source,root,*,ocr_langs="eng",max_pages=40,progress=None,re
             if progress:progress("cached",old.get("pages_processed",0),old.get("pages_total",0))
             return old,bundle
     pages=[];issues=[]
-    if kind in ("png","jpg"):
+    if kind in ("png","jpg","webp"):
         from PIL import Image
         import io
         if progress:progress("ocr",1,1)
@@ -527,8 +529,8 @@ a{color:#0756a8}small{color:#566}@media(max-width:900px){main{grid-template-colu
     return path
 
 
-def tender_bundles(root, record_id):
-    """Yield previously bound document bundles and their source URLs."""
+def tender_bundle_refs(root, record_id):
+    """Yield document bundles with their tender-specific provenance."""
     root=Path(root)
     if not root.is_dir():
         return
@@ -542,10 +544,16 @@ def tender_bundles(root, record_id):
             links=read_json(refs).get("links", [])
         except (OSError,ValueError,AttributeError):
             continue
-        for link in links:
-            if isinstance(link,dict) and link.get("record_id")==record_id:
-                yield bundle,link.get("document_url")
-                break
+        matches=[link for link in links if isinstance(link,dict) and link.get("record_id")==record_id]
+        if matches:
+            reference=next((link for link in matches if link.get("document_url")),matches[0])
+            upload=next((link for link in matches if link.get("link_type")=="manual_upload"),None)
+            yield bundle, {**reference, "uploaded_filename": upload["filename"] if upload else None}
+
+
+def tender_bundles(root, record_id):
+    for bundle, reference in tender_bundle_refs(root,record_id):
+        yield bundle, reference.get("document_url")
 
 
 def store_tender_binding(bundle,record_id,official_document_url):
@@ -559,15 +567,28 @@ def store_tender_binding(bundle,record_id,official_document_url):
     url=urlsplit(official_document_url)
     if url.scheme!="https" or not url.hostname or url.username or url.password:
         raise ValueError("invalid_official_document_url")
+    entry={"record_id":record_id,"document_url":official_document_url,
+           "link_type":"verified_original_cached_file_only",
+           "current_amendments_verified":False,
+           "translation_is_evidence":False}
+    return _store_binding(bundle,entry)
+
+
+def store_uploaded_binding(bundle,record_id,filename):
+    if not re.fullmatch(r"tender_[0-9a-f]{24}",record_id):
+        raise ValueError("invalid_tender_record_id")
+    return _store_binding(bundle,{"record_id":record_id,"link_type":"manual_upload","filename":filename,
+                                 "current_amendments_verified":False,"translation_is_evidence":False})
+
+
+def _store_binding(bundle,entry):
     bundle=Path(bundle)
     bundle_original(bundle)
     path=bundle/"source_refs.json"
     old=read_json(path) if path.is_file() else {"links":[]}
     links=old["links"]
-    entry={"record_id":record_id,"document_url":official_document_url,
-           "link_type":"verified_original_cached_file_only",
-           "current_amendments_verified":False,
-           "translation_is_evidence":False}
+    if entry["link_type"]=="manual_upload":
+        links=[link for link in links if not (link.get("record_id")==entry["record_id"] and link.get("link_type")=="manual_upload")]
     if entry not in links:
         links.append(entry)
     atomic_json(path,{"version":VERSION,"source_sha256":bundle.name,"links":links})

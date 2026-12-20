@@ -60,6 +60,8 @@ def needs_enrichment(record):
         return False
     return True
 def enrich(fetch,record):
+    from agent.official_research import official_documents
+
     url=record['tender_url'];r=fetch.get(url);h=html.fromstring(r.text)
     fields={}
     for tr in h.xpath('//table[contains(@class,"detailTable")]//tr'):
@@ -83,6 +85,9 @@ def enrich(fetch,record):
     for a in h.xpath('//table[contains(@class,"detailTable")]//a[@href]'):
         link=urljoin(url,a.get('href'))
         if urlsplit(link).path.lower().endswith('.pdf'):documents[link]=dict(title=a.get('download') or text(a.getparent().text_content())[:250],url=link,kind='other',access='unknown')
+    detail_table=h.xpath('//table[contains(@class,"detailTable")]')[0]
+    for document in official_documents(html.tostring(detail_table),url,'th_mea'):
+        documents.setdefault(document['url'],document)
     # Only images explicitly embedded in the procurement-contact row of this
     # identity-checked notice; never treat image OCR as a verified contact.
     for tr in h.xpath('//table[contains(@class,"detailTable")]//tr'):

@@ -1,0 +1,64 @@
+"""Private staging and reading for tender documents uploaded by the operator."""
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from agent.document_workbench import atomic_json, bundle_original, read_json, sha, tender_bundle_refs
+from collectors.common.document_formats import document_kind
+
+MAX_BYTES = 20_000_000
+FORMATS = {"pdf", "doc", "docx", "xls", "xlsx", "zip", "png", "jpg", "webp"}
+
+
+def _staging(path, record_id, digest):
+    if not re.fullmatch(r"tender_[0-9a-f]{24}", record_id or "") or not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
+        raise ValueError("invalid_document_binding")
+    return Path(path) / ".uploads" / record_id / digest
+
+
+def stage_upload(root, record_id, filename, body):
+    if not body or len(body) > MAX_BYTES:
+        raise ValueError("invalid_upload_size")
+    filename = re.sub(r"[\x00-\x1f\x7f]", "", filename.replace("\\", "/").rsplit("/", 1)[-1]).strip()
+    kind = document_kind(body, Path(filename).suffix.lower().lstrip("."))
+    if kind not in FORMATS:
+        raise ValueError("unsupported_document_format")
+    digest = sha(body)
+    folder = _staging(root, record_id, digest)
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    original = folder / ("original." + kind)
+    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as tmp:
+        tmp.write(body)
+    os.replace(tmp.name, original)
+    atomic_json(folder / "upload.json", {"filename": filename[:255] or original.name, "format": kind})
+    return digest
+
+
+def staged_upload(root, record_id, digest):
+    folder = _staging(root, record_id, digest)
+    info = read_json(folder / "upload.json")
+    if info["format"] not in FORMATS:
+        raise ValueError("unsupported_document_format")
+    original = folder / ("original." + info["format"])
+    if original.is_symlink() or original.stat().st_size > MAX_BYTES or sha(original.read_bytes()) != digest:
+        raise ValueError("invalid_document_hash")
+    return original, info["filename"]
+
+
+def uploaded_analysis_documents(root, record_id, *, limit=6):
+    """Uploaded texts can inform technical notes only."""
+    documents = []
+    for bundle, reference in tender_bundle_refs(root, record_id):
+        if not reference.get("uploaded_filename") or reference.get("document_url"):
+            continue
+        try:
+            bundle_original(bundle)
+            info = read_json(bundle / "extracted.json")
+            if info.get("source_sha256") == bundle.name:
+                documents.append({**info, "url": None, "manual_upload": True})
+        except (OSError, ValueError):
+            continue
+        if len(documents) >= limit:
+            break
+    return documents

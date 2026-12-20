@@ -337,6 +337,11 @@ def official_anchors(content:bytes, base_url:str, policy:SourcePolicy):
     return found
 
 
+DOCUMENT_PATH = re.compile(r'\.(?:pdf|docx?|xlsx?|zip|png|jpe?g|webp)(?:$|/)|/(?:download|descarga)[\w.-]*(?:$|/)',re.I)
+DOCUMENT_URL = re.compile(r'https://[^\s<>"\']+?\.(?:pdf|docx?|xlsx?|zip|png|jpe?g|webp)'
+                          r'(?:\?[^\s<>"\']*)?(?=$|[\s<>"\',;)]|\.(?:\s|$))',re.I)
+
+
 def attachment_links(content: bytes, base_url: str, policy: SourcePolicy) -> list[str]:
     from lxml import etree, html
 
@@ -344,8 +349,21 @@ def attachment_links(content: bytes, base_url: str, policy: SourcePolicy) -> lis
         tree = html.fromstring(content)
     except (etree.ParserError, TypeError, ValueError):
         return []
+    # Public sites often repeat unrelated PDF links in the navigation or sidebar.
+    # Prefer the actual procurement article when the page provides one.
+    main = (tree.xpath('(self::main | .//main | self::*[@role="main"] | .//*[@role="main"])[1]') or [tree])[0]
+    if policy.source_id == 'us_grda':
+        article = main.xpath('.//*[contains(concat(" ", normalize-space(@class), " "), " entry-content ")]')
+        if article:
+            main = article[0]
     links = []
-    for anchor in tree.xpath('//a[@href] | //*[@data-download-url]'):
+    outside = 'not(ancestor::aside or ancestor::nav or ancestor::footer or ancestor::header)'
+
+    def add(url):
+        if url != base_url and url not in links and policy.permitted(url):
+            links.append(url)
+
+    for anchor in main.xpath(f'descendant-or-self::a[@href][{outside}] | descendant-or-self::*[@data-download-url][{outside}]'):
         download_url = anchor.get('data-download-url')
         url = urljoin(base_url, download_url or anchor.get('href') or '')
         if url == base_url or url in links or not policy.permitted(url):
@@ -353,9 +371,50 @@ def attachment_links(content: bytes, base_url: str, policy: SourcePolicy) -> lis
         path = urlsplit(url).path
         label = ' '.join((anchor.text_content(), anchor.get('title') or '', anchor.get('aria-label') or ''))
         if (download_url or 'download' in anchor.attrib or
-                re.search(r'\.(?:pdf|docx?|xlsx?|zip)(?:$|/)|/(?:download|descarga)[\w.-]*(?:$|/)', path, re.I) or
-                re.search(r'descarg\w*|download|bases integradas|bidding documents?|pliego|amendment|addendum|corrigendum|prorroga|retifica|adenda|modificaci[oó]n|perubahan|zeyilname|แก้ไข|ขยาย', label, re.I)):
-            links.append(url)
+                DOCUMENT_PATH.search(path) or
+                re.search(r'descarg\w*|baixa[rt]|anexos?|adjuntos?|download|bases integradas|bidding documents?|pliego|'
+                          r'unduh|lampiran|dokumen (?:lelang|pengadaan)|şartname|dosya indir|ดาวน์โหลด|เอกสารแนบ|'
+                          r'amendment|addendum|corrigendum|prorroga|retifica|adenda|modificaci[oó]n|perubahan|zeyilname|แก้ไข|ขยาย', label, re.I)):
+            add(url)
         if len(links) == 6:
             break
+    if len(links)<6:
+        for chunk in main.xpath(f'.//text()[{outside} and not(ancestor::script or ancestor::style or ancestor::a)]'):
+            for match in DOCUMENT_URL.finditer(chunk):
+                add(match[0].rstrip('.,;)'))
+                if len(links)==6:return links
+    return links
+
+
+def official_documents(content, base_url, source_id):
+    return [
+        {'title': 'Official attachment', 'url': url, 'kind': 'other', 'access': 'unknown'}
+        for url in attachment_links(content, base_url, SourcePolicy.load(source_id))
+    ]
+
+
+def pdf_attachment_links(content: bytes, base_url: str, policy: SourcePolicy) -> list[str]:
+    """Keep public file links given in a specification or invitation PDF."""
+    import fitz
+
+    links = []
+    try:
+        with fitz.open(stream=content,filetype='pdf') as pdf:
+            for page in pdf.pages(0,min(10,len(pdf))):
+                targets = []
+                for annotation in page.get_links():
+                    if annotation.get('kind')==fitz.LINK_URI and annotation.get('uri'):
+                        targets.append(annotation['uri'])
+                targets.extend(match[0].rstrip('.,;)') for match in DOCUMENT_URL.finditer(page.get_text()))
+                for target in targets:
+                    try:
+                        url=urljoin(base_url,target)
+                        if (url!=base_url and url not in links and policy.permitted(url)
+                                and DOCUMENT_PATH.search(urlsplit(url).path)):
+                            links.append(url)
+                    except ValueError:
+                        continue
+                    if len(links)==6:return links
+    except (RuntimeError, ValueError, TypeError):
+        pass
     return links

@@ -22,6 +22,8 @@ def official(url):
 
 
 def links(text, base):
+    from agent.official_research import SourcePolicy, attachment_links
+
     try:
         page = html.fromstring(text or "<p></p>")
     except (ValueError, TypeError):
@@ -36,6 +38,9 @@ def links(text, base):
         url = match[0].rstrip(".,;)")
         if official(url):
             result.append({"title":"Official attachment", "source_url":url, "document_kind":"attachment"})
+    for url in attachment_links(text,base,SourcePolicy.load('world_bank')):
+        if not any(doc['source_url']==url for doc in result):
+            result.append({"title":"Official attachment","source_url":url,"document_kind":"attachment"})
     return list({doc["source_url"]: doc for doc in result}.values())
 
 

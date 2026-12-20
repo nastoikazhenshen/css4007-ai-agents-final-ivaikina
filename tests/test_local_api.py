@@ -75,7 +75,8 @@ def test_real_registry_api_preserves_plans_separate_and_read_only(live_client):
     assert summary.json()["tenders"] == 1
     assert summary.json()["planned_projects"] == 1
     assert summary.json()["active"] == 0
-    tender = client.get("/api/v1/tenders").json()
+    assert client.get("/api/v1/tenders").json()["total"] == 0  # The archived fixture is an underground-only project.
+    tender = client.get("/api/v1/tenders", params={"relevance":"all"}).json()
     assert tender["total"] == 1
     assert tender["items"][0]["record_id"] == rid
     assert tender["items"][0]["record_type"] == "tender"
@@ -101,12 +102,78 @@ def test_tenders_default_view_keeps_grid_leads_and_hides_explicit_noise(monkeypa
                       'title_original': 'Regional power supply upgrade in two provinces'}),
         annotate_row({'record_id': 'lamps', 'record_type': 'tender',
                       'title_original': 'Supply of LED lamps for a transmission line project'}),
+        annotate_row({'record_id': 'off-topic', 'record_type': 'tender',
+                      'title_original': 'Rental of agricultural vehicles'}),
+        annotate_row({'record_id': 'ambiguous-grid', 'record_type': 'tender',
+                      'title_original': 'Reabilitação de alimentadores 13,8 kV'}),
     ]
     monkeypatch.setattr(module, 'inventory', lambda: rows)
     client = TestClient(module.app)
-    assert [item['record_id'] for item in client.get('/api/v1/tenders').json()['items']] == ['grid']
+    shown = client.get('/api/v1/tenders').json()['items']
+    assert {item['record_id']: item['commercial_scope'] for item in shown} == {'grid':'adjacent','ambiguous-grid':'adjacent'}
     excluded = client.get('/api/v1/tenders', params={'status': 'excluded'}).json()['items']
     assert [item['record_id'] for item in excluded] == ['lamps']
+    outside = client.get('/api/v1/tenders', params={'relevance':'out_of_scope'}).json()['items']
+    assert {item['record_id'] for item in outside} == {'lamps','off-topic'}
+    assert client.get('/api/v1/tenders', params={'relevance':'all'}).json()['total'] == 4
+
+
+def test_existing_indonesian_card_downloads_specification_linked_in_notice_pdf(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import fitz
+    import httpx
+    from agent.card_presentation import revision
+    from agent.official_research import OfficialReader
+    from scripts.local_operator import prepare_documents
+
+    run = json.loads((ROOT/'collectors/indonesia/fixtures/collector_runs/pln_batam.json').read_text())
+    notice = next(row for row in run['tenders'] if row['source_tender_id']=='5bc1ca07119f888b6449d055')
+    run['tenders'] = [notice]
+    run['metrics']['records_emitted'] = 1
+    announcement = notice['tender_url']
+    attachment = 'https://www.plnbatam.com/download/specification'
+
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((40,60),'Official notice for the overhead transmission line bidding process.')
+        page.insert_link({'kind':fitz.LINK_URI,'from':fitz.Rect(40,40,250,75),'uri':attachment})
+        page.insert_link({'kind':fitz.LINK_URI,'from':fitz.Rect(40,80,250,110),'uri':'https://unrelated.example/file.pdf'})
+        primary = pdf.tobytes()
+    with fitz.open() as pdf:
+        pdf.new_page().insert_text((40,60),'Technical specification for insulators for overhead transmission lines.')
+        specification = pdf.tobytes()
+
+    def reply(request):
+        if request.url.path=='/robots.txt':
+            return httpx.Response(404)
+        content = {announcement:primary,attachment:specification}[str(request.url)]
+        return httpx.Response(200,content=content,headers={'content-type':'application/pdf'})
+
+    init = OfficialReader.__init__
+    monkeypatch.setattr(OfficialReader,'__init__',lambda self,policy,**kw:
+                        init(self,policy,client=httpx.Client(transport=httpx.MockTransport(reply)),**kw))
+    monkeypatch.delenv('OPENROUTER_API_KEY',raising=False)
+    db,workbench=tmp_path/'registry.sqlite3',tmp_path/'workbench'
+    monkeypatch.setattr(module,'DB_PATH',db)
+    monkeypatch.setattr(module,'WORKBENCH',workbench)
+    with UnifiedRegistry(db) as reg:
+        assert reg.ingest_run(run,now=NOW)['valid']==1
+        row = reg.inventory(now=NOW)[0]
+        rid = row['record_id']
+        reg.store_research(rid,'official_notice_details','observed',
+                           {'source_revision':revision(reg.db,row),'documents':[]},[])
+
+    client=TestClient(module.app)
+    base='/api/v1/tenders/'+rid+'/documents'
+    assert client.get(base).json()['auto_prepare']
+    prepare_documents(SimpleNamespace(record_id=rid,db=db,captures=tmp_path/'captures',
+        documents=workbench,out=tmp_path/'report.json'),{'records':[]})
+    result=client.get(base).json()
+    assert not result['auto_prepare']
+    assert {d['url'] for d in result['official_documents']}=={announcement,attachment}
+    files={d['source_url']:d for d in result['local_prepared']}
+    assert files[attachment]['extraction_complete']
+    assert client.get(f"{base}/{files[attachment]['sha256']}/original").content==specification
 
 
 def test_oece_document_is_discovered_downloaded_and_attributed_without_manual_upload(tmp_path, monkeypatch):
@@ -173,6 +240,276 @@ def test_oece_document_is_discovered_downloaded_and_attributed_without_manual_up
     assert contact['evidence_url'] == 'https://prod1.seace.gob.pe/get/123' and not contact['verified']
     assert 'procurement@example.test' in contact['original_excerpt']
     assert file_url in requests and not any('unrelated.example' in target for target in requests)
+
+
+def test_saved_seace_attachments_download_even_when_oece_record_is_unavailable(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import fitz
+    import httpx
+    from agent.card_presentation import revision
+    from agent.official_research import OfficialReader
+    from scripts.local_operator import prepare_documents
+
+    run=json.loads((ROOT/'collectors/fixtures/runs/pe_oece.json').read_text())
+    notice=run['tenders'][0]
+    notice['title_original']='Supply of LED lamps for the school stadium'
+    notice['description_original']=notice['title_original']
+    endpoint='https://prod1.seace.gob.pe/SeaceWeb-PRO/SdescargarArchivoAlfresco?fileCode='
+    specification=endpoint+'00000000-0000-4000-8000-000000000001'
+    report_url=endpoint+'00000000-0000-4000-8000-000000000002'
+    saved_documents=[
+        {'title':'Bases Administrativas','url':specification,'kind':'other'},
+        {'title':'Informe que sustenta la declaratoria de Desierto','url':report_url,'kind':'other'},
+    ]
+    with fitz.open() as pdf:
+        pdf.new_page().insert_text((40,60),'Bases administrativas para la convocatoria del proceso.')
+        content=pdf.tobytes()
+    requests=[]
+
+    def reply(request):
+        url=str(request.url)
+        if request.url.path=='/robots.txt':
+            return httpx.Response(404)
+        requests.append(url)
+        if url==specification:
+            return httpx.Response(200,content=content,headers={'content-type':'application/octet-stream',
+                                  'content-disposition':'attachment; filename="Bases Administrativas.pdf"'})
+        if url==report_url:
+            return httpx.Response(403)
+        if url==notice['tender_url']:
+            return httpx.Response(503)
+        raise AssertionError(url)
+
+    init=OfficialReader.__init__
+    monkeypatch.setattr(OfficialReader,'__init__',lambda self,policy,**kw:
+                        init(self,policy,client=httpx.Client(transport=httpx.MockTransport(reply)),**kw))
+    monkeypatch.delenv('OPENROUTER_API_KEY',raising=False)
+    db,workbench=tmp_path/'registry.sqlite3',tmp_path/'workbench'
+    monkeypatch.setattr(module,'DB_PATH',db)
+    monkeypatch.setattr(module,'WORKBENCH',workbench)
+    with UnifiedRegistry(db) as reg:
+        assert reg.ingest_run(run,now=NOW)['valid']==1
+        row=reg.inventory(now=NOW)[0]
+        assert row['commercial_scope']=='out_of_scope'
+        rid=row['record_id']
+        reg.store_research(rid,'official_notice_details','observed',
+                           {'source_revision':revision(reg.db,row),'documents':saved_documents},[])
+
+    client=TestClient(module.app)
+    base='/api/v1/tenders/'+rid+'/documents'
+    assert client.get(base).json()['auto_prepare']
+    result={'records':[]}
+    prepare_documents(SimpleNamespace(record_id=rid,db=db,captures=tmp_path/'captures',
+        documents=workbench,out=tmp_path/'report.json'),result)
+    response=client.get(base).json()
+    assert not response['auto_prepare']
+    assert result['document_progress']['state']=='partial'
+    states={item['url']:item['download_error'] for item in response['official_documents']}
+    assert states=={specification:None,report_url:'access_restricted'}
+    assert len(response['local_prepared'])==1
+    digest=response['local_prepared'][0]['sha256']
+    assert client.get(f'{base}/{digest}/original').content==content
+    assert 'Bases administrativas' in client.get(f'{base}/{digest}/text?target=original').text
+    assert specification in requests and report_url in requests
+
+
+@pytest.mark.parametrize('source_id', ['br_pncp', 'br_compras'])
+def test_saved_pncp_tender_discovers_missing_index_files_and_translates_both_languages(tmp_path, monkeypatch, source_id):
+    from types import SimpleNamespace
+    import fitz
+    import httpx
+    from agent.official_research import OfficialReader
+    from agent.openrouter_client import Completion, ProviderError
+    from collectors.brazil.pncp import parse
+    from collectors.common.config import load
+    from scripts import local_operator
+
+    run = json.loads((ROOT/f'collectors/fixtures/runs/{source_id}.json').read_text())
+    item = {'numeroControlePNCP':'12345678000190-1-000002/2026', 'anoCompra':2026,
+            'sequencialCompra':2, 'orgaoEntidade':{'cnpj':'12345678000190','razaoSocial':'Utility'},
+            'objetoCompra':'Reconstrução da linha aérea de transmissão 220 kV'}
+    notice = parse(load(source_id),item,NOW.isoformat())
+    run['tenders'] = [notice]
+    index_url = 'https://pncp.gov.br/api/pncp/v1/orgaos/12345678000190/compras/2026/2/arquivos'
+    with fitz.open() as pdf:
+        pdf.new_page().insert_text((40,60),'Reconstrução da linha aérea de transmissão com tensão nominal de 220 kV.')
+        document = pdf.tobytes()
+    requests = []
+
+    def reply(request):
+        url = str(request.url)
+        requests.append(url)
+        if request.url.path=='/robots.txt':return httpx.Response(404)
+        if url==index_url:return httpx.Response(200,json=[{'titulo':'Edital','sequencialDocumento':1}])
+        if url==index_url+'/1':return httpx.Response(200,content=document,headers={'Content-Type':'application/pdf'})
+        if url==notice['tender_url']:return httpx.Response(200,json=item)
+        return httpx.Response(404)
+
+    init = OfficialReader.__init__
+    monkeypatch.setattr(OfficialReader,'__init__',lambda self,policy,**kw:
+                        init(self,policy,client=httpx.Client(transport=httpx.MockTransport(reply)),**kw))
+    monkeypatch.setenv('OPENROUTER_API_KEY','offline-test')
+    calls = []
+
+    class FreeProvider:
+        def __init__(self, **_): pass
+        def complete(self, model, messages, **_):
+            calls.append(model)
+            if model==local_operator.FREE_MODELS[0]:raise ProviderError('OpenRouter HTTP 429')
+            translation = 'Rebuild the 220 kV overhead transmission line.' if 'English' in messages[0]['content'] else 'Реконструкция воздушной ЛЭП 220 кВ.'
+            return Completion(model,{'content':json.dumps({'translation':translation})},'stop',{},0,0,'offline')
+
+    monkeypatch.setattr(local_operator,'OpenRouterClient',FreeProvider)
+    db,workbench=tmp_path/'registry.sqlite3',tmp_path/'workbench'
+    monkeypatch.setattr(module,'DB_PATH',db)
+    monkeypatch.setattr(module,'WORKBENCH',workbench)
+    with UnifiedRegistry(db) as reg:
+        assert reg.ingest_run(run,now=NOW)['valid']==1
+        row=reg.inventory(now=NOW)[0]
+        from agent.card_presentation import revision
+        reg.store_research(row['record_id'],'official_notice_details','observed',{'source_revision':revision(reg.db,row)},[])
+    rid=row['record_id']
+    client=TestClient(module.app)
+    base='/api/v1/tenders/'+rid+'/documents'
+    assert client.get(base).json()['auto_prepare']
+    report={'records':[]}
+    local_operator.prepare_documents(SimpleNamespace(record_id=rid,db=db,captures=tmp_path/'captures',
+        documents=workbench,out=tmp_path/'report.json'),report)
+    response=client.get(base).json()
+    assert not response['auto_prepare']
+    assert response['official_documents'][0]['url']==index_url+'/1'
+    entry=response['local_prepared'][0]
+    assert entry['translation_status']==entry['translation_status_en']=='completed_unverified'
+    assert 'воздушной' in client.get(f"{base}/{entry['sha256']}/text?target=ru").json()['data']['pages'][0]['translation']
+    assert index_url in requests and index_url+'/1' in requests and len(calls)==3
+
+
+def test_old_turkish_ocr_can_translate_both_languages_without_paid_key(live_client, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from agent.document_workbench import VERSION
+    from agent.openrouter_client import Completion
+    from scripts import local_operator
+
+    client,rid,database,workbench=live_client
+    original=b'%PDF-1.7\nSynthetic historical OCR fixture'
+    digest=hashlib.sha256(original).hexdigest()
+    bundle=workbench/digest
+    bundle.mkdir()
+    (bundle/'original.pdf').write_bytes(original)
+    (bundle/'source_refs.json').write_text(json.dumps({'links':[{'record_id':rid,'document_url':'https://example.org/source.pdf'}]}))
+    turkish='İstekli, organizasyon yapısı ve personel sayısını içeren listeyi sunacaktır.'
+    (bundle/'extracted.json').write_text(json.dumps({'version':VERSION,'source_sha256':digest,'pages_total':1,
+        'extraction_complete':True,'issues':[],'pages':[{'page':1,'text':turkish,'complete':True,'method':'ocr','needs_review':True}]}))
+    monkeypatch.delenv('OPENAI_API_KEY',raising=False)
+    monkeypatch.setenv('OPENROUTER_API_KEY','offline-test')
+    translations={'English':'The bidder will submit a list of its organisational structure and staff numbers.',
+                  'Russian':'Участник представит список организационной структуры и численности персонала.'}
+    seen=[]
+
+    class FreeProvider:
+        def __init__(self, **_): pass
+        def complete(self,model,messages,**_):
+            assert messages[1]['content']==turkish
+            lang=next(language for language in translations if language in messages[0]['content'])
+            seen.append(lang)
+            return Completion(model,{'content':json.dumps({'translation':translations[lang]})},'stop',{},0,0,'offline')
+
+    def run_job(job,req):
+        try:
+            result={'records':[]}
+            local_operator.translate_document(SimpleNamespace(action=req.action,record_id=rid,digest=digest,target=req.target,
+                authorize_paid=req.authorize_paid,db=database,documents=workbench,budget=tmp_path/'unused.sqlite3',
+                out=tmp_path/'translation-progress.json'),result)
+            assert result['status']=='success'
+        finally:
+            module.LOCK.release()
+
+    monkeypatch.setattr(local_operator,'OpenRouterClient',FreeProvider)
+    monkeypatch.setattr(module,'_run_job',run_job)
+    job=client.post('/api/v1/jobs',json={'action':'translate_document_free','record_id':rid,'document_digest':digest,'target':'both'})
+    assert job.status_code==202 and not job.json()['paid_llm_enabled']
+    for locale,language in {'en':'English','ru':'Russian'}.items():
+        response=client.get(f'/api/v1/tenders/{rid}/documents/{digest}/text?target={locale}').json()
+        assert response['data']['pages'][0]['translation']==translations[language]
+    assert seen==['English','Russian'] and not (tmp_path/'unused.sqlite3').exists()
+
+
+def test_uploaded_document_runs_local_extraction_without_becoming_official_evidence(live_client,monkeypatch):
+    import fitz
+    from agent.document_intelligence import select_passages, validate_findings
+    from agent.manual_documents import uploaded_analysis_documents
+
+    client,rid,_,root=live_client
+    monkeypatch.delenv('OPENROUTER_API_KEY',raising=False)
+    base=f'/api/v1/tenders/{rid}/documents'
+    before=client.get(base).json()
+    phrase='Supply 120 glass insulators rated 160 kN'
+    with fitz.open() as pdf:
+        page=pdf.new_page()
+        page.insert_text((40,60),phrase)
+        page.insert_text((40,90),'Bid submission deadline 22 January 2030 at 12:00')
+        page.insert_text((40,120),'Tender procurement contact: manual@example.test')
+        original=pdf.tobytes()
+
+    params={'filename':'Bases Administrativas.pdf'}
+    headers={'content-type':'application/octet-stream','origin':'http://localhost:8000'}
+    accepted=client.post(base+'/upload',params=params,headers=headers,content=original)
+    assert accepted.status_code==202 and not accepted.json()['paid_llm_enabled']
+    job=next(j for j in client.get('/api/v1/jobs').json() if j['id']==accepted.json()['id'])
+    assert job['action']=='prepare_upload' and job['status']=='success',job
+    response=client.get(base).json()
+    [item]=response['local_prepared']
+    assert item['uploaded_filename']==params['filename'] and item['source_url'] is None
+    assert item['has_extracted_text'] and item['extraction_complete']
+    assert response['official_documents']==before['official_documents']
+    assert response['document_schedule']==before['document_schedule']
+    assert 'manual@example.test' not in client.get(f'/api/v1/tenders/{rid}').text
+    digest=item['sha256']
+    assert client.get(f'{base}/{digest}/original').content==original
+    assert phrase in client.get(f'{base}/{digest}/text?target=original').text
+    assert client.get(f'/api/v1/tenders/tender_{"0"*24}/documents/{digest}/original').status_code==404
+    assert client.post(base+'/upload', params=params, headers=headers, content=b'<html>not a file').status_code==415
+    assert client.post(base+'/upload', params=params,headers={**headers,'origin':'https://example.test'},content=original).status_code==403
+
+    passages,_=select_passages(uploaded_analysis_documents(root,rid))
+    answers={'findings':[{'category':'product','value_ru':'120 изоляторов','passage_id':'p1','quote':phrase}]}
+    findings,rejected=validate_findings(answers,passages)
+    assert rejected==0 and findings[0]['manual_upload'] and findings[0]['url'] is None
+
+
+def test_upload_preparation_translates_both_languages_when_free_provider_is_configured(live_client,monkeypatch,tmp_path):
+    from types import SimpleNamespace
+    import fitz
+    from agent.manual_documents import stage_upload
+    from agent.openrouter_client import Completion
+    from scripts import local_operator
+
+    client,rid,database,root=live_client
+    translations={'English':'Supply the insulators for the transmission line.',
+                  'Russian':'Поставка изоляторов для линии электропередачи.'}
+
+    class Provider:
+        def __init__(self, **_): pass
+
+        def complete(self,model,messages,**_):
+            language=next(lang for lang in translations if lang in messages[0]['content'])
+            return Completion(model,{'content':json.dumps({'translation':translations[language]})},'stop',{},0,0,'offline')
+
+    monkeypatch.setenv('OPENROUTER_API_KEY','offline-test')
+    monkeypatch.setattr(local_operator,'OpenRouterClient',Provider)
+    with fitz.open() as pdf:
+        pdf.new_page().insert_text((40,60),'Suministro de aisladores para la linea de transmision.')
+        digest=stage_upload(root,rid,'bases.pdf',pdf.tobytes())
+    args=SimpleNamespace(action='prepare_upload',record_id=rid,digest=digest,db=database,documents=root,
+                         out=tmp_path/'upload-progress.json',budget=tmp_path/'unused.sqlite3')
+    report={'records':[]}
+    local_operator.prepare_upload(args,report)
+    assert report['status']=='success',report
+    base=f'/api/v1/tenders/{rid}/documents/{digest}/text'
+    for locale,language in {'en':'English','ru':'Russian'}.items():
+        pages=client.get(f'{base}?target={locale}').json()['data']['pages']
+        assert pages[0]['translation']==translations[language]
+    assert not args.budget.exists()
 
 
 def test_document_access_is_bound_to_tender_id(live_client):
@@ -292,17 +629,43 @@ def test_pagination_real_sqlite_plans(live_client):
 def test_operator_review_and_shortlist_persist_without_active_change(live_client):
     c,rid,database,_=live_client
     before=c.get('/api/v1/tenders/'+rid).json()['row']['central_decision']
+    assert c.get('/api/v1/tenders',params={'status':'active'}).json()['total']==0
     path='/api/v1/records/'+rid+'/operator-state'
     assert c.post(path,json={'viewed':True,'shortlisted':True}).status_code==200
     row=c.get('/api/v1/tenders/'+rid).json()['row']
     assert row['viewed_at'] and row['shortlisted']
     assert row['central_decision']==before
+    active=c.get('/api/v1/tenders',params={'status':'active'}).json()
+    assert [item['record_id'] for item in active['items']]==[rid]
+    assert active['items'][0]['shortlisted']
+    assert c.get('/api/v1/tenders').json()['items'][0]['shortlisted']
+    summary=c.get('/api/v1/dashboard/summary').json()
+    assert summary['active']==0 and summary['active_worklist']==1
     assert c.get('/api/v1/shortlist').json()['total']==1
     assert c.post('/api/v1/records/future_test_plan/operator-state',json={'is_project':True,'shortlisted':True}).status_code==200
     assert c.get('/api/v1/shortlist').json()['total']==2
+    assert c.get('/api/v1/tenders',params={'status':'active'}).json()['total']==1
     assert c.post(path,json={'shortlisted':False}).status_code==200
     assert c.get('/api/v1/shortlist').json()['total']==1
+    assert c.get('/api/v1/tenders',params={'status':'active'}).json()['total']==0
     assert c.get('/api/v1/tenders/'+rid).json()['row']['viewed_at']
+
+
+def test_active_view_combines_verified_and_shortlisted_once_before_paging(monkeypatch):
+    rows=[
+        {'record_id':'verified','record_type':'tender','central_decision':'active','commercial_scope':'direct'},
+        {'record_id':'both','record_type':'tender','central_decision':'active','commercial_scope':'direct','shortlisted':True},
+        {'record_id':'selected','record_type':'tender','central_decision':'history','commercial_scope':'out_of_scope','shortlisted':True},
+        {'record_id':'pending','record_type':'tender','central_decision':'pending_verification','commercial_scope':'direct'},
+        {'record_id':'plan','record_type':'planned_project','shortlisted':True},
+    ]
+    monkeypatch.setattr(module,'inventory',lambda:rows)
+    client=TestClient(module.app)
+    first=client.get('/api/v1/tenders',params={'status':'active','page_size':2}).json()
+    second=client.get('/api/v1/tenders',params={'status':'active','page_size':2,'page':2}).json()
+    assert first['total']==second['total']==3
+    assert {row['record_id'] for row in first['items']}=={'both','selected'}
+    assert [row['record_id'] for row in second['items']]==['verified']
 
 def test_auto_card_job_is_idempotent_and_manual_refresh_allowed(live_client,monkeypatch,tmp_path):
     c,rid,database,_=live_client
@@ -433,7 +796,7 @@ def test_saved_document_schedule_updates_list_and_is_bound_to_source_revision(li
     assert stale['deadline_display_origin'] != 'document'
     with UnifiedRegistry(database) as reg:
         reg.store_research(rid,'document_schedule','observed',{'source_revision':before['revision_hash'],**schedule},[])
-    rows = client.get('/api/v1/tenders',params={'date_from':'2025-07-08','date_to':'2025-07-08'}).json()['items']
+    rows = client.get('/api/v1/tenders',params={'date_from':'2025-07-08','date_to':'2025-07-08','relevance':'all'}).json()['items']
     row = next(row for row in rows if row['record_id'] == rid)
     assert row['deadline_display_date'] == '2025-07-08'
     assert row['deadline_display_elapsed'] is True

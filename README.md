@@ -1031,9 +1031,11 @@ The objective is not to reward the largest application or the most complicated f
 The objective is to develop students who can design, implement, evaluate, and understand useful AI systems.
 
 
-## TenderScout AI — local academic application (migration branch)
+## TenderScout AI — local academic application
 
-Python 3.12, Node.js 22+, optional Tesseract and Chromium are required for the full local research workflow. Run `bash scripts/start_local.sh --setup` to install dependencies and build the React UI, then open http://127.0.0.1:8000. This is a localhost-only prototype. The database starts empty; do not import private source data. Use `.env.example` to configure credentials locally, never commit actual keys. Paid research requires an explicit opt-in and a persistent reservation cap of USD 1. Offline tests do not require any API keys. The feature branch is an unaccepted migration until regression results are verified. See `reports/week-16.md`.
+Run `bash scripts/start_local.sh --setup` with Python 3.12 and Node.js 22+ to install dependencies and build the React UI, then open http://127.0.0.1:8000. The localhost database starts empty. Configure credentials in a local ignored `.env` using `.env.example`. Paid research requires explicit approval and uses the persistent USD 1 reservation ledger. Tesseract handles scanned pages and Chromium renders supported source pages.
+
+Use the heart beside a tender or Add to shortlist in its card to put it in the Active worklist. Each record retains its source status and verification status. If a portal requires a manual download, choose Upload file under Documents and translation in the same card. The reader supports PDF, Word, Excel, ZIP and images up to 20 MB. With OpenRouter configured, the upload job prepares English and Russian translations. AI analysis can quote the uploaded original, and official deadline verification uses source evidence.
 
 
 ## Academic final candidate — TenderScout
@@ -1055,4 +1057,4 @@ This runs the full Python suite, Node checks, Week 10–17 report validation, 67
 
 After acceptance, run `.venv/bin/python -m scripts.serve_local` and open http://127.0.0.1:8000. To use a provider, configure keys only in a local ignored .env. A separate explicitly authorized real-API demonstration is available via `.venv/bin/python -m scripts.academic_demo --live --authorize-paid`. It uses the existing $1 reservation ledger; do not delete or reset it. The earlier live Week 14 evidence is not a current graph live benchmark.
 
-The draft [migration PR](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/pull/1) is kept separate pending local acceptance. No current tender availability, commercial coverage or paid ablation is inferred from archived data and mocked tests.
+The [migration PR](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/pull/1) records the academic integration. The archival checks measure reproducible software behavior against saved inputs.

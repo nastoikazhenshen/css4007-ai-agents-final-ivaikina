@@ -76,7 +76,11 @@ UNRELATED_PROCUREMENT = re.compile(
     r'tiendas?\s+minoristas?|lojas?\s+de\s+varejo|'
     r'school\s+(?:stadium|sports\s+field|gymnasium)|estadio\s+escolar|'
     r'(?:cancha|quadra)\s+(?:deportiva\s+|esportiva\s+)?escolar|internal\s+wiring)\b|'
-    r'หลอดไฟ|ไฟถนน|สนามกีฬาโรงเรียน|ซูเปอร์มาร์เก็ต'
+    r'\b(?:office\s+(?:supplies|furniture)|stationery|toner|material\s+de\s+(?:escritorio|oficina|papelaria)|'
+    r'moveis\s+de\s+escritorio|material\s+hospitalar|medical\s+supplies|medicamentos?|'
+    r'merenda\s+escolar|school\s+meals|limpeza\s+predial|office\s+cleaning|'
+    r'kirtasiye\s+malzemeleri|buro\s+mobilyalari|obat-obatan)\b|'
+    r'หลอดไฟ|ไฟถนน|สนามกีฬาโรงเรียน|ซูเปอร์มาร์เก็ต|วัสดุสำนักงาน|เวชภัณฑ์'
 )
 
 
@@ -86,7 +90,7 @@ def explicit_exclusion(subject: str) -> str | None:
     if UNRELATED_PROCUREMENT.search(subject) and not (
         (EXPLICIT_AERIAL_LINE.search(primary) or TRANSMISSION_LINE.search(primary)) and LINE_WORK.search(primary)
     ):
-        return 'Procurement subject is lighting, retail, school sports or internal wiring'
+        return 'Explicit purchase outside the electric-line scope'
     if UNDERWATER.search(subject):
         if not (EXPLICIT_AERIAL_LINE.search(subject) and LINE_WORK.search(subject)):
             return 'Underwater scope without explicit overhead line works'

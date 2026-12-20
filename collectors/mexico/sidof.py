@@ -54,6 +54,8 @@ def enrich(fetch,r):
     return apply_detail(r,detail,url,utc())
 
 def apply_detail(r,detail,url,observed):
+    from agent.official_research import official_documents
+
     content=detail.get('cadenaContenido') or detail.get('contenido') or ''
     if not isinstance(content,str) or not content.strip():raise SourceError('SIDOF note has no public body','parse_error')
     h=html.fromstring(content);body=' '.join(' '.join(h.xpath('.//text()')).split());r['description_original']=body
@@ -61,6 +63,7 @@ def apply_detail(r,detail,url,observed):
     r['buyer_original'] = (_issuer(detail.get('nombOrganismo')) or _issuer(r.get('buyer_original'))
                            or (heading[0] if heading else None))
     raw=r['raw_payload'];raw.update(verified_detail=detail,detail_url=url,detail_checked_at=observed)
+    r['documents']=official_documents(content,r['tender_url'],'mx_sidof')
     raw['discovered_contest_ids']=sorted(set(re.findall(r'CFE-[A-Z0-9-]{10,}',body,re.I)))
     issue='Gazette publication is not proof of unchanged live procurement portal status; multiple contest dates are not merged into one deadline.'
     if issue not in raw['missing_fields']:raw['missing_fields'].append(issue)

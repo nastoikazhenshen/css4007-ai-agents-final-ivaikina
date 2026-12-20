@@ -12,7 +12,7 @@ import unicodedata
 from urllib.parse import urlsplit
 
 from agent.official_research import SourcePolicy
-from collectors.common.relevance import BIRD_PROTECTION, EXPLICIT_AERIAL_LINE, LINE_WORK, explicit_exclusion, norm as scope_norm, project_scope
+from collectors.common.relevance import BIRD_PROTECTION, EXPLICIT_AERIAL_LINE, LINE_WORK, assess, explicit_exclusion, norm as scope_norm, project_scope
 from integration.deadline_display import source_deadline_parts
 
 def norm(s):
@@ -66,6 +66,8 @@ def scope_match(title, description=None, *, planned=False):
             if not NEG.search(clause_text) and project_scope(clause_text):
                 return {'level':'adjacent','category':'grid_project','subject':subject}
     if OHL.search(text) or LINE.search(text) or GENERIC_GRID.search(text) or BIRD_PROTECTION.search(text):
+        return {'level':'review','category':'grid_project','subject':subject}
+    if assess(subject,description)['verdict'] in ('relevant','needs_documents'):
         return {'level':'review','category':'grid_project','subject':subject}
     return {'level':'review' if not subject or 'REF:' in subject else 'out_of_scope','category':None,'subject':subject}
 
@@ -204,6 +206,15 @@ def annotate_row(row, *, record=None, raw=None, now=None):
     now=now or datetime.now(timezone.utc)
     plan=row.get('record_type')=='planned_project'
     scope=scope_match(row.get('title_original'),row.get('description'),planned=plan)
+    if scope['level']=='out_of_scope' and not scope.get('explicit_exclusion'):
+        payload=(raw or {}).get('raw_payload') or {}
+        if (row.get('source_id')=='tr_tredas' and payload.get('scope_document_review_required')
+                and assess(row.get('title_original'),row.get('description'))['reason'].startswith('No contextual evidence')):
+            scope['level']='review'
+        elif record and record['assessment'].get('commercial_relevance')=='relevant':
+            from integration.commercial import confirmed_category_evidence
+            if confirmed_category_evidence(record):
+                scope.update(level='direct',category=next(iter(record['assessment'].get('project_categories') or []),None))
     row.update(commercial_scope=scope['level'],commercial_subject=scope['subject'],
                commercial_category=scope['category'])
     if reason := scope.get('explicit_exclusion'):
@@ -219,7 +230,7 @@ def annotate_row(row, *, record=None, raw=None, now=None):
     elif row.get('record_type')!='tender':
         status='scope_review';reason='Not a canonical source record'
     elif scope['level']=='out_of_scope':
-        status='scope_review';reason='No line procurement scope established by title; retained for recall review'
+        status='scope_review';reason='No matching line scope in the published notice; available in the full register'
     elif scope['level'] in ('direct','adjacent') and record and approved_capture(record,raw,now) and (
             (row.get('deadline_current_verified') and row.get('pipeline_bucket','').startswith('future_bid')) or
             published_submission(raw,row.get('source_id'),now)):

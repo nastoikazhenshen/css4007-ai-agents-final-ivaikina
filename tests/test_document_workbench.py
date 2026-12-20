@@ -53,6 +53,17 @@ def test_native_pdf_text_extraction_is_private_and_hash_bound(tmp_path):
     assert src.read_bytes()==original
 
 
+def test_missing_ocr_language_is_reported_even_when_tesseract_returns_fallback_text(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(w.shutil,'which',lambda _: '/usr/bin/tesseract')
+    monkeypatch.setattr(w.subprocess,'run',lambda *args,**kwargs: SimpleNamespace(
+        returncode=0,stdout=b'Partial text from the English model',
+        stderr=b"Failed loading language 'ind'"))
+    assert w._ocr(SimpleNamespace(tobytes=lambda _:b'PNG'),'ind+eng',10)==(
+        'Partial text from the English model','ocr_language_unavailable')
+
+
 def test_ocr_fills_textless_page_without_modifying_pdf(monkeypatch,tmp_path):
     src=pdf_file(tmp_path/"scan.pdf",[""])
     calls=[]

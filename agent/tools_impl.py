@@ -23,7 +23,8 @@ from .official_research import (
     SourcePolicy, OfficialReader, ResearchBlocked, visible_text, contact_evidence,
     parse_dates_with_evidence, classify_dates_with_evidence, official_anchors, attachment_links, STATUS_TERMINAL, PHONE,
 )
-from .notice_details import oece_attachments, world_bank_notice, world_bank_url
+from .notice_details import BRAZIL_ATTACHMENT_VERSION, brazil_attachments, nypa_notice, oece_attachments, world_bank_notice, world_bank_url
+from collectors.usa.nypa import public_detail_url as nypa_detail_url
 
 
 def _valid_https(url):
@@ -134,29 +135,48 @@ class TenderTools:
                         obj = world_bank_notice(self.reader, lookup, url)
                     except ResearchBlocked:
                         pass  # The visible public page may still carry the notice.
-                self._fetch_cache[url] = obj if obj is not None else self.reader.get(url)
+                if self.policy.source_id=='us_nypa' and url==self._direct_url():
+                    if endpoint:=nypa_detail_url(url,number):
+                        obj=nypa_notice(self.reader,endpoint,(self.tender.get('project') or {}).get('title'))
+                self._fetch_cache[url] = obj if obj is not None else self.reader.get(url, public_redirects=2)
                 self._fetch_cache[url]['checked_at']=datetime.now(timezone.utc).isoformat()
             return self._fetch_cache[url],None
         except ResearchBlocked as exc:return None,str(exc)
 
     def source_details(self, *, contact_fallback=False):
         url = self._direct_url()
+        number = (self.tender.get('procurement') or {}).get('tender_number')
+        brazil_documents = None
+        document_error = None
+        if self.reader and self.policy.source_id in ('br_pncp', 'br_compras'):
+            try:
+                brazil_documents = brazil_attachments(self.reader, url, number)
+            except ResearchBlocked as exc:
+                document_error = str(exc)
         obj, error = self._fetch(url)
         details = dict(obj.get('notice_details') or {}) if obj else {}
         details.setdefault('url', url)
         details.setdefault('contacts', [])
         details.setdefault('documents', [])
         details['error'] = error
+        if document_error:
+            details['documents_error'] = document_error
+        if brazil_documents is not None:
+            details['documents'] = brazil_documents
+        if brazil_documents is not None or document_error:
+            details['pncp_attachments_version'] = BRAZIL_ATTACHMENT_VERSION
         if not obj:
+            self._linked_docs = list(dict.fromkeys(self._linked_docs + [d['url'] for d in details['documents']]))
             return details
-        number = (self.tender.get('procurement') or {}).get('tender_number')
         if self.policy.source_id == 'pe_oece' and obj['content_type'] == 'application/json':
             details['documents'] = oece_attachments(obj, number, self.policy)
-        if obj['content'].startswith((b'%PDF', b'PK')):
+        from collectors.common.document_formats import document_hint, document_kind
+        hint=document_hint(obj.get('url') or url,obj['content_type'],obj.get('content_disposition',''))
+        if document_kind(obj['content'],hint) not in ('html','unsupported'):
             details['documents'] = [{'url': url, 'title': 'Official tender document', 'kind': 'tender_notice'}]
         if obj['content_type'] == 'text/html':
             documents, _ = self._discover_notice_media(obj['content'], url)
-            details['documents'] = [{'url': link, 'title': 'Official attachment', 'kind': 'other'} for link in documents]
+            details['documents'].extend({'url': link, 'title': 'Official attachment', 'kind': 'other'} for link in documents)
             contacts = contact_evidence(visible_text(obj['content'], 'text/html'), url, notice_specific=True)
             details['contacts'] = [{**lead, 'verified': False, 'evidence_location': 'Official procurement page'} for lead in contacts]
             if contact_fallback and not contacts and not any(c.get('verified') for c in self.tender.get('contacts') or []):

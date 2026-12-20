@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowDownToLine, ArrowLeft, ArrowRight, Bell, BookOpen, BriefcaseBusiness,
   CalendarClock, CheckCircle2, ChevronRight, CircleAlert, Clock3, Database, ExternalLink,
-  FileCheck2, FileText, Filter, Globe2, HardDriveDownload, History, LayoutDashboard,
-  ListChecks, Loader2, Play, Radar, RefreshCw, Settings2, ShieldCheck, Sparkles,
+  FileCheck2, FileText, Filter, Globe2, HardDriveDownload, Heart, History, LayoutDashboard,
+  ListChecks, Loader2, Play, Radar, RefreshCw, Settings2, ShieldCheck, Sparkles, Upload,
   X
 } from 'lucide-react'
 import {
@@ -18,8 +18,9 @@ type Detail = { result: RecordDetail; docs?: Documents;
   history?: {observations: Array<{revision:string;observed_at:string;error?:string}>;
     deadline_reviews: Array<{reviewed_at:string;outcome:Record<string,unknown>}>} }
 type Filters = { search:string; country:string; status:string; voltage:string; work:string;
-  date_from:string; date_to:string }
-const initialFilters: Filters = { search:'', country:'', status:'', voltage:'', work:'', date_from:'', date_to:'' }
+  date_from:string; date_to:string; relevance:string }
+const initialFilters: Filters = { search:'', country:'', status:'', voltage:'', work:'', date_from:'', date_to:'', relevance:'profile' }
+const SCOPE_LABEL:Record<string,string>={direct:'Профильная закупка',adjacent:'Смежная закупка',review:'Предмет требует проверки',out_of_scope:'Вне профиля'}
 const NAV: Array<{id:View; label:string; icon:typeof LayoutDashboard}> = [
   {id:'dashboard',label:'Обзор',icon:LayoutDashboard},
   {id:'tenders',label:'Тендеры',icon:ListChecks},
@@ -103,6 +104,7 @@ export default function App() {
   const [samScopeStart,setSamScopeStart] = useState(0)
   const [samScopeCount,setSamScopeCount] = useState(3)
   const [submitting,setSubmitting] = useState(false)
+  const uploadInput=useRef<HTMLInputElement>(null)
   const [budget,setBudget] = useState<{reserved_usd:number;estimated_standard_usd:number;remaining_reserved_budget_usd:number;stop_reason?:string}|null>(null)
   const [keys,setKeys] = useState<Record<string,boolean>>({})
   const [showOriginal,setShowOriginal]=useState(false)
@@ -128,7 +130,7 @@ export default function App() {
     let active=true
     const kind = view === 'plans' ? '/planned-projects' : view==='shortlist'?'/shortlist':view==='documents'?'/documents':'/tenders'
     setPageLoading(true)
-    api<Page>(kind + query({...filters,voltage:filters.voltage||undefined,page:pageNumber,page_size:25}))
+    api<Page>(kind + query({...filters,relevance:view==='tenders'?filters.relevance:undefined,voltage:filters.voltage||undefined,page:pageNumber,page_size:25}))
       .then(result=>{if(active){setPage(result);setError('');const last=Math.max(1,Math.ceil(result.total/result.page_size));if(pageNumber>last)setPageNumber(last)}})
       .catch(e=>{if(active){setError(e instanceof Error?e.message:'Ошибка реестра');setPageNumber(page?.page||1)}})
       .finally(()=>{if(active)setPageLoading(false)})
@@ -138,21 +140,31 @@ export default function App() {
   const updateFilter = (name:keyof Filters,value:string) => {
     setFilters(old=>({...old,[name]:value}));setPageNumber(1)
   }
-  const navigate = (next:View) => {
-    setView(next);setPage(null);setPageNumber(1);setFilters(initialFilters);closeDetail()
+  const navigate = (next:View,status='') => {
+    setView(next);setPage(null);setPageNumber(1);setFilters({...initialFilters,status});closeDetail()
   }
-  const [savingSelection,setSavingSelection]=useState(false)
+  const [savingSelection,setSavingSelection]=useState<Set<string>>(new Set())
   const updateOperator=async(row:RecordRow,shortlisted?:boolean)=>{
     const project=row.record_type==="planned_project"
     if(!["tender","planned_project"].includes(row.record_type))return
     const token=detailRequest.current
     try{
-      const state=await api<Pick<RecordRow,"viewed_at"|"shortlisted"|"card_attempted"|"card_paid_attempted">>('/records/'+encodeURIComponent(row.record_id)+'/operator-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({is_project:project,viewed:true,shortlisted})})
+      const state=await api<Pick<RecordRow,"viewed_at"|"shortlisted"|"card_attempted"|"card_paid_attempted">>('/records/'+encodeURIComponent(row.record_id)+'/operator-state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({is_project:project,viewed:shortlisted===undefined,shortlisted})})
       if(!state)return
       setPage(old=>old?{...old,items:old.items.filter(x=>!(view==="shortlist"&&x.record_id===row.record_id&&shortlisted===false)).map(x=>x.record_id===row.record_id?{...x,...state}:x)}:old)
       if(token===detailRequest.current)setSelected(old=>old&&old.result.row.record_id===row.record_id?{...old,result:{...old.result,row:{...old.result.row,...state}}}:old)
       if(shortlisted!==undefined)reload()
-    }catch{if(token===detailRequest.current)setDetailWarning("Не удалось сохранить отметку карточки.")}
+    }catch{
+      if(token===detailRequest.current)setDetailWarning("Не удалось сохранить отметку карточки.")
+      if(shortlisted!==undefined)setError("Не удалось сохранить отметку карточки.")
+    }
+  }
+  const toggleShortlist=async(row:RecordRow)=>{
+    setSavingSelection(old=>new Set(old).add(row.record_id))
+    try {await updateOperator(row,!row.shortlisted)}
+    finally {
+      setSavingSelection(old=>{const pending=new Set(old);pending.delete(row.record_id);return pending})
+    }
   }
   const openDetail = async (row:RecordRow) => {
     const token=++detailRequest.current
@@ -161,18 +173,18 @@ export default function App() {
     setDetailLoading(true);setDetailWarning('');setDocumentText(null);setChosenDoc('')
     const project=['planned_project','reported_plan','quarantine_plan'].includes(row.record_type)
     const base=(project?'/planned-projects/':'/tenders/')+encodeURIComponent(row.record_id)
+    if(!project){
+      void api<Documents>(base+'/documents').then(docs=>{
+        if(token===detailRequest.current)setSelected(old=>old?{...old,docs}:old)
+      }).catch(()=>{if(token===detailRequest.current)setDetailWarning('Документы пока недоступны; основные сведения сохранены.')})
+      void api<Detail['history']>(base+'/history').then(history=>{
+        if(token===detailRequest.current)setSelected(old=>old?{...old,history}:old)
+      }).catch(()=>{if(token===detailRequest.current)setDetailWarning('История пока недоступна; основные сведения сохранены.')})
+    }
     try {
       const result=await api<RecordDetail>(base)
       if(token!==detailRequest.current)return
-      setSelected({result});setError('');void updateOperator(result.row)
-      if(!project){
-        void api<Documents>(base+'/documents').then(docs=>{
-          if(token===detailRequest.current)setSelected(old=>old?{...old,docs}:old)
-        }).catch(()=>{if(token===detailRequest.current)setDetailWarning('Документы пока недоступны; основные сведения сохранены.')})
-        void api<Detail['history']>(base+'/history').then(history=>{
-          if(token===detailRequest.current)setSelected(old=>old?{...old,history}:old)
-        }).catch(()=>{if(token===detailRequest.current)setDetailWarning('История пока недоступна; основные сведения сохранены.')})
-      }
+      setSelected(old=>old?{...old,result}:old);setError('');void updateOperator(result.row)
     }catch(e){if(token===detailRequest.current)setDetailWarning('Не удалось загрузить дополнительные сведения.')}
     finally{if(token===detailRequest.current)setDetailLoading(false)}
   }
@@ -186,7 +198,7 @@ export default function App() {
       if(request===documentRequest.current&&card===detailRequest.current)setDocumentText(text)
     }catch(e){if(request===documentRequest.current&&card===detailRequest.current)setError(e instanceof Error?e.message:'Текст пока не готов')}
   }
-  const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,refreshCard=false,target:Language=language,collection?:'manual'|{country:string; lookbackDays:number|null}) => {
+  const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,refreshCard=false,target:Language|'both'=language,collection?:'manual'|{country:string; lookbackDays:number|null}) => {
     const paid=action==='research_paid'||action==='translate_document_paid'||action==='card_paid'
     if(paid&&!window.confirm(t('Разрешить платный OpenAI для этой операции? Общий отдельный локальный лимит — $1 на анализ и перевод, без сброса.')))return
     const country=typeof collection==='object'?collection.country:undefined
@@ -204,24 +216,53 @@ export default function App() {
     }catch(e){setError(e instanceof Error?e.message:'Не удалось запустить задачу')}
     finally{setSubmitting(false)}
   }
+  const uploadDocument = async (recordId:string,file:File) => {
+    if(file.size>20_000_000){setError(t('Размер файла превышает 20 МБ.'));return}
+    const card=detailRequest.current
+    setSubmitting(true)
+    setError('')
+    try {
+      const job=await api<Job>('/tenders/'+encodeURIComponent(recordId)+'/documents/upload'+query({filename:file.name}),
+        {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file})
+      setJobs(old=>[job,...old])
+      reload()
+    }catch(e){if(card===detailRequest.current)setError(e instanceof Error?e.message:t('Не удалось загрузить файл.'))}
+    finally{setSubmitting(false)}
+  }
   const jobActive=jobs.some(j=>j.status==='queued'||j.status==='running')
   useEffect(()=>{if(!jobActive)return;const timer=window.setInterval(reload,5000);return ()=>window.clearInterval(timer)},[jobActive,reload])
   const selectedId=selected?.result.row.record_id
   const selectedRevision=selected?.result.revision_hash
   const autoPrepare=selected?.docs?.auto_prepare
   const automaticChecks=useRef(new Set<string>())
+  const automaticTranslations=useRef(new Set<string>())
+  const preparedDocs=selected?.docs?.local_prepared
+  const freeTranslation=keys.OPENROUTER_API_KEY===true
+  const selectedScope=selected?.result.row.commercial_scope
+  const paidTranslation=!!keys.OPENAI_API_KEY&&!!budget&&!budget.stop_reason&&budget.remaining_reserved_budget_usd>0
   useEffect(()=>{
-    if(!autoPrepare||!selectedId||jobActive||submitting)return
+    if(!selectedId||detailLoading||jobActive||submitting)return
     const key=selectedId+':'+(selectedRevision||'')
-    if(automaticChecks.current.has(key))return
-    automaticChecks.current.add(key)
-    void startJob('prepare_document',selectedId)
-  },[autoPrepare,selectedId,selectedRevision,jobActive,submitting])
+    if(autoPrepare&&!automaticChecks.current.has(key)){
+      automaticChecks.current.add(key)
+      void startJob('prepare_document',selectedId)
+      return
+    }
+    if(!freeTranslation)return
+    const document=preparedDocs?.find(d=>d.has_extracted_text&&(d.uploaded_filename||selectedScope!=='out_of_scope')&&
+      (d.translation_status!=='completed_unverified'||d.translation_status_en!=='completed_unverified')&&
+      !automaticTranslations.current.has(key+':'+d.sha256))
+    if(!document)return
+    automaticTranslations.current.add(key+':'+document.sha256)
+    void startJob('translate_document_free',selectedId,document.sha256,false,false,'both')
+  },[autoPrepare,selectedId,selectedRevision,detailLoading,jobActive,submitting,preparedDocs,freeTranslation,selectedScope])
   const lastCardJob=jobs.find(j=>j.record_id===selectedId&&(!j.revision_hash||j.revision_hash===selectedRevision)&&
-    ["card_free","card_paid","prepare_document","translate_document_paid"].includes(j.action))
+    ["card_free","card_paid","prepare_document","prepare_upload","translate_document_free","translate_document_paid"].includes(j.action))
   const cardRunning=!!lastCardJob&&['queued','running'].includes(lastCardJob.status)
   const progress=lastCardJob?.document_progress
-  const ocrLabel=progress?.state==='ocr'?(language==='en'?`OCR: page ${progress.page||1} of ${progress.pages_total||'?'}`:`OCR: распознавание страницы ${progress.page||1} из ${progress.pages_total||'?'}`):progress?.state==='extracting'?(language==='en'?`Extracting PDF text${progress.page?' · page '+progress.page:''}`:`Извлечение текста PDF${progress.page?' · страница '+progress.page:''}`):progress?.state==='cached'?'Текст PDF уже сохранён':progress?.state==='translating'?(progress.target?(language==='en'?'Translating to '+progress.target.toUpperCase():'Перевод на '+progress.target.toUpperCase()):t('Перевод документа на русский'))+(progress.ocr_pages?t(' · OCR обработал ')+progress.ocr_pages+t(' стр.'):t(' · OCR не потребовался')):progress?.state==='complete'?'Документы обработаны':progress?.state==='partial'?'Документы обработаны частично':progress?.state==='unavailable'?'Документ недоступен для обработки':progress?.state==='none'?'Документы не найдены':cardRunning?'Документы ожидают обработки':''
+  const officialDocuments=selected?.docs?.official_documents||[]
+  const downloadFailed=officialDocuments.some(document=>document.download_error)
+  const ocrLabel=progress?.state==='ocr'?(language==='en'?`OCR: page ${progress.page||1} of ${progress.pages_total||'?'}`:`OCR: распознавание страницы ${progress.page||1} из ${progress.pages_total||'?'}`):progress?.state==='extracting'?(language==='en'?`Extracting PDF text${progress.page?' · page '+progress.page:''}`:`Извлечение текста PDF${progress.page?' · страница '+progress.page:''}`):progress?.state==='cached'?'Текст PDF уже сохранён':progress?.state==='translating'?(progress.target?(language==='en'?'Translating to '+progress.target.toUpperCase():'Перевод на '+progress.target.toUpperCase()):t('Перевод документа на русский'))+(progress.ocr_pages?t(' · OCR обработал ')+progress.ocr_pages+t(' стр.'):t(' · OCR не потребовался')):progress?.state==='downloading'?'Скачиваем вложения':progress?.state==='complete'?'Документы обработаны':progress?.state==='partial'?'Документы обработаны частично':cardRunning?'Документы ожидают обработки':officialDocuments.length&&!preparedDocs?.length&&(downloadFailed||['none','unavailable'].includes(progress?.state||''))?'Вложения найдены. Не удалось скачать файлы.':progress?.state==='unavailable'?'Документ недоступен для обработки':progress?.state==='none'&&!officialDocuments.length?'Документы не найдены':''
   // Refresh the stored card during processing, not only at the final job state.
   useEffect(()=>{
     if(!selectedId||!cardRunning)return
@@ -251,7 +292,9 @@ export default function App() {
   useEffect(()=>{
     if(!selected||!lastCardJob||["queued","running"].includes(lastCardJob.status)||loadedJob.current===lastCardJob.id)return
     loadedJob.current=lastCardJob.id
-    setCardNotice(lastCardJob.status==="success"?"Обработка завершена.":lastCardJob.status==="partial"?"Часть сведений не удалось подтвердить. Доступные результаты сохранены.":"Обработка не завершена. Исходные сведения сохранены.")
+    setCardNotice(lastCardJob.action==='prepare_upload'&&lastCardJob.message
+      ? lastCardJob.message
+      : lastCardJob.status==="success"?"Обработка завершена.":lastCardJob.status==="partial"?"Часть сведений не удалось подтвердить. Доступные результаты сохранены.":"Обработка не завершена. Исходные сведения сохранены.")
     const r=selected.result.row
     const project=r.record_type==="planned_project"
     const base=(project?"/planned-projects/":"/tenders/")+encodeURIComponent(r.record_id)
@@ -272,14 +315,21 @@ export default function App() {
           <th>{t("Проект / предмет закупки")}</th><th>{t("Страна")}</th><th>{t("Источник")}</th>
           <th>{_isPlan?t('Этап'):t('Срок подачи / этап')}</th><th>{t("Статус")}</th><th>{t("Контакты")}</th><th></th>
         </tr></thead><tbody>{rows.map(row=><tr key={row.record_id} className={row.deadline_display_elapsed?'deadline-elapsed':row.viewed_at?'row-viewed':undefined}>
-          <td className="title-cell"><button className="link-title" onClick={()=>openDetail(row)}>
+          <td className="title-cell">
+            {row.record_type==='tender'&&<button className="shortlist-heart" type="button" aria-pressed={!!row.shortlisted}
+              aria-label={t(row.shortlisted?'Убрать из отобранных':'Добавить в отобранные')}
+              title={t(row.shortlisted?'Убрать из отобранных':'Добавить в отобранные')}
+              disabled={savingSelection.has(row.record_id)} onClick={()=>void toggleShortlist(row)}>
+                <Heart size={15} fill={row.shortlisted?'currentColor':'none'} aria-hidden="true"/>
+            </button>}
+            <button className="link-title" onClick={()=>openDetail(row)}>
             {displayCard(row,language)?.title_ru||row.title_original||t('Без названия')}</button><div className="tiny">{displayCard(row,language)?.summary_ru?.slice(0,110)|| (row.commercial_subject&&row.commercial_subject!==row.title_original?row.commercial_subject:row.buyer||row.description?.slice(0,75)||t('Заказчик не указан'))}</div></td>
           <td>{t(COUNTRIES[row.country||'']||row.country||'—')}</td>
           <td><span className="pill">{row.source_id||'—'}</span></td>
           <td className="numeric">{['planned_project','reported_plan','quarantine_plan'].includes(row.record_type) ? (row.planned_completion_text||t('Закупка не объявлена')) : date(row.deadline_display_date||row.bid_deadline)}{row.record_type==='tender'&&row.deadline_display_time&&<div className="tiny">{row.deadline_display_time} {row.deadline_display_timezone||t('зона не указана')}</div>}
             {row.deadline_display_elapsed&&<div className="pill red">{t('Срок прошёл')}</div>}
             {row.deadline_display_status==='document_date_current_unverified'&&<div className="tiny">{t('Дата из документа · актуальность не подтверждена')}</div>}</td>
-          <td>{tag(row.sales_status||row.pipeline_bucket,row.central_decision)}{row.shortlisted&&<div className="tiny">{t("Отобрана")}</div>}{row.viewed_at&&<div className="tiny">{t("Просмотрена")}</div>}</td>
+          <td>{tag(row.sales_status||row.pipeline_bucket,row.central_decision)}{row.commercial_scope&&SCOPE_LABEL[row.commercial_scope]&&<div className="tiny">{t(SCOPE_LABEL[row.commercial_scope])}</div>}{row.shortlisted&&<div className="tiny">{t("Выбрана вручную")}</div>}{row.viewed_at&&<div className="tiny">{t("Просмотрена")}</div>}</td>
           <td>{row.contact_verified?<span className="pill green"><CheckCircle2 size={12}/> {t("Проверен")}</span>
             :<span className="quiet">{t("Не подтверждён")}</span>}</td>
           <td><button className="btn small" title={t("Открыть карточку")} onClick={()=>openDetail(row)}><ChevronRight size={14}/></button></td>
@@ -293,7 +343,11 @@ export default function App() {
       {Object.entries(COUNTRIES).map(([code,name])=><option key={code} value={code}>{t(name)}</option>)}</select></label>
     <label className="field"><span>{t("СТАТУС")}</span><select aria-label={t("Статус")} value={filters.status}
       onChange={e=>updateFilter('status',e.target.value)}><option value="">{t("Все статусы")}</option>
-      {Object.entries(STATUS).map(([code,label])=><option key={code} value={code}>{t(label)}</option>)}</select></label>
+      {Object.entries(STATUS).map(([code,label])=><option key={code} value={code}>{t(view==='tenders'&&code==='active'?'Active · подтверждённые и выбранные':label)}</option>)}</select></label>
+    {view==='tenders'&&<label className="field"><span>{t('Релевантность')}</span><select aria-label={t('Релевантность')} value={filters.relevance}
+      onChange={e=>updateFilter('relevance',e.target.value)}>
+      <option value="profile">{t('По профилю и на проверку')}</option><option value="all">{t('Все закупки')}</option>
+      <option value="out_of_scope">{t('Вне профиля')}</option></select></label>}
     <label className="field"><span>{t("НАПРЯЖЕНИЕ, кВ")}</span><input type="number" min={1} max={1000} placeholder={t("Напр. 220")}
       value={filters.voltage} onChange={e=>updateFilter('voltage',e.target.value)}/></label>
     <label className="field"><span>{t("ТИП РАБОТ")}</span><select value={filters.work} onChange={e=>updateFilter('work',e.target.value)}>
@@ -350,7 +404,11 @@ export default function App() {
           <div className="stats">
             <Stat label={t("Найденные тендеры")} value={summary?.tenders??'—'} note={t("Все статусы в SQLite")} icon={ListChecks}/>
             <Stat label={t("Будущие проекты")} value={summary?.planned_projects??'—'} note={t("Отдельная категория, не Active")} icon={BriefcaseBusiness} tone="blue"/>
-            <Stat label={t("Подтверждённые Active")} value={summary?.active??'—'} note={t("Решение центрального валидатора")} icon={CheckCircle2}/>
+            <div className="stat-link">
+              <Stat label="Active" value={summary?.active_worklist??summary?.active??'—'}
+                note="Подтверждённые и выбранные вручную" icon={CheckCircle2}/>
+              <button type="button" aria-label="Active" onClick={()=>navigate('tenders','active')}/>
+            </div>
             <Stat label={t("Ожидают проверки")} value={summary?.pending??'—'} note={t("Предмет закупки, сроки и источник; контакт необязателен")} icon={Clock3} tone="amber"/>
           </div>
           <div className="dashboard-grid">
@@ -479,7 +537,7 @@ export default function App() {
           <div className="panel" style={{marginBottom:20}}><div className="panel-title"><h2>{t("Задачи интерфейса")}</h2>
             <button className="btn small" onClick={reload}><RefreshCw size={13}/> {t("Обновить")}</button></div>
             <div className="run-list">{jobs.length?jobs.map(j=><div className="run-item" key={j.id}>
-              <div><strong>{j.action==='collect'?t('Сбор тендеров'):j.action==='prepare_document'?t('Проверка сроков и документов'):j.action==='translate_document_paid'?t('Перевод документа'):j.action==='research_paid'?'OpenAI Orchestrator':j.action==='research_free'?'OpenRouter Orchestrator':t('Локальные AI Tools')} · {(j.countries||[]).join(', ')||t('исследование')}</strong>
+              <div><strong>{j.action==='collect'?t('Сбор тендеров'):j.action==='prepare_document'?t('Проверка сроков и документов'):j.action.startsWith('translate_document_')?t('Перевод документа'):j.action==='research_paid'?'OpenAI Orchestrator':j.action==='research_free'?'OpenRouter Orchestrator':t('Локальные AI Tools')} · {(j.countries||[]).join(', ')||t('исследование')}</strong>
                 <p>{date(j.created_at)} · #{j.id.slice(0,9)} {j.message&&'· '+t(j.message)}</p></div>
               {tag(j.status)}</div>):<Placeholder heading={t("Нет локальных задач")} description={t("Запуски из интерфейса появятся здесь.")}/>}</div>
           </div>
@@ -518,7 +576,7 @@ export default function App() {
               {selected.result.row.record_type==='tender'&&<button className="btn primary small" disabled={jobActive||submitting}
                 onClick={()=>void startJob('prepare_document',selected.result.row.record_id)}>
                 <RefreshCw size={14}/> {t("Проверить сроки и документы")}</button>}
-              {['tender','planned_project'].includes(selected.result.row.record_type)&&<><button className="btn small" disabled={jobActive||submitting||!keys.OPENAI_API_KEY||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0} onClick={()=>{const r=selected.result.row;setCardNotice(t('Обновляем сведения…'));void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',true)}}><RefreshCw size={14}/> {t("Анализ с AI")}</button><button className="btn small" disabled={savingSelection} onClick={()=>{setSavingSelection(true);void updateOperator(selected.result.row,!selected.result.row.shortlisted).finally(()=>setSavingSelection(false))}}>{selected.result.row.shortlisted?t('Убрать из отобранных'):t('Добавить в отобранные')}</button></>}</div>
+              {['tender','planned_project'].includes(selected.result.row.record_type)&&<><button className="btn small" disabled={jobActive||submitting||!keys.OPENAI_API_KEY||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0} onClick={()=>{const r=selected.result.row;setCardNotice(t('Обновляем сведения…'));void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',true)}}><RefreshCw size={14}/> {t("Анализ с AI")}</button><button className="btn small" disabled={savingSelection.has(selected.result.row.record_id)} aria-pressed={!!selected.result.row.shortlisted} onClick={()=>void toggleShortlist(selected.result.row)}><Heart size={14} fill={selected.result.row.shortlisted?'currentColor':'none'} aria-hidden="true"/>{selected.result.row.shortlisted?t('Убрать из отобранных'):t('Добавить в отобранные')}</button></>}</div>
             {!selectedDisplay&&<p className="quiet">{t("Русский перевод пока недоступен. Оригинал можно посмотреть отдельно.")}</p>}
             {!showOriginal&&selectedDisplay&&<><h3>{t("AI-резюме")}</h3><p>{selectedDisplay.summary_ru}</p><h3>{t("Коммерческая релевантность")}</h3><p>{selectedDisplay.relevance_ru}</p><p className="quiet">{t("Машинный перевод и резюме; не подтверждают сроки или Active.")}</p></>}
             <div className="detail-meta">
@@ -544,7 +602,9 @@ export default function App() {
             {selected.result.row.sales_reason&&showOriginal&&<div className="note">{selected.result.row.sales_reason}</div>}
             {!showOriginal&&selectedDisplay?.technical_analysis&&<div className="detail-section"><h3>{t("Технический анализ документов")}</h3>
               <p className="quiet">{t("Прочитано страниц:")} {selectedDisplay.technical_analysis.coverage.pages_readable} {t("из")} {selectedDisplay.technical_analysis.coverage.pages_total}{t(". Проанализировано фрагментов:")} {selectedDisplay.technical_analysis.coverage.passages_analyzed}. {selectedDisplay.technical_analysis.coverage.limited_coverage?t('Анализ ограничен выбранными фрагментами.'):''}</p>
-              {selectedDisplay.technical_analysis.findings.map((f,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения')} as Record<string,string>)[f.category]||t('Требование')}</strong><p>{f.value_ru}</p><details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p><a href={f.url} target="_blank" rel="noreferrer">{t("Оригинальный документ")}</a></details></div></div>)}
+              {selectedDisplay.technical_analysis.findings.map((f,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения')} as Record<string,string>)[f.category]||t('Требование')}</strong><p>{f.value_ru}</p><details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p>
+                {f.manual_upload&&f.sha256?<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+f.sha256+'/original'} download>{t('Загружено вручную')} · {t('Скачать оригинал')}</a>:
+                  f.url&&<a href={f.url} target="_blank" rel="noreferrer">{t("Оригинальный документ")}</a>}</details></div></div>)}
               {!selectedDisplay.technical_analysis.findings.length&&<p className="quiet">{t("Подтверждённые цитатами технические сведения пока не найдены.")}</p>}
               <p className="quiet">{t("Интерпретация AI требует проверки; каталог продукции не подключён.")}</p></div>}
             {selected.result.row.record_type==="tender"&&<div className="note">{selected.result.row.deadline_current_verified?t("Актуальный срок подачи подтверждён."):selected.result.row.bid_deadline||selected.result.row.deadline_display_date||selected.docs?.document_schedule?.candidate?t("Дата подачи найдена; возможные последующие изменения не подтверждены."):selected.result.row.deadline_last_review_at?t("Не удалось подтвердить срок подачи."):t("Актуальность срока ещё не проверена.")}</div>}
@@ -568,16 +628,37 @@ export default function App() {
             :<p className="quiet">{t("Рабочий контакт закупки пока не найден.")}</p>}
           </div>
           <div className="detail-section"><h3>{t("Документы и перевод")}</h3>
+            {selected.result.row.record_type==='tender'&&<>
+              <input ref={uploadInput} type="file" hidden aria-label={t('Загрузить файл')}
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,.png,.jpg,.jpeg,.webp"
+                onChange={event=>{
+                  const file=event.currentTarget.files?.[0]
+                  event.currentTarget.value=''
+                  if(file)void uploadDocument(selected.result.row.record_id,file)
+                }}/>
+              <button className="btn small" disabled={jobActive||submitting}
+                onClick={()=>uploadInput.current?.click()}><Upload size={14}/> {t('Загрузить файл')}</button>
+              <p className="quiet">{t('PDF, Word, Excel, ZIP или изображение до 20 МБ.')}</p>
+            </>}
             {ocrLabel&&<div className="note" role="status">{t(ocrLabel)}</div>}
             {['access_restricted','robots_disallow_or_unavailable'].includes(selected.result.source_details?.error||'')&&
               <p className="quiet">{t('Официальный сайт ограничил автоматический доступ. Откройте закупку на сайте источника.')}</p>}
-            {(selected.docs?.official_documents||[]).map((d,i)=><div className="doc-row" key={i}>
+            {selected.result.source_details?.documents_error&&
+              <p className="quiet">{t('Не удалось получить список вложений из PNCP.')} {selected.result.source_details.documents_error}</p>}
+            {officialDocuments.map((d,i)=><div className="doc-row" key={i}>
               <FileText size={19} color="#078c81"/><div className="grow">
                 <div className="meta-value">{d.title||t('Документ')} · {d.kind||'other'}</div>
                 {d.url?<a href={d.url} target="_blank" rel="noreferrer">{t("Открыть оригинал на сайте")} <ExternalLink size={12}/></a>:
-                <span className="quiet">{t("Ссылка не подтверждена")}</span>}</div></div>)}
+                <span className="quiet">{t("Ссылка не подтверждена")}</span>}
+                {d.download_error&&<div className="quiet">{t(({
+                  access_restricted:'Сайт ограничил доступ к файлу.',
+                  robots_disallow_or_unavailable:'Не удалось проверить правила доступа сайта.',
+                  attachment_page_without_file:'Сайт вернул страницу вместо файла.',
+                  http_503:'Сайт временно недоступен.',
+                } as Record<string,string>)[d.download_error]||'Не удалось скачать вложение.')}</div>}</div></div>)}
             {(selected.docs?.local_prepared||[]).map(d=><div key={d.sha256}>
               <div className="doc-row"><FileCheck2 size={19} color="#078c81"/><div className="grow">
+                {d.uploaded_filename&&<div className="meta-value">{d.uploaded_filename} · {t('Загружено вручную')}</div>}
                 <div className="meta-value">{(language==="en"?"Local ":"Локальный ")+(d.format||"pdf").toUpperCase()} · {d.pages||0} {d.format&&d.format!=="pdf"?(language==="en"?"sections ·":"разделов ·"):t("стр. ·")} {d.languages||t('язык не указан')}</div>
                 <span className="quiet">{d.extraction_complete?t('Текст извлечён'):t('Извлечение текста не завершено')}{!d.extraction_complete&&d.pages_processed!==undefined?` (${d.pages_processed}/${d.pages})`:''} · {d.ocr_pages?`OCR ${d.ocr_pages_complete||0}/${d.ocr_pages}`:d.ocr_pages===0?t('OCR не требовался'):t('Метод не указан')} · {(language==='en'?d.translation_status_en:d.translation_status)==='completed_unverified'?t('Перевод готов'):(language==='en'?d.translation_en:d.translation_ru)?t('Перевод частичный'):t('Перевод не готов')}</span>
                 {d.source_url&&<div className="tiny"><a href={d.source_url} target="_blank" rel="noreferrer">{t('Официальный документ')}</a></div>}</div>
@@ -592,18 +673,20 @@ export default function App() {
                 </div>
                 {documentLanguage!=='original'&&d.has_extracted_text!==false&&
                   (documentLanguage==='en'?d.translation_status_en:d.translation_status)!=='completed_unverified'&&
-                  <button className="btn small" disabled={submitting||jobActive||!keys.OPENAI_API_KEY||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0}
-                    onClick={()=>void startJob('translate_document_paid',selected.result.row.record_id,d.sha256,false,false,documentLanguage)}>
-                    {t((documentLanguage==='en'?d.translation_en:d.translation_ru)?'Продолжить перевод':'Подготовить перевод')}</button>}
+                  <>{freeTranslation||paidTranslation?
+                    <button className="btn small" disabled={submitting||jobActive}
+                      onClick={()=>void startJob(freeTranslation?'translate_document_free':'translate_document_paid',selected.result.row.record_id,d.sha256,false,false,documentLanguage)}>
+                      {t((documentLanguage==='en'?d.translation_en:d.translation_ru)?'Продолжить перевод':'Подготовить перевод')}</button>:
+                    <p className="quiet">{t('Для перевода нужен настроенный OpenRouter или доступный лимит OpenAI.')}</p>}</>}
                 {d.has_extracted_text===false&&<p className="quiet">{t('Текст не извлечён. Откройте оригинал или повторите проверку документов.')}</p>}
                 {d.issues?.some(issue=>issue.reason==='antiword_not_installed')&&
                   <p className="quiet">{t('Для старых файлов DOC нужен antiword.')}</p>}
-                {d.issues?.some(issue=>issue.reason==='ocr_unavailable'||issue.reason==='ocr_failed_or_language_unavailable'||issue.reason==='tesseract_not_installed')&&
+                {d.issues?.some(issue=>['ocr_unavailable','ocr_failed_or_language_unavailable','ocr_language_unavailable','tesseract_not_installed'].includes(issue.reason||''))&&
                   <p className="quiet">{t('Проверьте Tesseract и установленные языки OCR.')} {d.languages}</p>}
                 <div className="note">{t("Машинный перевод не является источником официальных фактов. Сверяйте с PDF.")}</div>
                 <div className="reader">{documentLanguage==='original'&&(!d.format||d.format==='pdf')&&<iframe title={t("Оригинальный документ")}
                   src={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+d.sha256+'/original'} />}
-                  {documentLanguage==='original'&&d.format&&d.format!=='pdf'&&<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+d.sha256+'/original'} download>{language==='en'?'Download original file':'Скачать оригинал'}</a>}
+                  {documentLanguage==='original'&&(d.uploaded_filename||d.format&&d.format!=='pdf')&&<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+d.sha256+'/original'} download={d.uploaded_filename||true}>{t('Скачать оригинал')}</a>}
                   <div className="reader-text">{documentText?documentText.data.pages.map((p,i)=>
                     <div key={i}><h4>{p.locator||t("Страница")+" "+p.page} · {p.status||p.method||t('текст')}</h4>
                       {documentLanguage!=='original'&&!p.translation&&p.original&&<span className="quiet">{t('Исходный текст')}</span>}

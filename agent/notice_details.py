@@ -3,10 +3,54 @@ import json
 import re
 from urllib.parse import urlencode, urlsplit
 
+from collectors.brazil.pncp import document_entries
+from collectors.common.runtime import SourceError
 from collectors.common.world_bank import API
 from collectors.peru.oece import attachments
+from collectors.usa.nypa import public_documents as nypa_public_documents
 
 from .official_research import EMAIL, ResearchBlocked, attachment_links, visible_text
+
+BRAZIL_ATTACHMENT_VERSION = 1
+DOCUMENT_DISCOVERY_VERSION = 3
+
+
+def saved_notice_details(research, source_revision):
+    return next((item['facts'] for item in reversed(research)
+                 if item.get('tool') == 'official_notice_details'
+                 and (item.get('facts') or {}).get('source_revision') == source_revision), {})
+
+
+def nypa_notice(reader, endpoint, title):
+    result=reader.get(endpoint)
+    try:
+        detail=json.loads(result['content'])
+    except (TypeError, ValueError):
+        raise ResearchBlocked('invalid_nypa_response') from None
+    if not title or not isinstance(detail,dict) or detail.get('rfqName')!=title:
+        raise ResearchBlocked('nypa_notice_identity_unconfirmed')
+    result['notice_details']={
+        'url':endpoint,'text':detail.get('abstract'),'buyer':'New York Power Authority',
+        'documents': nypa_public_documents(detail,reader.policy),
+    }
+    return result
+
+
+def brazil_attachments(reader, source_url, tender_number):
+    """Open the official PNCP attachment index for the same verified purchase ID."""
+    from integration.pncp_temporal import BASE, identity
+
+    url = source_url or ''
+    if match := re.fullmatch(r'https://pncp\.gov\.br/app/editais/(\d{14})/(\d{4})/(\d+)', url):
+        url = BASE + f'{match[1]}/compras/{match[2]}/{match[3]}'
+    if not (key := identity(tender_number, url)):
+        raise ResearchBlocked('pncp_identity_unverified')
+    endpoint = key[3] + '/arquivos'
+    try:
+        items = document_entries(json.loads(reader.get(endpoint)['content']), endpoint)
+    except (TypeError, ValueError, SourceError):
+        raise ResearchBlocked('pncp_attachment_index_invalid') from None
+    return [item for item in items if reader.policy.permitted(item['url'])]
 
 
 def world_bank_url(source_id, url, tender_number):

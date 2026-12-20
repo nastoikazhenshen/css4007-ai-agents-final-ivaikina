@@ -167,6 +167,92 @@ test('opening a notice with new attachments starts a free check once and links t
   expect(confirm).not.toHaveBeenCalled()
 })
 
+test('a saved attachment download failure keeps the official link and explains the result', async()=>{
+  const row={record_id:'tender_seace',record_type:'tender',title_original:'SEACE transmission procurement',country:'PE'}
+  const url='https://prod1.seace.gob.pe/SeaceWeb-PRO/SdescargarArchivoAlfresco?fileCode=sample'
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(path:string)=>{
+    const result=path.endsWith('/documents')?{official_documents:[
+        {title:'Bases Administrativas',url,kind:'other',download_error:'access_restricted'},
+      ],local_prepared:[],auto_prepare:false}:
+      path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
+      path.endsWith('/tenders/tender_seace')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
+      path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  expect(await screen.findByText('Вложения найдены. Не удалось скачать файлы.')).toBeTruthy()
+  expect(screen.getByText('Сайт ограничил доступ к файлу.')).toBeTruthy()
+  expect(screen.getByRole('link',{name:'Открыть оригинал на сайте'}).getAttribute('href')).toBe(url)
+  expect(screen.queryByText('Документы не найдены')).toBeNull()
+})
+
+test('attaching a file sends its bytes to the tender card and shows its manual provenance', async()=>{
+  const row={record_id:'tender_upload',record_type:'tender',title_original:'Transmission line procurement',country:'PE'}
+  const doc={sha256:'a'.repeat(64),format:'pdf',pages:1,uploaded_filename:'Bases.pdf',has_extracted_text:true,extraction_complete:true}
+  const job={id:'upload-job',action:'prepare_upload',record_id:row.record_id,revision_hash:'rev1',countries:[],status:'success'}
+  const file=new File(['%PDF-sample'],'Bases.pdf',{type:'application/pdf'})
+  let sent=false
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(path:string,init?:RequestInit)=>{
+    if(path.includes('/documents/upload?')){
+      expect(path).toBe('/api/v1/tenders/tender_upload/documents/upload?filename=Bases.pdf')
+      expect(init).toMatchObject({method:'POST',headers:{'Content-Type':'application/octet-stream'}})
+      expect(init?.body).toBe(file)
+      sent=true
+      return {ok:true,json:async()=>job}
+    }
+    const result=path.endsWith('/documents')?{official_documents:[],local_prepared:sent?[doc]:[],auto_prepare:false}:
+      path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
+      path.endsWith('/tenders/tender_upload')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
+      path.includes('/jobs')?(sent?[job]:[]):path.includes('/runs')?[]:path.includes('/health')?{database_exists:true}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  expect(await screen.findByRole('button',{name:'Загрузить файл'})).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Загрузить файл'),{target:{files:[file]}})
+  expect(await screen.findByText('Bases.pdf · Загружено вручную')).toBeTruthy()
+})
+
+test('the table heart puts a tender in Active without opening a card or starting AI', async()=>{
+  const row={record_id:'tender_heart',record_type:'tender',title_original:'Transmission upgrade',country:'PE'}
+  let shortlisted=false
+  let cardRequests=0
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(path:string,init?:RequestInit)=>{
+    if(path.endsWith('/operator-state')){
+      const body=JSON.parse(String(init?.body))
+      expect(body.viewed).toBe(false)
+      shortlisted=body.shortlisted
+      return {ok:true,json:async()=>({shortlisted})}
+    }
+    if(path.endsWith('/tenders/tender_heart')||init?.method==='POST')cardRequests++
+    const items=path.includes('status=active')&&!shortlisted?[]:[{...row,shortlisted}]
+    const result=path.includes('/tenders?')?{page:1,page_size:25,total:items.length,items}:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?{...summary,active_worklist:Number(shortlisted)}:
+      path.includes('/jobs')||path.includes('/runs')?[]:path.includes('/health')?{database_exists:true}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Добавить в отобранные'}))
+  expect((await screen.findByRole('button',{name:'Убрать из отобранных'})).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.change(screen.getByRole('combobox',{name:'Статус'}),{target:{value:'active'}})
+  await waitFor(()=>expect(fetcher.mock.calls.some(([url])=>url.includes('status=active'))).toBe(true))
+  expect(await screen.findByText('Выбрана вручную')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:'Убрать из отобранных'}))
+  await waitFor(()=>expect(screen.queryByRole('button',{name:row.title_original})).toBeNull())
+  expect(cardRequests).toBe(0)
+})
+
 test('reopening an attempted card does not post another AI job and refresh is explicit',async()=>{
   const row={record_id:'tender_reviewed',record_type:'tender',title_original:'Reviewed tender',country:'BR',card_attempted:true,card_paid_attempted:true,viewed_at:'2026-12-16',presentation_ru:{title_ru:'Проверенная закупка',description_ru:'Описание',summary_ru:'Резюме',relevance_ru:'Требуется проверка'}}
   const posts:Record<string,unknown>[]=[]
@@ -189,6 +275,39 @@ test('reopening an attempted card does not post another AI job and refresh is ex
   fireEvent.click(screen.getByRole('button',{name:'Анализ с AI'}))
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0].refresh_card).toBe(true)
+})
+
+test('opening an older Turkish card resumes both document translations with the free provider', async()=>{
+  const row={record_id:'tender_tr',record_type:'tender',title_original:'TREDAŞ teknik şartname',country:'TR',commercial_scope:'review'}
+  const sha='e'.repeat(64)
+  const posts:Record<string,unknown>[]=[]
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(url:string,init?:RequestInit)=>{
+    const path=String(url)
+    if(path.endsWith('/jobs')&&init?.method==='POST'){
+      posts.push(JSON.parse(String(init.body)))
+      return {ok:true,json:async()=>({id:'free-translation',action:'translate_document_free',record_id:row.record_id,status:'queued',countries:[]})}
+    }
+    const result=path.endsWith('/documents')?{official_documents:[],auto_prepare:false,local_prepared:[
+      {sha256:sha,format:'pdf',pages:7,has_extracted_text:true,extraction_complete:true,translation_ru:true,translation_en:true,
+        translation_status:'partial_unverified',translation_status_en:'partial_unverified',ocr_pages:7}]}:
+      path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
+      path.endsWith('/tenders/tender_tr')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
+      path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true,keys_configured:{OPENROUTER_API_KEY:true}}:null
+    return {ok:true,json:async()=>result}
+  })
+  const confirm=vi.fn();vi.stubGlobal('confirm',confirm)
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.change(screen.getByLabelText('Релевантность'),{target:{value:'out_of_scope'}})
+  await waitFor(()=>expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('relevance=out_of_scope'),expect.anything()))
+  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  await waitFor(()=>expect(posts).toHaveLength(1))
+  expect(posts[0]).toMatchObject({action:'translate_document_free',target:'both',record_id:row.record_id,
+    document_digest:sha,authorize_paid:false})
+  expect(confirm).not.toHaveBeenCalled()
 })
 
 

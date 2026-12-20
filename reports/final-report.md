@@ -4,13 +4,15 @@
 
 Repository: https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina
 
-Submission candidate: [PR #1](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/pull/1), branch `feature/week16-academic-migration`.
+Submission integration: [PR #1](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/pull/1) and [PR #2](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/pull/2). The tested release is identified by the merge commit and the checkout hash printed by `scripts/local_check.sh`.
 Earlier functional code revision: `43342f873c89d0f3a5697910aebb49a220750bee` ([commit](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/43342f873c89d0f3a5697910aebb49a220750bee)).
-Record the exact final checked-out commit with `git rev-parse HEAD` at submission: the documentation commit necessarily follows the referenced code revision. The candidate is not merged pending local review. Prepared on 19 December 2026, ahead of the final reporting window.
+Record the exact final checkout with `git rev-parse HEAD` at submission.
 
 ## Demonstrated Level and Functionality
 
 Target: A level, subject to instructor assessment. TenderScout is a procurement research assistant, not an autonomous bidder. It collects public tender metadata from eight countries, preserves official source identity, normalizes records into SQLite, checks relevance and dates, uses bounded native model tools, processes source documents, and presents results through a local FastAPI and React interface. English is the initial UI language; Russian is selectable. Extracted facts and model proposals are separate from verified routing. Plans, archived tenders, uncertain deadlines and active records are not interchangeable.
+
+The Active worklist includes verified tenders and manual selections, with a heart marking the latter in the general list. An uploaded file is linked to one tender and available to OCR, bilingual translation and technical analysis. Verified status and deadline evidence continue to come from official sources. The paid card workflow generates its summary once from the available research and reuses downloaded originals.
 
 ## Setup and Execution
 
@@ -31,6 +33,8 @@ Open http://127.0.0.1:8000. The local check writes its isolated database, JUnit 
 See [architecture](../docs/ACADEMIC_FINAL_ARCHITECTURE.md). The local operator uses a typed LangGraph StateGraph, parallel deterministic scope and timeline checks, conditional bounded research, independent evidence verification and a bounded refinement. The existing orchestrator controls native calls, schemas, permissions, token/time/action budgets and stopping. Read-only source allowlists and robots checks are enforced outside the LLM. A verified source excerpt is necessary but not sufficient for a current deadline. SQLite transactions and revision/hash-bound caches protect persistence; original document bytes are retained separately from extracted and translated text.
 
 ## Evaluation Results and Limitations
+
+The 20 December release acceptance passed `bash scripts/local_check.sh`: 658 Python tests, 2 skips for unavailable original PDF fixtures, 10 Node tests, 17 React tests, the frontend build, report validation and the 67-record SQLite replay. The isolated LangGraph demo completed with 3 native tool calls and preserved the archived classification. The UI and HTTP regressions cover the shortlist and Active worklist, direct document upload, public attachment recovery, OCR preparation, bilingual translation using test responses, and independent official deadline verification. A fresh online sweep of all eight countries and production model latency remain unmeasured.
 
 Confirmed baseline after LangGraph and bilingual migration: [CI 50506039425](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50506039425) at `cac2deb`, **590 passed, 2 skipped** in the full Python suite; **8 React tests passed**, production build passed. The latest document-format correction is tracked in [CI 50506775288](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50506775288); consult its final status and run the local check for submission evidence.
 

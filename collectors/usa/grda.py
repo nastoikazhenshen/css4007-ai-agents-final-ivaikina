@@ -67,12 +67,16 @@ def parse(config, row, observed):
 
 
 def enrich(fetch, record):
+    from agent.official_research import official_documents
+
     url = record["tender_url"]
-    tree = html.fromstring(loader(fetch, url))
+    body = loader(fetch, url)
+    tree = html.fromstring(body)
     candidates = tree.xpath("(self::main | .//main)[1]")
     if not candidates or " ".join(candidates[0].xpath("string(.//h1)").split()) != record["title_original"]:
         raise SourceError("GRDA notice title does not match the archive", "parse_error")
     main = candidates[0]
+    record['documents'] = official_documents(body,url,'us_grda')
     published = main.xpath('string(.//*[contains(concat(" ", normalize-space(@class), " "), " the-date ")][1])')
     try:
         record["published_on"] = datetime.strptime(published.strip(), "%b %d, %Y").date().isoformat()

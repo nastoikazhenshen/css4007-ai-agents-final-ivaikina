@@ -58,7 +58,8 @@ def test_grda_public_archive_collects_a_bid_deadline_not_a_question_cutoff(tmp_p
     detail=(
         '<main><h1>Synthetic Transmission Line EPC</h1><p class="the-date">Dec 14, 2026</p>'
         '<p>The Bid Submission Deadline is January 18, 2027, at 2:00pm Central Time.</p>'
-        '<p>The Question Submission Deadline is January 14, 2027, at 2:00pm Central Time.</p></main>'
+        '<p>The Question Submission Deadline is January 14, 2027, at 2:00pm Central Time.</p>'
+        '<a href="/file/epc.pdf">Specifications</a><aside><a href="/file/park.pdf">Park map</a></aside></main>'
     )
     old_detail='<main><h1>Older Transmission Line EPC</h1><p class="the-date">Sep 1, 2026</p></main>'
     def handle(request):
@@ -74,6 +75,7 @@ def test_grda_public_archive_collects_a_bid_deadline_not_a_question_cutoff(tmp_p
     assert record['published_on']=='2026-12-14'
     assert record['deadline_text']=='2027-01-18T14:00:00-06:00'
     assert record['raw_payload']['bid_deadline_at_utc']=='2027-01-18T20:00:00+00:00'
+    assert [d['url'] for d in record['documents']]==['https://grda.com/file/epc.pdf']
     assert record['raw_payload']['verification']['state']=='pending_verification'
 
 def test_current_pncp_purchase_requires_source_detail_but_not_email():
@@ -175,11 +177,13 @@ def test_mea_detail_contact_and_schedule_without_email_is_kept(tmp_path):
       <tr><th>กำหนดระยะเวลาประกาศและซื้อแบบประกวดราคาอิเล็กทรอนิกส์</th><td>20 พ.ย. 69 - 2 ธ.ค. 69</td></tr>
       <tr><th>สอบถามทางโทรศัพท์</th><td>000000000</td></tr>
       <tr><th></th><td>ผู้ลงประกาศ : Synthetic Buyer ตำแหน่ง : Procurement Email : <img src="data:image/png;base64,AA=="/></td></tr>
-      <tr><th>เอกสาร</th><td><a href="/spec.pdf" download="spec.pdf">PDF</a></td></tr></table>'''
+      <tr><th>เอกสาร</th><td><a href="/spec.pdf" download="spec.pdf">PDF</a>
+      <button data-download-url="/file/notice">ดาวน์โหลด</button></td></tr></table>'''
     st=CollectorState(tmp_path);c=httpx.Client(transport=httpx.MockTransport(lambda req:httpx.Response(200,text=body)))
     f=Fetcher(load('th_mea'),st,c,sleep=lambda _:None);mea.enrich(f,r)
     assert r['deadline_text'].endswith('12:00:00+07:00') and r['contact_hints'][0]['name']=='Synthetic Buyer'
     assert r['contact_hints'][0]['email'] is None and r['documents'][0]['url'].endswith('/spec.pdf')
+    assert r['documents'][1]['url'].endswith('/file/notice')
     r['raw_payload']['detail_checked_at']=NOW.isoformat();assert decide(r,'th_mea',now=NOW)['state']=='open_verified'
     r['raw_payload']['verified_detail']['document_sale_end']='2026-11-20T23:59:00+07:00'
     assert decide(r,'th_mea',now=NOW)['state']=='pending_verification';st.close();c.close()
