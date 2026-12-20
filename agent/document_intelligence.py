@@ -21,7 +21,7 @@ TEMPLATE=re.compile(r'base[sd]? est[aá]ndar|simbolog[ií]a utilizada|indicaci[o
 SCHEMA={'type':'object','properties':{'findings':{'type':'array','items':{'type':'object','properties':{'category':{'type':'string','enum':list(CATEGORIES)},'value_ru':{'type':'string'},'passage_id':{'type':'string'},'quote':{'type':'string'}},'required':['category','value_ru','passage_id','quote'],'additionalProperties':False}}},'required':['findings'],'additionalProperties':False}
 
 def with_embedded_tail(document, root):
-    """Read native text beyond the OCR/translation limit for technical review only."""
+    """Read native text beyond the OCR and full-page translation limit."""
     if document.get('source_format')!='pdf' or not document.get('pages'):
         return document
     last=max(page['page'] for page in document['pages'])

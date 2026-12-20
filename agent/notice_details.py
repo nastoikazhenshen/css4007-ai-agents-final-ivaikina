@@ -12,7 +12,7 @@ from collectors.usa.nypa import public_documents as nypa_public_documents
 from .official_research import EMAIL, ResearchBlocked, attachment_links, visible_text
 
 BRAZIL_ATTACHMENT_VERSION = 1
-DOCUMENT_DISCOVERY_VERSION = 3
+DOCUMENT_DISCOVERY_VERSION = 4
 
 
 def saved_notice_details(research, source_revision):

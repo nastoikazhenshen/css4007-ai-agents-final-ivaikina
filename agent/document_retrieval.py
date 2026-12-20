@@ -4,7 +4,7 @@ import re
 import sqlite3
 
 from agent.contact_roles import non_buyer_contact
-from agent.official_research import EMAIL, PHONE, parse_dates_with_evidence
+from agent.official_research import EMAIL, labeled_phones, parse_dates_with_evidence
 
 EXTRA_LIMIT = 5
 MAX_EVIDENCE_CHARS = 420
@@ -49,10 +49,7 @@ FIELDS = {
 
 def contact_values(text):
     emails = {m[0] for m in EMAIL.finditer(text) if not non_buyer_contact(text, m[0])}
-    phones = set()
-    for line in text.splitlines():
-        if re.search(r'tel[eé]fono|telephone|phone|telefone|whatsapp|telefon|โทรศัพท์|телефон', line, re.I):
-            phones.update(re.sub(r'\D', '', m[0]) for m in PHONE.finditer(line))
+    phones = {re.sub(r'\D', '', phone) for line in text.splitlines() for phone in labeled_phones(line)}
     return emails | phones
 
 
@@ -62,7 +59,7 @@ def contact_value_quoted(value, quote):
     value = value.strip()
     if EMAIL.fullmatch(value):
         return value in contact_values(quote)
-    return bool(PHONE.fullmatch(value)) and re.sub(r'\D', '', value) in contact_values(quote)
+    return bool(re.fullmatch(r'[\d+() .\-–]+', value)) and re.sub(r'\D', '', value) in contact_values(quote)
 
 
 def _snippet(text, start, end):
@@ -88,9 +85,11 @@ def _candidate(field, pattern, text):
 def contact_excerpt(text):
     excerpt = _candidate('contact', FIELDS['contact'][1], text)
     if excerpt:
-        for match in [*EMAIL.finditer(excerpt), *PHONE.finditer(excerpt)]:
-            if contact_value_quoted(match[0], excerpt):
-                return match[0], excerpt
+        values = [m[0] for m in EMAIL.finditer(excerpt)]
+        values.extend(phone for line in excerpt.splitlines() for phone in labeled_phones(line))
+        for value in values:
+            if contact_value_quoted(value, excerpt):
+                return value, excerpt
     return None
 
 
