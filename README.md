@@ -1046,6 +1046,8 @@ In the reader, choose English or Russian to open or start a free translation of 
 
 The project-specific implementation and evidence are described in [Final Report](reports/final-report.md), [Week 16 results](reports/week-16.md), [Week 17 preparation](reports/week-17.md), [architecture and defense checklist](docs/ACADEMIC_FINAL_ARCHITECTURE.md), and [paper presentation notes](docs/PAPER_PRESENTATION_NOTES.md).
 
+The [21 December acceptance trace](reports/evidence/final_offline_trace.json) pins the tested application revision and records the archive replay, complete bounded execution and four mandatory guardrail outcomes. The final report links the separate live-model evidence.
+
 ### Local acceptance (no paid calls)
 
 From the academic repository root, with Python 3.12 and Node 22+:
