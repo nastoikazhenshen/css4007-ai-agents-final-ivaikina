@@ -222,6 +222,15 @@ def health():
                 "OPENROUTER_API_KEY": bool(os.environ.get("OPENROUTER_API_KEY"))}}
 
 
+@app.post("/api/v1/providers/openrouter/check")
+def check_openrouter(request: Request):
+    origin=request.headers.get('origin')
+    if origin and origin not in LOCAL_ORIGINS:
+        raise HTTPException(403,"Недопустимый Origin")
+    from agent.openrouter_client import check_free_translation
+    return check_free_translation()
+
+
 @app.get("/api/v1/dashboard/summary")
 def dashboard():
     rows = inventory()
@@ -636,7 +645,7 @@ def _queue_job(req, background, revision_hash):
 
 @app.post("/api/v1/tenders/{record_id}/documents/upload", status_code=202)
 async def upload_document(record_id: str, request: Request, background: BackgroundTasks,
-                          filename: str = Query(min_length=1, max_length=255)):
+                          filename: str = Query(min_length=1, max_length=255), authorize_paid: bool = False):
     from agent.manual_documents import MAX_BYTES, stage_upload
 
     origin = request.headers.get("origin")
@@ -661,7 +670,7 @@ async def upload_document(record_id: str, request: Request, background: Backgrou
             digest = await run_in_threadpool(stage_upload, WORKBENCH, record_id, filename, body)
         except ValueError as exc:
             raise HTTPException(415, "Формат файла не поддерживается.") from exc
-        req = JobRequest(action="prepare_upload", record_id=record_id, document_digest=digest)
+        req = JobRequest(action="prepare_upload", record_id=record_id, document_digest=digest, authorize_paid=authorize_paid)
         return _queue_job(req, background, detail.get("revision_hash"))
     except BaseException:
         LOCK.release()
@@ -676,7 +685,8 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
     if req.action=="prepare_upload":
         raise HTTPException(422, "Загрузите файл из карточки тендера.")
     paid=req.action in ("research_paid","translate_document_paid","card_paid")
-    if paid!=req.authorize_paid:raise HTTPException(422,"Требуется явное согласие на платный OpenAI.")
+    if (paid and not req.authorize_paid) or (req.authorize_paid and not (paid or req.action=='prepare_document')):
+        raise HTTPException(422,"Требуется явное согласие на платный OpenAI.")
     if paid and not os.environ.get("OPENAI_API_KEY"):raise HTTPException(422,"OPENAI_API_KEY не задан в локальном окружении")
     if paid:
         from scripts.local_operator import budget_public

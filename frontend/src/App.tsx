@@ -107,6 +107,10 @@ export default function App() {
   const uploadInput=useRef<HTMLInputElement>(null)
   const [budget,setBudget] = useState<{limit_usd?:number;reserved_usd:number;estimated_standard_usd:number;remaining_reserved_budget_usd:number;stop_reason?:string}|null>(null)
   const [keys,setKeys] = useState<Record<string,boolean>>({})
+  const [automaticOpenAI,setAutomaticOpenAI]=useState(()=>sessionStorage.getItem('approveOpenAIDocumentReview')==='yes')
+  const [checkingRouter,setCheckingRouter]=useState(false)
+  const [routerCheck,setRouterCheck]=useState<{status:string;models:string[];model?:string}|null>(null)
+  const autoPaid=automaticOpenAI&&keys.OPENAI_API_KEY===true&&!!budget&&!budget.stop_reason&&budget.remaining_reserved_budget_usd>0
   const [showOriginal,setShowOriginal]=useState(false)
   const documentRequest=useRef(0)
   const [cardNotice,setCardNotice]=useState("")
@@ -212,7 +216,7 @@ export default function App() {
         body:JSON.stringify({action,automatic_collection:automaticCollection,collection_country:country,collection_lookback_days:collectionLookbackDays,countries,max_pages:maxPages,lookback_days:30,
                              include_plans:withPlans,enrich_limit:2,
                              sam_scope_start:samScopeStart,sam_scope_count:samScopeCount,
-                             record_id:recordId,document_digest:digest,target,authorize_paid:paid,is_project:isProject,refresh_card:refreshCard})})
+                             record_id:recordId,document_digest:digest,target,authorize_paid:paid||(action==='prepare_document'&&autoPaid),is_project:isProject,refresh_card:refreshCard})})
       setJobs(old=>[job,...old]);setError('');reload()
     }catch(e){setError(e instanceof Error?e.message:'Не удалось запустить задачу')}
     finally{setSubmitting(false)}
@@ -223,7 +227,7 @@ export default function App() {
     setSubmitting(true)
     setError('')
     try {
-      const job=await api<Job>('/tenders/'+encodeURIComponent(recordId)+'/documents/upload'+query({filename:file.name}),
+      const job=await api<Job>('/tenders/'+encodeURIComponent(recordId)+'/documents/upload'+query({filename:file.name,authorize_paid:autoPaid?'true':undefined}),
         {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file})
       setJobs(old=>[job,...old])
       reload()
@@ -245,14 +249,16 @@ export default function App() {
     (rowPresentation?.document_workflow_version!==1||!rowPresentation.technical_analysis?.documents?.includes(d.sha256)))
   const needsTranslation=freeTranslation&&preparedDocs?.some(d=>d.has_extracted_text&&
     (d.translation_status!=='completed_unverified'||d.translation_status_en!=='completed_unverified'))
+  const needsOpenAI=autoPaid&&preparedDocs?.some(d=>d.has_extracted_text)&&
+    !!rowPresentation?.document_context_hash&&rowPresentation.document_context_hash!==rowPresentation.openai_document_attempt_hash
   useEffect(()=>{
     if(!selectedId||detailLoading||jobActive||submitting)return
-    const key=selectedId+':'+(selectedRevision||'')
-    if((autoPrepare||needsOverview||needsInsights||needsTranslation)&&!automaticChecks.current.has(key)){
+    const key=selectedId+':'+(selectedRevision||'')+(autoPaid?':openai':'')
+    if((autoPrepare||needsOverview||needsInsights||needsTranslation||needsOpenAI)&&!automaticChecks.current.has(key)){
       automaticChecks.current.add(key)
       void startJob('prepare_document',selectedId)
     }
-  },[autoPrepare,needsOverview,needsInsights,needsTranslation,selectedId,selectedRevision,detailLoading,jobActive,submitting])
+  },[autoPrepare,needsOverview,needsInsights,needsTranslation,needsOpenAI,autoPaid,selectedId,selectedRevision,detailLoading,jobActive,submitting])
   const lastCardJob=jobs.find(j=>j.record_id===selectedId&&(!j.revision_hash||j.revision_hash===selectedRevision)&&
     ["card_free","card_paid","prepare_document","prepare_upload","translate_document_free","translate_document_paid"].includes(j.action))
   const cardRunning=!!lastCardJob&&['queued','running'].includes(lastCardJob.status)
@@ -306,6 +312,21 @@ export default function App() {
   const documentAssessment=rowPresentation?.document_assessment
   const documentOverviewCurrent=!rowPresentation?.document_context_hash||rowPresentation.document_context_hash===rowPresentation.document_overview_hash
   const selectedOfficialUrl=selected?.result.row.official_page_url||selected?.result.row.official_url
+  const toggleAutomaticOpenAI=(enabled:boolean)=>{
+    if(enabled&&!window.confirm(t('Разрешить автоматический OpenAI после обработки документов? Общий резерв $5, до $0,05 на закупку.')))return
+    if(enabled)sessionStorage.setItem('approveOpenAIDocumentReview','yes')
+    else sessionStorage.removeItem('approveOpenAIDocumentReview')
+    setAutomaticOpenAI(enabled)
+  }
+  const checkOpenRouter=async()=>{
+    setCheckingRouter(true)
+    try {setRouterCheck(await api('/providers/openrouter/check',{method:'POST'}))}
+    catch {setRouterCheck({status:'request_failed',models:[]})}
+    finally {setCheckingRouter(false)}
+  }
+  const openRouterStatus=routerCheck&&({ok:'Тестовый перевод выполнен',missing_key:'Каталог доступен. Ключ OpenRouter не настроен.',
+    catalog_unavailable:'Каталог OpenRouter недоступен.',no_free_model:'Разрешённые бесплатные модели не найдены.',
+    http_401:'OpenRouter не принял ключ.',http_403:'OpenRouter отказал в доступе.',http_429:'Достигнут лимит запросов OpenRouter.'} as Record<string,string>)[routerCheck.status]
   const pageTitle=LABELS[view]
   const missingDb=!ready
 
@@ -531,7 +552,9 @@ export default function App() {
             'verify_status_and_deadline','search_official_contact','assess_commercial_relevance','browse_official_source'].map(name=>
               <div className="split-item" key={name}><span className="title">{name}</span><span className="pill green">{t("Подключён в backend")}</span></div>)}</div>
 <div className="note">{t("Общий локальный резерв:")} {"$"+(budget?.reserved_usd||0).toFixed(4)} / {"$"+(budget?.limit_usd??5).toFixed(2)}. {t("Оценка токенов:")} {"$"+(budget?.estimated_standard_usd||0).toFixed(6)}{t(". Новый запуск не сбрасывает лимит.")} {budget?.stop_reason&&t("Платный режим остановлен защитой бюджета.")}</div>
-<div className="footer-note">{t("Ключи только в локальном .env: SAM")} {keys.SAM_API_KEY?"✓":"—"}, OpenAI {keys.OPENAI_API_KEY?"✓":"—"}. {t("До $0,05 на закупку.")}</div>
+<div className="footer-note">{t("Ключи только в локальном .env: SAM")} {keys.SAM_API_KEY?"✓":"—"}, OpenAI {keys.OPENAI_API_KEY?"✓":"—"}, OpenRouter {keys.OPENROUTER_API_KEY?"✓":"—"}. {t("До $0,05 на закупку.")}</div>
+            <button className="btn small" disabled={checkingRouter} onClick={()=>void checkOpenRouter()}>{t('Проверить OpenRouter')}</button>
+            {routerCheck&&<p className="quiet" role="status">{t(openRouterStatus||'Тестовый перевод не выполнен.')} {routerCheck.model||routerCheck.status}</p>}
           </div>
         </div>}
 
@@ -580,6 +603,7 @@ export default function App() {
                 <RefreshCw size={14}/> {t("Обновить карточку")}</button>}
               {['tender','planned_project'].includes(selected.result.row.record_type)&&<button className="btn small" disabled={savingSelection.has(selected.result.row.record_id)} aria-pressed={!!selected.result.row.shortlisted} onClick={()=>void toggleShortlist(selected.result.row)}><Heart size={14} fill={selected.result.row.shortlisted?'currentColor':'none'} aria-hidden="true"/>{selected.result.row.shortlisted?t('Убрать из отобранных'):t('Добавить в отобранные')}</button>}</div>
             {keys.OPENAI_API_KEY&&['tender','planned_project'].includes(selected.result.row.record_type)&&<details><summary>{t('Дополнительно')}</summary>
+              {selected.result.row.record_type==='tender'&&<label><input type="checkbox" checked={automaticOpenAI} onChange={e=>toggleAutomaticOpenAI(e.target.checked)}/> {t('Автоанализ OpenAI после обработки документов')}</label>}
               <button className="btn small" disabled={jobActive||submitting||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0} onClick={()=>{const r=selected.result.row;setCardNotice(t('Обновляем сведения…'));void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',true)}}>{t('Анализ с AI')}</button>
             </details>}
             {!selectedDisplay&&!showOriginal&&<p className="quiet">{t(language==='en'?'Английский обзор пока не готов.':'Русский обзор пока не готов.')}</p>}

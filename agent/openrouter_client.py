@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -178,3 +179,45 @@ class OpenRouterClient:
                           usage={key: usage[key] for key in ("prompt_tokens", "completion_tokens", "total_tokens") if key in usage},
                           cost_usd=cost, elapsed_seconds=elapsed,
                           response_id=obj.get("id"))
+
+
+def check_free_translation():
+    """Test the configured endpoint without sending any tender data."""
+    client=OpenRouterClient(timeout=12)
+    try:
+        catalog=client.catalog()
+    except ProviderError:
+        return {'status':'catalog_unavailable','models':[]}
+    models=[]
+    for model in FREE_MODELS:
+        try:
+            verify_model(model,catalog)
+            models.append(model)
+        except ModelUnavailable:
+            continue
+    if not models:
+        return {'status':'no_free_model','models':models}
+    if not os.getenv('OPENROUTER_API_KEY'):
+        return {'status':'missing_key','models':models}
+    messages=[{'role':'system','content':'Translate into English. Return JSON with a single key translation.'},
+              {'role':'user','content':'Hola'}]
+    schema={'type':'object','properties':{'translation':{'type':'string'}},
+            'required':['translation'],'additionalProperties':False}
+    status='invalid_translation'
+    for model in models:
+        try:
+            result=client.complete(model,messages,max_tokens=128,response_schema=schema)
+            from agent.card_presentation import parse_json_object
+            answer=parse_json_object(result.message.get('content'))
+            if str(answer.get('translation','')).strip().strip('!.').lower() in ('hello','hi'):
+                return {'status':'ok','models':models,'model':result.model}
+        except ValueError:
+            status='invalid_translation'
+        except ProviderError as exc:
+            if 'nonzero cost' in str(exc):
+                return {'status':'pricing_error','models':models}
+            code=re.search(r'HTTP (\d{3})',str(exc))
+            status='http_'+code[1] if code else 'request_failed'
+            if status in ('http_401','http_402','http_403'):
+                break
+    return {'status':status,'models':models}

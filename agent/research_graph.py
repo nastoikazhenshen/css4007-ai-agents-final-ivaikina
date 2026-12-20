@@ -147,6 +147,7 @@ def run_research_graph(agent, record, model, *, checkpoint_db, thread_id=None, *
     fingerprint = hashlib.sha256(json.dumps(
         {"record": record, "model": model, "network": bool(options.get("enable_network")),
          "browser": bool(options.get("enable_browser")), "goal": options.get("research_goal"),
+         **({"document_context": options['document_context']} if options.get('document_context') else {}),
          "limits": vars(agent.limits) if agent is not None else None},
         sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()
     config = {"configurable": {"thread_id": thread_id or uuid.uuid4().hex}, "recursion_limit": 20}

@@ -66,6 +66,29 @@ def test_missing_database_is_not_seeded(tmp_path, monkeypatch):
     assert not target.exists()
 
 
+def test_openrouter_probe_checks_translation_and_never_calls_without_key(live_client,monkeypatch):
+    from agent.openrouter_client import Completion, FREE_MODELS, OpenRouterClient
+
+    client,*_=live_client
+    model=FREE_MODELS[0]
+    calls=[]
+    monkeypatch.setattr(OpenRouterClient,'catalog',lambda self:[{'id':model,'pricing':{'prompt':'0','completion':'0'}}])
+
+    def complete(self,selected,messages,**kwargs):
+        assert messages[-1]['content']=='Hola'
+        calls.append(selected)
+        return Completion(selected,{'content':'{"translation":"Hello"}'},'stop',{},0,0,'offline')
+
+    monkeypatch.setattr(OpenRouterClient,'complete',complete)
+    endpoint='/api/v1/providers/openrouter/check'
+    monkeypatch.delenv('OPENROUTER_API_KEY',raising=False)
+    assert client.post(endpoint).json()=={'status':'missing_key','models':[model]}
+    assert calls==[]
+    monkeypatch.setenv('OPENROUTER_API_KEY','offline-test-key')
+    assert client.post(endpoint).json()=={'status':'ok','models':[model],'model':model}
+    assert calls==[model]
+
+
 def test_real_registry_api_preserves_plans_separate_and_read_only(live_client):
     client, rid, database, _ = live_client
     # Test fixture is stored in actual UnifiedRegistry tables, not mocked responses.
@@ -436,7 +459,7 @@ def test_old_turkish_ocr_can_translate_both_languages_without_paid_key(live_clie
     assert seen==['English','Russian'] and not (tmp_path/'unused.sqlite3').exists()
 
 
-def test_free_overview_reaches_card_before_document_download(live_client,monkeypatch,tmp_path):
+def test_free_overview_uses_notice_when_no_document_is_available(live_client,monkeypatch,tmp_path):
     from types import SimpleNamespace
     import httpx
     from agent.official_research import OfficialReader
@@ -461,8 +484,7 @@ def test_free_overview_reaches_card_before_document_download(live_client,monkeyp
     original_fetch=local_operator.fetch_documents
     def before_download(*args,**kwargs):
         row=client.get('/api/v1/tenders/'+rid).json()['row']
-        assert row['presentation_ru']['title_ru']=='Распределительные сети в Висе'
-        assert row['presentation_en']['description_en']==description
+        assert not row.get('presentation_ru')
         return original_fetch(*args,**kwargs)
 
     init=OfficialReader.__init__
@@ -474,6 +496,7 @@ def test_free_overview_reaches_card_before_document_download(live_client,monkeyp
     local_operator.prepare_documents(SimpleNamespace(record_id=rid,db=database,captures=tmp_path/'captures',
         documents=root,out=tmp_path/'overview.json'),{'records':[]})
     row=client.get('/api/v1/tenders/'+rid).json()['row']
+    assert row['presentation_ru']['title_ru']=='Распределительные сети в Висе'
     assert row['presentation_en']['description_en']==description
 
 
@@ -558,8 +581,9 @@ def test_upload_preparation_translates_both_languages_when_free_provider_is_conf
     assert not args.budget.exists()
 
 
-@pytest.mark.parametrize('manual',[False,True],ids=['official-download','manual-upload'])
-def test_thai_document_reassesses_card_and_list_after_translation(live_client,monkeypatch,tmp_path,manual):
+@pytest.mark.parametrize('manual,automatic_openai',[(False,False),(True,False),(True,True)],
+                         ids=['official-download','manual-upload','late-upload-openai'])
+def test_thai_document_reassesses_card_and_list_after_translation(live_client,monkeypatch,tmp_path,manual,automatic_openai):
     from io import BytesIO
     from types import SimpleNamespace
     import zipfile
@@ -591,7 +615,8 @@ def test_thai_document_reassesses_card_and_list_after_translation(live_client,mo
 
     def respond(request):
         if str(request.url)==official:
-            return httpx.Response(200,text=f'<a href="{attachment}">Procurement specification</a>',
+            page='ประกาศประกวดราคา' if manual else f'<a href="{attachment}">Procurement specification</a>'
+            return httpx.Response(200,text=page,
                                   headers={'content-type':'text/html'})
         if str(request.url)==attachment:
             return httpx.Response(200,content=file.getvalue(),headers={'content-type':'application/octet-stream'})
@@ -610,7 +635,7 @@ def test_thai_document_reassesses_card_and_list_after_translation(live_client,mo
             fields=response_schema['properties']
             if 'translation' in fields:
                 operations.append('translation')
-                if not manual and len(operations)==2:
+                if not manual and len(operations)==1:
                     result={'translation':original}
                 else:
                     result={'translation':english if 'English' in messages[0]['content'] else russian}
@@ -639,14 +664,44 @@ def test_thai_document_reassesses_card_and_list_after_translation(live_client,mo
 
     monkeypatch.setenv('OPENROUTER_API_KEY','offline-test')
     monkeypatch.setattr(local_operator,'OpenRouterClient',Provider)
-    args=SimpleNamespace(record_id=rid,db=db,captures=tmp_path/'captures',documents=workbench,out=tmp_path/'report.json')
+    args=SimpleNamespace(record_id=rid,db=db,captures=tmp_path/'captures',documents=workbench,out=tmp_path/'report.json',
+                         reports=tmp_path/'reports',budget=tmp_path/'paid.sqlite3',authorize_paid=automatic_openai)
+    if automatic_openai:
+        monkeypatch.setenv('OPENAI_API_KEY','offline-test')
+
+        class PaidProvider(Provider):
+            def __init__(self,path,*,authorize_paid,record_id,record_limit):
+                assert authorize_paid and record_id==rid and record_limit=='0.05'
+                self.budget=SimpleNamespace(stopped=lambda:False,db=SimpleNamespace(close=lambda:None))
+
+            def check_available(self): pass
+
+            def complete(self,model,messages,*,response_schema,**kwargs):
+                assert model==local_operator.MODEL and 'translation' not in response_schema['properties']
+                return super().complete(model,messages,response_schema=response_schema,**kwargs)
+
+        def graph(agent,record,model,*,document_context,**kwargs):
+            assert isinstance(agent.client,PaidProvider) and model==local_operator.MODEL
+            assert operations==['metadata','translation','translation']
+            assert original in document_context[0]['excerpt'] and document_context[0]['translation']==english
+            operations.append('openai_graph')
+            return {'status':'completed','research_evidence':[]}
+
+        monkeypatch.setattr(local_operator,'ReleasePaidProvider',PaidProvider)
+        monkeypatch.setattr(local_operator,'run_research_graph',graph)
+        local_operator.prepare_documents(args,{'records':[]})
+        assert operations==['metadata']
     if manual:
         from agent.manual_documents import stage_upload
         args.digest=stage_upload(workbench,rid,'works.docx',file.getvalue())
         local_operator.prepare_upload(args,{'records':[]})
+        if automatic_openai:
+            args.digest=stage_upload(workbench,rid,'works.docx',file.getvalue())
+            local_operator.prepare_upload(args,{'records':[]})
     else:
         local_operator.prepare_documents(args,{'records':[]})
-    assert operations==['metadata']+['translation']*(2 if manual else 3)+['technical','grounded']
+    assert operations==(['metadata'] if automatic_openai else [])+['translation']*(2 if manual else 3)+(
+        ['openai_graph'] if automatic_openai else [])+['technical','grounded']
     card=client.get(base).json()['row']
     assert card['commercial_scope']=='adjacent' and card['central_decision']==initial['central_decision']
     assert card['deadline_current_verified']==initial['deadline_current_verified']
@@ -656,6 +711,8 @@ def test_thai_document_reassesses_card_and_list_after_translation(live_client,mo
     assert saved['document_assessment']['manual_upload']==manual
     assert saved['document_assessment']['quote']==original and saved['document_assessment']['page']==1
     assert saved['document_overview_hash']==saved['document_context_hash']
+    if automatic_openai:
+        assert saved['openai_document_review_hash']==saved['document_context_hash']
     assert saved['technical_analysis']['findings'][0]['value_ru']=='ЛЭП 115 кВ'
     assert next(row for row in client.get('/api/v1/tenders?relevance=all').json()['items'] if row['record_id']==rid)['commercial_scope']=='adjacent'
     [doc]=client.get(base+'/documents').json()['local_prepared']
