@@ -72,6 +72,7 @@ const dictionary: Record<string,string> = {
   "Документы обработаны частично": "Documents partially processed",
   "Документ недоступен для обработки": "Document unavailable for processing",
   "Документы не найдены": "No documents found",
+  "Контакт из документа": "Contact from document",
   "Разрешить платный OpenAI? Общий резерв $5, до $0,05 на одну закупку.": "Authorize paid OpenAI? The shared cap is $5, with up to $0.05 per tender.",
   "Оценка токенов:": "Estimated token cost:",
   "До $0,05 на закупку.": "Up to $0.05 per tender.",

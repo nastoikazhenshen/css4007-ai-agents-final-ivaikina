@@ -45,17 +45,21 @@ def test_english_localization_cache_is_revision_bound_and_preserves_quotes():
     from types import SimpleNamespace
     from agent.card_presentation import localize_english
     base=dict(title_ru='Линия 220 кВ',description_ru='Закупка',summary_ru='Линия',relevance_ru='Проверка',
-              technical_analysis={'findings':[{'value_ru':'220 кВ','quote':'Voltage 220 kV','page':1}]})
+              technical_analysis={'analysis_version':3,'findings':[
+                  {'value_ru':'220 кВ','quote':'Voltage 220 kV','page':1},
+                  {'category':'contact','value_ru':'bids@example.org','quote':'Procurement contact: bids@example.org','page':3}]})
     class Fake:
         calls=0
         def complete(self,*args,**kwargs):
             self.calls+=1
-            return SimpleNamespace(finish_reason='stop',message={'content':json.dumps(dict(title_en='220 kV line',description_en='Procurement',summary_en='Line',relevance_en='Review',technical_values=['220 kV']))})
+            return SimpleNamespace(finish_reason='stop',message={'content':json.dumps(dict(title_en='220 kV line',description_en='Procurement',summary_en='Line',relevance_en='Review',technical_values=['220 kV','other@example.org']))})
     client=Fake()
     base['en']=localize_english(client,'fake',base)
     assert base['en']['technical_analysis']['findings'][0]['quote']=='Voltage 220 kV'
     assert base['en']['technical_analysis']['findings'][0]['value_en']=='220 kV'
+    assert base['en']['technical_analysis']['findings'][1]['value_en']=='bids@example.org'
     assert localize_english(client,'fake',base)==base['en'] and client.calls==1
-    base['summary_ru']='Новая информация'
-    localize_english(client,'fake',base)
-    assert client.calls==2
+    base['technical_analysis']['findings'][0]['page']=5
+    fresh=localize_english(client,'fake',base)
+    assert client.calls==2 and fresh['technical_analysis']['findings'][0]['page']==5
+    assert fresh['overview_hash']==base['en']['overview_hash']

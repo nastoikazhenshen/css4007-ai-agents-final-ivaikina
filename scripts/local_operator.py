@@ -497,7 +497,16 @@ def prepare_free_overview(args,report,db,row,rev,canonical,presentation,failure)
 
 
 def save_document_insights(args,db,row,rev,presentation,documents,failure,*,client=None,model=None):
-    from agent.document_intelligence import ANALYSIS_VERSION,analyze,original_findings,with_embedded_tail
+    from agent.document_intelligence import ANALYSIS_VERSION,analyze,original_findings,retrieve_passages,with_embedded_tail
+    from agent.manual_documents import documents_bound_to_tender
+
+    if not rev or revision(db.db,row)!=rev:
+        failure('technical_analysis',ValueError('source_revision_changed'))
+        return
+    if row['record_type']=='tender':
+        documents=documents_bound_to_tender(args.documents,row['record_id'],documents)
+        if not documents:
+            return
 
     by_digest={}
     for doc in documents:
@@ -505,19 +514,21 @@ def save_document_insights(args,db,row,rev,presentation,documents,failure,*,clie
     documents=list(by_digest.values())
     identity=sorted(by_digest)
     fingerprint=hashlib.sha256(json.dumps(sorted(
-        (doc['source_sha256'], hashlib.sha256('\n'.join(p.get('text') or '' for p in doc['pages']).encode()).hexdigest())
+        (doc['source_sha256'], doc.get('url'), bool(doc.get('manual_upload')),
+         hashlib.sha256('\n'.join(p.get('text') or '' for p in doc['pages']).encode()).hexdigest())
         for doc in documents)).encode()).hexdigest()
     old=presentation.get('technical_analysis') or {}
     if (old.get('analysis_version')==ANALYSIS_VERSION and old.get('input_hash')==fingerprint
             and (not client or old.get('status') in ('reviewed','partial'))):
         return
     documents=[with_embedded_tail(doc,args.documents) for doc in documents]
-    result=original_findings(documents)
+    retrieval=retrieve_passages(documents)
+    result=original_findings(documents,retrieval=retrieval)
     presentation['technical_analysis']={**result,'documents':identity,'input_hash':fingerprint}
     store(db.db,row,rev,presentation)
     if client:
         try:
-            result=analyze(client,model,documents)
+            result=analyze(client,model,documents,retrieval=retrieval)
             presentation['technical_analysis']={**result,'documents':identity,'input_hash':fingerprint}
             store(db.db,row,rev,presentation)
             if presentation.get('title_ru'):
