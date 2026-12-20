@@ -61,14 +61,18 @@ def _distribution_summary(text, target):
     return f'Создание системы электроснабжения жилых домов в {location} (CUI {cui}).'+network
 
 
+def _quotes(presentation):
+    findings=(presentation.get('technical_analysis') or {}).get('findings',[])
+    quotes={f['quote'] for f in findings if f.get('quote') and f.get('category')!='contact'}
+    assessment=presentation.get('document_assessment') or {}
+    quotes.update(item['quote'] for item in [assessment, *assessment.get('evidence', [])] if item.get('quote'))
+    return sorted(quotes)
+
+
 def _inputs(row, presentation):
     notice={'title':str(row.get('title_original') or '')[:4000],
             'description':str(row.get('description') or '')[:6000]}
-    findings=(presentation.get('technical_analysis') or {}).get('findings',[])
-    quotes={f['quote'] for f in findings if f.get('quote') and f.get('category')!='contact'}
-    if quote:=(presentation.get('document_assessment') or {}).get('quote'):
-        quotes.add(quote)
-    return notice, sorted(quotes)
+    return notice, _quotes(presentation)
 
 
 def display_cache(row, presentation):
@@ -162,9 +166,7 @@ def translate_one(client,model,target,source):
 def missing_snippets(presentation,target):
     display=presentation.get('display_translations') or {}
     cached=display.get('snippets',{}) if display.get('version')==DISPLAY_VERSION else {}
-    findings=(presentation.get('technical_analysis') or {}).get('findings',[])
-    return any(f.get('quote') and f.get('category')!='contact' and not cached.get(f['quote'],{}).get(target)
-               for f in findings)
+    return any(not cached.get(quote,{}).get(target) for quote in _quotes(presentation))
 
 
 def fill_display_translations(row, presentation, cache, translate, *, targets=('en','ru')):

@@ -316,13 +316,18 @@ test('one consent enables OpenAI for an already prepared document',async()=>{
 test('a Peru card keeps translated evidence and relevance visible while review is pending',async()=>{
   localStorage.setItem('tenderscout.language','en')
   const quote='• Tensión Nominal : 10 kV'
+  const specification='AISLADOR POLIMERICO TIPO SUSPENSION DE 36 KV'
+  const originalUrl='https://example.test/spec.pdf'
   const row={record_id:'tender_peru',record_type:'tender',country:'PE',title_original:'CREACION DEL SERVICIO ELECTRICO',
-    description:'CREACION DEL SERVICIO DE SUMINISTRO ELECTRICO DOMICILIARIO',commercial_scope:'adjacent',
-    presentation_ru:{document_workflow_version:2,document_context_hash:'new-documents',document_overview_hash:'previous-review',
+    description:'CREACION DEL SERVICIO DE SUMINISTRO ELECTRICO DOMICILIARIO',commercial_scope:'direct',
+    presentation_ru:{document_workflow_version:3,document_context_hash:'new-documents',document_overview_hash:'previous-review',
+      document_assessment:{level:'direct',pages_readable:139,pages_total:139,
+        evidence:[{category:'insulators',quote:specification,page:33,url:originalUrl}]},
       technical_analysis:{analysis_version:3,documents:['digest'],coverage:{pages_total:139,pages_readable:139,passages_analyzed:13},
-        findings:[{category:'technical',quote,value_ru:quote,page:31,original_only:true,url:'https://example.test/spec.pdf'}]},
+        findings:[{category:'technical',quote,value_ru:quote,page:31,original_only:true,url:originalUrl}]},
       display_translations:{version:2,notice:{en:{description:'New residential electricity service in San Pedro de la Tortuga.'}},
-        snippets:{[quote]:{en:'Nominal voltage: 10 kV',ru:'Номинальное напряжение: 10 кВ'}}}}}
+        snippets:{[quote]:{en:'Nominal voltage: 10 kV',ru:'Номинальное напряжение: 10 кВ'},
+          [specification]:{en:'36 kV polymer suspension insulator'}}}}}
   const fetcher=fakeApi()
   fetcher.mockImplementation(async(url:string)=>{
     const path=String(url)
@@ -339,8 +344,11 @@ test('a Peru card keeps translated evidence and relevance visible while review i
   fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
   expect(await screen.findByText('New residential electricity service in San Pedro de la Tortuga.')).toBeTruthy()
   expect(screen.getByText('Nominal voltage: 10 kV',{exact:true})).toBeTruthy()
-  expect(screen.getByText('Commercial relevance',{exact:true})).toBeTruthy()
-  expect(screen.getByText(/Related grid project/)).toBeTruthy()
+  const relevance=within(screen.getByText('Commercial relevance',{exact:true}).parentElement!)
+  expect(relevance.getByText('Insulators',{exact:true})).toBeTruthy()
+  expect(relevance.getByText('36 kV polymer suspension insulator')).toBeTruthy()
+  expect(relevance.getByRole('link',{name:'Original document · Page 33'}).getAttribute('href')).toBe(originalUrl)
+  expect(relevance.queryByText(/Check whether/)).toBeNull()
   fireEvent.click(screen.getByText('Original quotation · page 31'))
   expect(screen.getByText(quote)).toBeTruthy()
   expect(within(screen.getByRole('dialog')).queryByText(row.description,{exact:true})).toBeNull()
