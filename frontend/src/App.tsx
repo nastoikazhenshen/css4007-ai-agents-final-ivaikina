@@ -683,6 +683,16 @@ export default function App() {
             {!showOriginal&&!useDocumentDescription&&translatedNotice?.method==='structured_summary'&&<p className="quiet" style={{marginTop:17}}>{t('Разбор исходного объявления')}</p>}
             <p className="meta-value" style={{marginTop:17}}>{(!showOriginal&&translatedDescription)||originalDescription||t('Дополнительное описание отсутствует.')}</p>
             {selected.result.row.sales_reason&&showOriginal&&<div className="note">{selected.result.row.sales_reason}</div>}
+            <div className="detail-section"><h3>{t("Контакты закупки")}</h3>
+              {selected.result.row.contacts?.length ? selected.result.row.contacts.map((c,i)=>
+                <div className="doc-row" key={i}><BookOpen size={17} color="#08a08e"/><div className="grow">
+                  <div className="meta-value">{[c.name,c.email,c.phone].filter(Boolean).join(' · ')}</div>
+                  {c.role&&<div className="tiny">{c.role}</div>}
+                  <span className={'pill '+(c.verified?'green':'amber')}>{c.verified?t('Проверен по источнику'):t('Требует проверки')}</span>
+                  {c.evidence_url&&<div className="tiny"><a href={c.evidence_url} target="_blank" rel="noreferrer">{t('Источник контакта')}</a>{c.evidence_location?' · '+c.evidence_location:''}{c.method==='ocr'?' · OCR':''}</div>}
+                  {c.original_excerpt&&<details><summary>{t('Цитата из оригинала')}</summary><p>{c.original_excerpt}</p></details>}</div></div>)
+              :<p className="quiet">{t("Рабочий контакт закупки пока не найден.")}</p>}
+            </div>
             {!showOriginal&&technicalAnalysis&&<div className="detail-section"><h3>{t("Технический анализ документов")}</h3>
               <p className="quiet">{t("Прочитано страниц:")} {technicalAnalysis.coverage.pages_readable} {t("из")} {technicalAnalysis.coverage.pages_total}{t(". Проанализировано фрагментов:")} {technicalAnalysis.coverage.passages_analyzed}. {technicalAnalysis.coverage.limited_coverage?t('Анализ ограничен выбранными фрагментами.'):''}</p>
               {technicalAnalysis.findings.map((f,i)=>{
@@ -704,16 +714,6 @@ export default function App() {
               {selected.docs.document_schedule.observations.map((d,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({submission:t('Дата подачи предложений'),extended_submission:t('Продлённая подача'),registration:t('Регистрация'),registration_start:t('Начало регистрации'),registration_end:t('Окончание регистрации'),documents_end:t('Получение документации'),document_availability:t('Получение документации'),physical_documents:t('Приём физических документов'),clarifications_end:t('Окончание запросов'),validity:t('Срок действия предложения'),publication:t('Публикация'),opening:t('Вскрытие предложений'),completion:t('Завершение работ'),clarifications:t('Разъяснения'),award:t('Присуждение'),submission_start:t('Начало подачи')} as Record<string,string>)[d.date_type]||t('Этап закупки')} · {d.calendar_days&&!d.deadline_date_proposed?d.calendar_days+t(' календарных дней'):date(d.deadline_date_proposed)}{d.deadline_time_proposed?' '+d.deadline_time_proposed:''}</strong><div className="tiny">{d.method==='ocr'?t('Распознано OCR'):d.method==='original_description'?t('Из оригинального описания'):d.method==='source_excerpt'?t('Из официального источника'):t('Извлечено из PDF')}{d.page>0?t(' · стр. ')+d.page:''}{d.calculated?t(' · расчёт по указанному условию'):''}{d.timezone_proposed==='unconfirmed'?t(' · часовой пояс не указан'):''}</div><details><summary>{t("Цитата из оригинала")}</summary><p>{d.original_excerpt}</p><a href={d.source_url} target="_blank" rel="noreferrer">{t("Официальный документ")}</a></details></div></div>)}
               <p className="quiet">{t("Даты из документа не подтверждают отсутствие последующих изменений.")}</p></div>}
 
-          </div>
-          <div className="detail-section"><h3>{t("Контакты закупки")}</h3>
-            {selected.result.row.contacts?.length ? selected.result.row.contacts.map((c,i)=>
-              <div className="doc-row" key={i}><BookOpen size={17} color="#08a08e"/><div className="grow">
-                <div className="meta-value">{[c.name,c.email,c.phone].filter(Boolean).join(' · ')}</div>
-                {c.role&&<div className="tiny">{c.role}</div>}
-                <span className={'pill '+(c.verified?'green':'amber')}>{c.verified?t('Проверен по источнику'):t('Требует проверки')}</span>
-                {c.evidence_url&&<div className="tiny"><a href={c.evidence_url} target="_blank" rel="noreferrer">{t('Источник контакта')}</a>{c.evidence_location?' · '+c.evidence_location:''}{c.method==='ocr'?' · OCR':''}</div>}
-                {c.original_excerpt&&<details><summary>{t('Цитата из оригинала')}</summary><p>{c.original_excerpt}</p></details>}</div></div>)
-            :<p className="quiet">{t("Рабочий контакт закупки пока не найден.")}</p>}
           </div>
           <div className="detail-section"><h3>{t("Документы и перевод")}</h3>
             {selected.result.row.record_type==='tender'&&<>

@@ -216,6 +216,19 @@ def test_oece_document_is_discovered_downloaded_and_attributed_without_manual_up
     with fitz.open() as pdf:
         page = pdf.new_page()
         page.insert_text((40, 60), 'Consultas de licitacion: procurement@example.test')
+        for _ in range(99):
+            page = pdf.new_page()
+            page.insert_text((40, 60), 'Bases de la convocatoria y requisitos tecnicos')
+        page = pdf.new_page()
+        page.insert_text((40, 60), '\n'.join([
+            '1.2. ENTIDAD CONTRATANTE',
+            'Domicilio legal: Avenida principal, bloque A, lote 11',
+            'Municipalidad - Oficina de Logistica',
+            'Telefono: 073-306053',
+            'Correo electronico: oficina@example.test',
+            '1.3. OBJETO DE LA CONVOCATORIA',
+            'Presentación de ofertas: 28/12/2026 23:59',
+        ]))
         content = pdf.tobytes()
     requests = []
 
@@ -255,13 +268,19 @@ def test_oece_document_is_discovered_downloaded_and_attributed_without_manual_up
     report = {'records': []}
     prepare_documents(args, report)
     found = client.get(base + '/documents').json()
-    assert not found['auto_prepare'] and found['local_prepared'][0]['extraction_complete']
+    assert not found['auto_prepare'] and found['local_prepared'][0]['pages_processed'] == 100
     assert found['official_documents'][0]['url'] == attachment
     assert client.get(base).json()['row']['official_reference'] == notice['source_tender_id']
-    contact = client.get(base).json()['row']['contacts'][0]
+    contacts = client.get(base).json()['row']['contacts']
+    contact = next(c for c in contacts if c.get('email') == 'procurement@example.test')
     assert contact['email'] == 'procurement@example.test' and contact['evidence_location'] == 'Page 1'
     assert contact['evidence_url'] == 'https://prod1.seace.gob.pe/get/123' and not contact['verified']
     assert 'procurement@example.test' in contact['original_excerpt']
+    assert contacts[0]['email'] == 'oficina@example.test'
+    assert all(c['evidence_location'] == 'Page 101' and not c['verified'] for c in contacts[:2])
+    assert contacts[1]['phone'] == '073-306053'
+    assert found['document_schedule']['candidate']['deadline_date_proposed'] == '2026-12-28'
+    assert found['document_schedule']['candidate']['page'] == 101
     assert file_url in requests and not any('unrelated.example' in target for target in requests)
 
 

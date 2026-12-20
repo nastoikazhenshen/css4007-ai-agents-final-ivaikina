@@ -33,6 +33,11 @@ CONTACT_ROLE = re.compile(
     r'pengadaan|penawaran|pelelangan|informasi|'
     r'จัดซื้อ|จัดจ้าง|ประกวดราคา|สอบถาม|ติดต่อ', re.I)
 PHONE = re.compile(r'(?:(?:\+\d{1,3}[\s.\-]?)?\(?\d{2,4}\)?[\s.\-]){2,4}\d{3,5}')
+PHONE_LABEL = re.compile(r'\b(?:tel[eé]fono|telephone|phone|telefone|telf?|whatsapp|telefon|телефон)\b|โทรศัพท์', re.I)
+LOCAL_DASHED_PHONE = re.compile(r'(?<![\d/-])\d{2,4}[ \t]*[-–][ \t]*\d{6,8}(?![\d/-])')
+BUYER_HEADING = re.compile(
+    r'^\s*(?:\d+(?:\.\d+)*\.?[ \t]+)?(?:entidad contratante|entidade contratante|contracting (?:authority|entity))\s*:?\s*$', re.I)
+NUMBERED_HEADING = re.compile(r'^\s*\d+(?:\.\d+)+\.?[ \t]+\S')
 STATUS_TERMINAL = re.compile(r'\bcontract award\b|\bawarded\b|\bcancelled\b|\bcanceled\b|\banulada\b|\badjudicad[oa]\b|\bannullat[oa]\b|\biptal\b|\bdibatalkan\b|ยกเลิก', re.I)
 OFFER = re.compile(r'\b(?:bids?|submission|offers?|proposal|closing|deadline|tender|penawaran|pemasukan|'
     r'propostas?|ofertas?|presentaci[oó]n|apertura|teklif|son\s+tarih|'
@@ -317,6 +322,39 @@ def contact_evidence(text:str,url:str,*,notice_specific:bool):
                          'role_evidence':'explicit_tender_context' if notice_specific and attribution else 'unconfirmed',
                          'procurement_role_verified':bool(notice_specific and attribution)})
         if len(contacts)>=15:break
+    return contacts
+
+
+def labeled_phones(line):
+    if label := PHONE_LABEL.search(line):
+        value = line[label.end():].strip()
+        matches = list(PHONE.finditer(value)) or LOCAL_DASHED_PHONE.finditer(value)
+        return [m[0] for m in matches]
+    return []
+
+
+def document_contact_evidence(text, url):
+    """Prefer the explicitly labelled buyer section of a procurement document."""
+    lines = text.splitlines()
+    buyer_lines = set()
+    for index, line in enumerate(lines):
+        if not BUYER_HEADING.fullmatch(line):
+            continue
+        for following in lines[index+1:index+20]:
+            if NUMBERED_HEADING.match(following):
+                break
+            buyer_lines.add(following)
+    buyer_emails = {m[0].casefold() for line in buyer_lines for m in EMAIL.finditer(line)}
+    contacts = contact_evidence(text, url, notice_specific=True)
+    for contact in contacts:
+        if contact['email'].casefold() in buyer_emails:
+            contact.update(role_evidence='buyer_section', procurement_role_verified=True)
+    for line in lines:
+        for phone in labeled_phones(line):
+            lead = {'phone': phone, 'evidence_url': url, 'original_excerpt': line.strip()[:300]}
+            if line in buyer_lines:
+                lead.update(role_evidence='buyer_section', procurement_role_verified=True)
+            contacts.append(lead)
     return contacts
 
 

@@ -195,34 +195,31 @@ def store_schedule(db, row, canonical, documents, excerpts=()):
 
 def store_notice_details(db, row, details, documents):
     from agent.notice_details import DOCUMENT_DISCOVERY_VERSION
-    from agent.official_research import PHONE, contact_evidence
+    from agent.official_research import document_contact_evidence
 
     links = {item['url']: item for item in details.get('documents') or []}
     contacts = list(details.get('contacts') or [])
-    seen = {(str(c.get('email') or '').casefold(), c.get('evidence_url'), c.get('evidence_location')) for c in contacts}
+    seen = {((c.get('email') or c.get('phone') or '').casefold(), c.get('evidence_url'), c.get('evidence_location')) for c in contacts}
     for document in documents:
         url = document['url']
         links.setdefault(url, {'url': url, 'title': 'Official attachment', 'kind': 'other'})
         for page in document['pages']:
             location = page.get('locator') or f"Page {page['page']}"
-            leads = contact_evidence(page['text'], document['url'], notice_specific=True)
-            for line in page['text'].splitlines():
-                if re.search(r'\b(?:tel[eé]fono|telephone|phone|telf?|whatsapp)\b|โทรศัพท์', line, re.I):
-                    if match := PHONE.search(line):
-                        leads.append({'phone': match[0], 'evidence_url': document['url'], 'original_excerpt': line[:300]})
-            for lead in leads:
+            for lead in document_contact_evidence(page['text'], url):
                 key = ((lead.get('email') or lead.get('phone') or '').casefold(), document['url'], location)
                 if key not in seen:
                     contacts.append({**lead, 'evidence_location': location, 'page': page['page'],
                                      'method': page['method'], 'verified': False})
                     seen.add(key)
-    contacts.sort(key=lambda c: (not c.get('verified'), not c.get('procurement_role_verified')))
+    contacts.sort(key=lambda c: (not c.get('verified'), c.get('role_evidence') != 'buyer_section',
+                                 not c.get('procurement_role_verified')))
     db.store_research(row['record_id'], 'official_notice_details', 'observed',
                       {**details, 'source_revision': revision(db.db, row), 'contacts': contacts[:35],
                        'documents': list(links.values()), 'document_discovery_version': DOCUMENT_DISCOVERY_VERSION}, [])
 
 
 def prepare_documents(args, report):
+    from agent.document_intelligence import with_embedded_tail
     from agent.notice_details import saved_notice_details
 
     def stage(name):
@@ -273,14 +270,16 @@ def prepare_documents(args, report):
         resolved = fetch_documents(args, canonical, docs, urls, failure, download_errors=download_errors)
         stage('document_extraction')
         documents = []
+        evidence_documents = []
         for data, _ in prepare_sources(args, row, dict(list(docs.items())[:DOCUMENT_LIMIT]), progress, failure, retry=True):
             documents.append(data)
+            evidence_documents.append(with_embedded_tail(data, args.documents))
             report['records'].append({'sha256': data['source_sha256'], 'pages_total': data['pages_total'],
                                       'pages_processed': data['pages_processed'], 'complete': data['extraction_complete']})
-            report['document_schedule'] = store_schedule(db, row, canonical, documents)
+            report['document_schedule'] = store_schedule(db, row, canonical, evidence_documents)
             save(args.out, report)
         details['document_download_errors'] = {url: download_errors[url] for url in urls if url in download_errors}
-        store_notice_details(db, row, details, documents)
+        store_notice_details(db, row, details, evidence_documents)
         from agent.manual_documents import uploaded_analysis_documents
         analysis_docs=documents+uploaded_analysis_documents(args.documents,rid,include_official=True)
         if details.get('text'):
@@ -288,7 +287,7 @@ def prepare_documents(args, report):
         translations_complete=process_tender_documents(args,report,db,row,rev,canonical,presentation,analysis_docs,
                                                        free_card_client(),FREE_MODELS[0],failure)
         source_excerpts = [{'source_url': details['url'], 'excerpt': details['text']}] if details.get('text') else []
-        report['document_schedule'] = store_schedule(db, row, canonical, documents, source_excerpts)
+        report['document_schedule'] = store_schedule(db, row, canonical, evidence_documents, source_excerpts)
         updated = db.inventory(record_ids=(rid,))[0]
         cache_rows(db.db,[updated])
         report['sales_status'] = updated['sales_status']
@@ -824,6 +823,7 @@ def save_document_insights(args,db,row,rev,presentation,documents,failure,*,clie
 
 
 def process_card(args,report):
+    from agent.document_intelligence import with_embedded_tail
     from agent.notice_details import saved_notice_details
 
     paid=args.action=='card_paid'
@@ -843,6 +843,7 @@ def process_card(args,report):
             return
         client=None;model=MODEL if paid else FREE_MODELS[0]
         docs={};trace=None;excerpts=[];errors=[];deadline_review=None;technical_documents=[];details={};document_urls=[];resolved=set()
+        evidence_documents=[]
         download_errors={}
         def stage(name):
             report['stage']=name
@@ -898,14 +899,16 @@ def process_card(args,report):
             for data,bundle in prepare_sources(args,row,remaining,
                                                lambda state,page,total: doc_progress(state,page=page,pages_total=total),failure):
                 technical_documents.append(data)
+                if is_tender:
+                    evidence_documents.append(with_embedded_tail(data, args.documents))
                 yield data,bundle
 
         stage('document_extraction')
         for data,bundle in prepare_selected():
             prepared.append((len(prepared)+1,data,bundle))
         if is_tender:
-            store_notice_details(db,row,details,technical_documents)
-            report['document_schedule']=store_schedule(db,row,canonical,technical_documents)
+            store_notice_details(db,row,details,evidence_documents)
+            report['document_schedule']=store_schedule(db,row,canonical,evidence_documents)
             save(args.out,report)
         try:
             stage('provider')
@@ -989,14 +992,14 @@ def process_card(args,report):
             for data,bundle in prepare_selected():
                 prepared.append((len(prepared)+1,data,bundle))
             if is_tender:
-                store_notice_details(db,row,details,technical_documents)
+                store_notice_details(db,row,details,evidence_documents)
             complete=True
             expected=max(len(docs),len(document_urls)) if is_tender else len(docs)
             if is_tender:
                 stage('temporal_reasoning')
                 from agent.temporal_reasoning import original_documents,analyze as analyze_schedule
-                sources=original_documents(row,canonical,excerpts)+technical_documents
-                schedule=store_schedule(db,row,canonical,technical_documents,excerpts)
+                sources=original_documents(row,canonical,excerpts)+evidence_documents
+                schedule=store_schedule(db,row,canonical,evidence_documents,excerpts)
                 try:
                     if client and not (paid and client.budget.stopped()):
                         schedule=analyze_schedule(client,model,sources)
