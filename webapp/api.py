@@ -352,7 +352,7 @@ def _record(record_id: str, *, project: bool, include_raw: bool = False):
         raw = reg.db.execute("SELECT raw_json, revision_hash, validation_error FROM leads WHERE record_id=?",
                              (storage_id,)).fetchone()
         evidence = canonical.get("evidence", []) if isinstance(canonical, dict) else []
-        reviews = reg.last_research(record_id)
+        reviews = reg.last_research(storage_id)
         revision_hash = raw[1] if raw else None
         source_details = saved_notice_details(reviews, revision_hash)
         uploaded_contacts = []
@@ -406,28 +406,37 @@ def tender_history(record_id: str):
             "deadline_reviews": [{"reviewed_at": t, "outcome": json.loads(x)} for t, x in reviews]}
 
 
-def _bundle_paths(record_id):
-    return [bundle for bundle, _ in tender_bundles(WORKBENCH, record_id)]
-
-
 @app.get("/api/v1/tenders/{record_id}/documents")
 def tender_documents(record_id: str):
+    return _record_documents(record_id, project=False)
+
+
+@app.get("/api/v1/planned-projects/{record_id}/documents")
+def project_documents(record_id: str):
+    return _record_documents(record_id, project=True)
+
+
+def _record_documents(record_id, *, project):
     from agent.document_workbench import stored_translation
     from agent.notice_details import BRAZIL_ATTACHMENT_VERSION, DOCUMENT_DISCOVERY_VERSION
     from agent.official_research import SourcePolicy
+    from collectors.planning.models import plan_documents
     from collectors.usa.nypa import public_detail_url as nypa_detail_url
 
-    detail = _record(record_id, project=False)
+    detail = _record(record_id, project=project)
     canonical = detail.get("canonical") or {}
     details = detail['source_details']
-    candidates = (canonical.get('documents') or []) + (details.get('documents') or [])
+    candidates = (plan_documents(canonical) if project else canonical.get('documents') or []) + (details.get('documents') or [])
     download_errors = details.get('document_download_errors') or {}
     originals = list({_safe_url(x.get('url')): {**x, 'url': _safe_url(x.get('url')),
                       'download_error': download_errors.get(x.get('url'))}
                       for x in candidates if isinstance(x, dict)}.values())
     local = []; schedule_documents=[]; uploaded_documents=[]
-    for bundle, reference in tender_bundle_refs(WORKBENCH, record_id):
+    storage_id = 'plan_' + record_id if project else record_id
+    for bundle, reference in tender_bundle_refs(WORKBENCH, storage_id):
         document_url=reference.get("document_url")
+        if project and _safe_url(document_url) not in {doc['url'] for doc in originals}:
+            continue
         extracted = bundle / "extracted.json"
         info = json.loads(extracted.read_text(encoding="utf-8")) if extracted.is_file() else {}
         ru = stored_translation(bundle, 'ru', info)
@@ -455,6 +464,14 @@ def tender_documents(record_id: str):
                       "translation_status":(ru or {}).get('status'),
                       "translation_status_en":(en or {}).get('status'),
                       "translation_ru": bool(ru), "translation_en": bool(en)})
+    if project:
+        row = detail['row']
+        policy = SourcePolicy.load(row.get('source_id') or '')
+        urls = [doc.get('url') for doc in originals] + [row.get('official_url')]
+        return {'official_documents': originals, 'local_prepared': local,
+                'auto_prepare': row['record_type'] == 'planned_project'
+                    and details.get('document_discovery_version') != DOCUMENT_DISCOVERY_VERSION
+                    and any(policy.permitted(url) for url in urls)}
     from agent.temporal_reasoning import original_documents,deterministic,summarize
     from agent.document_schedule import extract_schedule, quoted_schedule_documents, seace_calendar_reference
     existing=extract_schedule(schedule_documents)
@@ -493,11 +510,15 @@ def tender_documents(record_id: str):
             'auto_prepare': bool(should_check)}
 
 
-def _bound_bundle(record_id, digest):
-    _record(record_id, project=False)
+def _bound_bundle(record_id, digest, *, project=False):
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise HTTPException(404, "Документ не найден")
-    bundle = next((p for p in _bundle_paths(record_id) if p.name == digest), None)
+    if project:
+        current = _record_documents(record_id, project=True)['local_prepared']
+        bundle = WORKBENCH / digest if any(info['sha256'] == digest for info in current) else None
+    else:
+        _record(record_id, project=False)
+        bundle = next((p for p, _ in tender_bundles(WORKBENCH, record_id) if p.name == digest), None)
     if bundle is None:
         raise HTTPException(404, "Документ не привязан к этому тендеру")
     return bundle
@@ -505,7 +526,15 @@ def _bound_bundle(record_id, digest):
 
 @app.get("/api/v1/tenders/{record_id}/documents/{digest}/original")
 def original(record_id: str, digest: str):
-    bundle = _bound_bundle(record_id, digest)
+    return _document_original(_bound_bundle(record_id, digest))
+
+
+@app.get("/api/v1/planned-projects/{record_id}/documents/{digest}/original")
+def project_original(record_id: str, digest: str):
+    return _document_original(_bound_bundle(record_id, digest, project=True))
+
+
+def _document_original(bundle):
     try:file=bundle_original(bundle)
     except (OSError,ValueError,TypeError):raise HTTPException(409,"Хэш оригинала не совпадает")
     headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}
@@ -515,9 +544,17 @@ def original(record_id: str, digest: str):
 
 @app.get("/api/v1/tenders/{record_id}/documents/{digest}/text")
 def document_text(record_id: str, digest: str, target: Literal["original", "ru", "en"] = "en"):
+    return _document_text(_bound_bundle(record_id, digest), digest, target)
+
+
+@app.get("/api/v1/planned-projects/{record_id}/documents/{digest}/text")
+def project_document_text(record_id: str, digest: str, target: Literal["original", "ru", "en"] = "en"):
+    return _document_text(_bound_bundle(record_id, digest, project=True), digest, target)
+
+
+def _document_text(bundle, digest, target):
     from agent.document_workbench import stored_translation
 
-    bundle = _bound_bundle(record_id, digest)
     path = bundle / "extracted.json"
     if not path.is_file() or path.is_symlink():
         raise HTTPException(404, "Текст пока не подготовлен")
@@ -651,7 +688,7 @@ def _run_job(job, req):
             if req.record_id:cmd+=["--record-id",req.record_id]
             if req.document_digest:cmd+=["--digest",req.document_digest,"--target",req.target]
             if req.action=="translate_card_display":cmd+=["--target",req.target]
-            if req.action=="translate_card_display" and req.is_project:cmd+=["--is-project"]
+            if req.is_project:cmd+=["--is-project"]
             for digest in req.document_digests:cmd+=["--upload-digest",digest]
             if req.authorize_paid:cmd+=["--authorize-paid"]
             if req.refresh_card:cmd+=["--refresh-card"]
@@ -794,7 +831,7 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
     if req.action in ("research_free","card_free","translate_document_free") and not os.environ.get("OPENROUTER_API_KEY"):raise HTTPException(422,"OPENROUTER_API_KEY не задан в локальном окружении")
     if req.action not in ("collect","offline_ai") and not DB_PATH.is_file():raise HTTPException(409,"Сначала выполните сбор")
     if req.action in ("prepare_document","translate_card_display","translate_document_free","translate_document_paid","card_free","card_paid") and not req.record_id:raise HTTPException(422,"Выберите тендер")
-    if req.is_project and req.action not in ("card_free","card_paid","translate_card_display"):raise HTTPException(422,"Недопустимая операция с проектом")
+    if req.is_project and req.action not in ("card_free","card_paid","prepare_document","translate_card_display","translate_document_free","translate_document_paid"):raise HTTPException(422,"Недопустимая операция с проектом")
     detail=_record(req.record_id,project=req.is_project) if req.record_id else None
     if detail and detail["row"].get("record_type")!=("planned_project" if req.is_project else "tender"):raise HTTPException(422,"Требуется каноническая запись")
     card=req.action in ("card_free","card_paid")
@@ -802,7 +839,7 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
     if req.target=='both' and req.action!='translate_document_free':raise HTTPException(422,"Два языка доступны для бесплатного перевода")
     if req.action in ("translate_document_free","translate_document_paid"):
         if not req.document_digest:raise HTTPException(422,"Выберите подготовленный документ")
-        _bound_bundle(req.record_id,req.document_digest)
+        _bound_bundle(req.record_id,req.document_digest,project=req.is_project)
     if req.automatic_collection and req.action!="collect":raise HTTPException(422,"Automatic collection is only for collection jobs")
     if req.collection_country and not req.automatic_collection:
         raise HTTPException(422, "Country selection requires automatic collection")

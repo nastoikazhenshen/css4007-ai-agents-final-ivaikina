@@ -167,8 +167,7 @@ def prepare_sources(args, row, docs, progress, failure, *, retry=False):
         try:
             data, bundle = prepare_document(path, args.documents, ocr_langs=lang if lang == 'eng' else lang + '+eng',
                                             max_pages=100, progress=progress, retry_ocr=retry, format_hint=document_hint(url))
-            if row['record_type'] == 'tender':
-                store_tender_binding(bundle, row['record_id'], url)
+            store_tender_binding(bundle, storage_id(row), url, is_project=row['record_type'] == 'planned_project')
             yield {**data, 'url': url}, bundle
         except (OSError, ValueError, RuntimeError) as exc:
             failure('document_extraction', exc)
@@ -219,6 +218,8 @@ def store_notice_details(db, row, details, documents):
 
 
 def prepare_documents(args, report):
+    if getattr(args, 'is_project', False):
+        return prepare_project_documents(args, report)
     from agent.document_intelligence import with_embedded_tail
     from agent.notice_details import saved_notice_details
 
@@ -300,6 +301,104 @@ def prepare_documents(args, report):
     report['message'] = f"Документов подготовлено: {len(documents)}. Результат проверки срока сохранён."
 
 
+def fetch_project_documents(args, row, plan, failure, *, saved=()):
+    from agent.notice_details import DOCUMENT_DISCOVERY_VERSION
+    from agent.official_research import OfficialReader, SourcePolicy
+    from collectors.planning.models import plan_documents
+    from collectors.planning.world_bank import project_documents
+
+    policy = SourcePolicy.load(row['source_id'])
+    source_url = plan['official_plan_url']
+    candidates = plan_documents(plan)
+    details = {'url': source_url, 'document_discovery_version': DOCUMENT_DISCOVERY_VERSION}
+    if policy.permitted(source_url):
+        try:
+            if row['source_id'].endswith('_wb_projects'):
+                reader = OfficialReader(policy)
+                try:
+                    candidates.extend(project_documents(reader, plan))
+                finally:
+                    reader.client.close()
+            elif not any(doc['url'] == source_url for doc in candidates):
+                tools = TenderTools(plan, enable_network=True)
+                try:
+                    project_details = tools.source_details()
+                    candidates.extend(project_details['documents'])
+                    if project_details.get('error'):
+                        details['error'] = project_details['error']
+                finally:
+                    tools.close()
+        except (ResearchBlocked, OSError, ValueError, TypeError) as exc:
+            details['error'] = safe_failure(exc)
+            failure('official_source', exc)
+    links = {doc['url']: doc for doc in [*saved, *candidates] if policy.permitted(doc.get('url'))}
+    docs = {}
+    reuse_bound_originals(args.documents, storage_id(row), links, docs, failure)
+    captures = (Path(args.captures) / 'plans' / 'documents').resolve()
+    for item in plan.get('documents') or []:
+        if not isinstance(item, dict):
+            continue
+        url, digest = item.get('source_url'), item.get('sha256') or ''
+        if (not isinstance(url, str) or not isinstance(digest, str) or url not in links
+                or url in docs or not re.fullmatch(r'[a-f0-9]{64}', digest)):
+            continue
+        raw_path = item.get('local_path')
+        if not isinstance(raw_path, str) or not raw_path:
+            continue
+        try:
+            path = Path(raw_path).resolve()
+            if (path.parent == captures and path.stem == digest and path.is_file()
+                    and path.stat().st_size <= 20_000_000 and hashlib.sha256(path.read_bytes()).hexdigest() == digest):
+                docs[url] = path
+        except OSError as exc:
+            failure('local_documents', exc)
+    download_errors = {}
+    fetch_documents(args, plan, docs, links, failure, download_errors=download_errors)
+    for url in docs:
+        links.setdefault(url, {'url': url, 'title': 'Official project attachment', 'kind': 'other'})
+    details.update(documents=list(links.values()), document_download_errors=download_errors)
+    return details, docs
+
+
+def prepare_project_documents(args, report):
+    from agent.notice_details import saved_notice_details
+
+    def failure(stage, exc):
+        report.setdefault('stage_errors', []).append({'stage': stage, 'reason': safe_failure(exc)})
+
+    def progress(state, page, total):
+        report['document_progress'] = {'state': state, 'page': page, 'pages_total': total}
+        save(args.out, report)
+
+    rid = 'plan_' + args.record_id
+    with UnifiedRegistry(args.db) as db:
+        row = next((item for item in db.inventory(record_ids=(rid,)) if item['record_type'] == 'planned_project'), None)
+        if row is None:
+            raise ValueError('unsupported_record')
+        plan = db.get(rid)
+        rev = revision(db.db, row)
+        cache_rows(db.db, [row])
+        presentation = row.get('presentation_ru') or {}
+        saved = saved_notice_details(db.last_research(rid), rev)
+        report['stage'] = 'document_download'
+        save(args.out, report)
+        details, docs = fetch_project_documents(args, row, plan, failure, saved=saved.get('documents') or ())
+        report['stage'] = 'document_extraction'
+        for data, _ in prepare_sources(args, row, dict(list(docs.items())[:DOCUMENT_LIMIT]), progress, failure, retry=True):
+            report['records'].append({'sha256': data['source_sha256'], 'pages_total': data['pages_total'],
+                                      'complete': data['extraction_complete']})
+        db.store_research(rid, 'official_notice_details', 'observed', {**details, 'source_revision': rev}, [])
+        # A common planning PDF may contain many different projects. Translate the
+        # saved description here; the document reader translates pages on demand.
+        client = free_card_client()
+        save_display_card(db, row, rev, presentation, failure, client=client)
+    complete = not report.get('stage_errors') and not details.get('error') and all(r['complete'] for r in report['records'])
+    report['document_progress'] = {'state': ('complete' if complete else 'partial') if docs else
+                                   'unavailable' if details['documents'] else 'none'}
+    report['status'] = 'success' if complete else 'partial'
+    report['message'] = f"Документов проекта подготовлено: {len(report['records'])}."
+
+
 class LocalTranslator(OpenAIPageTranslator):
     def __init__(self,provider):
         self.provider=provider;self.budget=provider.budget;self.model=MODEL
@@ -320,10 +419,14 @@ def translate_document(args,report,*,free_chunks=200):
     refs=bundle/'source_refs.json';original=bundle_original(bundle)
     if bundle.is_symlink() or refs.is_symlink() or original.is_symlink() or not refs.is_file() or not original.is_file():raise ValueError('invalid_document_binding')
     links=json.loads(refs.read_text(encoding='utf-8')).get('links',[])
-    if not any(x.get('record_id')==args.record_id for x in links if isinstance(x,dict)):raise ValueError('unbound_document')
+    record_key = 'plan_' + args.record_id if getattr(args, 'is_project', False) else args.record_id
+    if not any(x.get('record_id')==record_key for x in links if isinstance(x,dict)):raise ValueError('unbound_document')
     if original.stat().st_size>20_000_000 or hashlib.sha256(original.read_bytes()).hexdigest()!=args.digest:raise ValueError('invalid_document_hash')
     with UnifiedRegistry(args.db) as db:
-        if not db.get_enriched(args.record_id):raise ValueError('unknown_tender')
+        if getattr(args, 'is_project', False):
+            plan = db.get(record_key)
+            if not plan or plan.get('record_type') != 'planned_project_proposal':raise ValueError('unsupported_record')
+        elif not db.get_enriched(record_key):raise ValueError('unknown_tender')
     paid = args.action == 'translate_document_paid'
     provider = ReleasePaidProvider(args.budget,authorize_paid=args.authorize_paid,record_id=args.record_id,
                                    record_limit=DOCUMENT_TRANSLATION_LIMIT) if paid else OpenRouterClient(timeout=30)
@@ -572,7 +675,7 @@ def translate_card_display(args,report):
             raise ValueError('unsupported_record')
         rev=revision(db.db,row)
         cache_rows(db.db,[row])
-        details=saved_notice_details(db.last_research(rid),rev)
+        details=saved_notice_details(db.last_research(storage_id(row)),rev)
         if details.get('text'):
             row={**row,'description':details['text']}
         presentation=row.get('presentation_ru') or {}
@@ -903,8 +1006,9 @@ def process_card(args,report):
             if details.get('text'):
                 row={**row,'description':details['text']}
         else:
-            # A plan may itself be a PDF; no procurement deadline is inferred.
-            try:fetch_documents(args,canonical,docs,[canonical.get('official_plan_url')],failure)
+            stage('document_download')
+            saved = saved_notice_details(db.last_research(storage_id(row)), rev)
+            try:details, docs = fetch_project_documents(args, row, canonical, failure, saved=saved.get('documents') or ())
             except Exception as exc:failure('document_download',exc)
         prepared=[]
         def prepare_selected():
@@ -924,6 +1028,8 @@ def process_card(args,report):
             store_notice_details(db,row,details,evidence_documents)
             report['document_schedule']=store_schedule(db,row,canonical,evidence_documents)
             save(args.out,report)
+        elif details:
+            db.store_research(storage_id(row), 'official_notice_details', 'observed', {**details, 'source_revision': rev}, [])
         try:
             stage('provider')
             try:
@@ -974,7 +1080,12 @@ def process_card(args,report):
                 try:
                     images=verified_local_contact_images(db,rid,args.captures) if is_tender else {}
                     agent=BoundedOrchestrator(client,limits=AgentLimits(max_actions=7 if is_tender else 5,max_completions=8 if is_tender else 6,max_tokens=28000 if is_tender else 20000,max_seconds=95 if is_tender else 70,max_documents=3 if is_tender else 1,max_cost_usd=float(TENDER_LIMIT) if paid else 0))
-                    run=run_research_graph(agent,canonical,model,checkpoint_db=Path(args.reports)/'graph_checkpoints.sqlite3',enable_network=True,enable_browser=True,documents=docs,root=args.captures,contact_images=images,document_context=prepared_context,research_goal='Use prepared document excerpts where available. If official metadata or documents are insufficient, use browse_official_source on the official page once. Verify current deadlines, scope and available contacts. Preserve original evidence; never invent facts.')
+                    goal = ('Use prepared document excerpts where available. If official metadata or documents are insufficient, '
+                            'use browse_official_source on the official page once. Verify current deadlines, scope and available contacts. '
+                            'Preserve original evidence; never invent facts.' if is_tender else
+                            'Research only the named planned project. Use attributable source excerpts for scope, organization and planning dates. '
+                            'A project target date is not a bid deadline. Shared plans cover other projects; do not attribute their facts to this project.')
+                    run=run_research_graph(agent,canonical,model,checkpoint_db=Path(args.reports)/'graph_checkpoints.sqlite3',enable_network=True,enable_browser=True,documents=docs,root=args.captures,contact_images=images,document_context=prepared_context,research_goal=goal)
                     browser_urls=run.get('browser_discovered_documents') or []
                     if browser_urls:
                         stage('document_download')

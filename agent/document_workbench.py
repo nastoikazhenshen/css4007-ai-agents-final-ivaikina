@@ -644,13 +644,14 @@ def tender_bundles(root, record_id):
         yield bundle, reference.get("document_url")
 
 
-def store_tender_binding(bundle,record_id,official_document_url):
-    """Store a lookup-only association already approved by verified_local_documents.
+def store_tender_binding(bundle,record_id,official_document_url,*,is_project=False):
+    """Store a lookup-only association for an approved original document.
 
     This is not new evidence and never changes any central tender record.
     """
     from urllib.parse import urlsplit
-    if not isinstance(record_id,str) or not re.fullmatch(r"tender_[0-9a-f]{24}",record_id):
+    pattern = r"plan_[A-Za-z0-9_:-]{1,160}" if is_project else r"tender_[0-9a-f]{24}"
+    if not isinstance(record_id,str) or not re.fullmatch(pattern,record_id):
         raise ValueError("invalid_tender_record_id")
     url=urlsplit(official_document_url)
     if url.scheme!="https" or not url.hostname or url.username or url.password:
