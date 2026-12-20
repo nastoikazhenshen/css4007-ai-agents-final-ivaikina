@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from './App'
 
 beforeEach(() => { localStorage.setItem('tenderscout.language','ru');sessionStorage.clear() })
@@ -100,7 +100,7 @@ test('manual source check is free and refreshes the deadline on close, even with
   render(<App/>)
   fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
   fireEvent.click(await screen.findByRole('button',{name:'Auto tender'}))
-  await screen.findByText('AI-резюме',{exact:true})
+  await screen.findByText('Коммерческая релевантность',{exact:true})
   expect(posts).toHaveLength(0)
   expect(confirm).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button',{name:'Обновить карточку'}))
@@ -282,7 +282,7 @@ test('one consent enables OpenAI for an already prepared document',async()=>{
   const sha='f'.repeat(64)
   const row={record_id:'tender_prepared',record_type:'tender',title_original:'Prepared tender',country:'TH',
     presentation_ru:{title_ru:'Подготовленная закупка',description_ru:'Описание',summary_ru:'Резюме',relevance_ru:'Подходит',
-      document_workflow_version:1,document_context_hash:'doc-context',document_overview_hash:'doc-context',
+      document_workflow_version:2,document_context_hash:'doc-context',document_overview_hash:'doc-context',
       technical_analysis:{documents:[sha],findings:[],coverage:{pages_total:1,pages_readable:1,passages_analyzed:1}}},
     presentation_en:{title_en:'Prepared tender'}}
   const posts:Record<string,unknown>[]=[]
@@ -313,6 +313,39 @@ test('one consent enables OpenAI for an already prepared document',async()=>{
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0]).toMatchObject({action:'prepare_document',authorize_paid:true,record_id:row.record_id})
   expect(confirm).toHaveBeenCalledTimes(1)
+})
+
+test('a Peru card keeps translated evidence and relevance visible while review is pending',async()=>{
+  localStorage.setItem('tenderscout.language','en')
+  const quote='• Tensión Nominal : 10 kV'
+  const row={record_id:'tender_peru',record_type:'tender',country:'PE',title_original:'CREACION DEL SERVICIO ELECTRICO',
+    description:'CREACION DEL SERVICIO DE SUMINISTRO ELECTRICO DOMICILIARIO',commercial_scope:'adjacent',
+    presentation_ru:{document_workflow_version:2,document_context_hash:'new-documents',document_overview_hash:'previous-review',
+      technical_analysis:{analysis_version:3,documents:['digest'],coverage:{pages_total:139,pages_readable:139,passages_analyzed:13},
+        findings:[{category:'technical',quote,value_ru:quote,page:31,original_only:true,url:'https://example.test/spec.pdf'}]},
+      display_translations:{notice:{en:{description:'New residential electricity service in San Pedro de la Tortuga.'}},
+        snippets:{[quote]:{en:'Nominal voltage: 10 kV',ru:'Номинальное напряжение: 10 кВ'}}}}}
+  const fetcher=fakeApi()
+  fetcher.mockImplementation(async(url:string)=>{
+    const path=String(url)
+    const result=path.endsWith('/documents')?{official_documents:[],local_prepared:[]}:
+      path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
+      path.endsWith('/tenders/tender_peru')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
+      path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Tenders'}))
+  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  expect(await screen.findByText('New residential electricity service in San Pedro de la Tortuga.')).toBeTruthy()
+  expect(screen.getByText('Nominal voltage: 10 kV',{exact:true})).toBeTruthy()
+  expect(screen.getByText('Commercial relevance',{exact:true})).toBeTruthy()
+  expect(screen.getByText(/Related grid project/)).toBeTruthy()
+  fireEvent.click(screen.getByText('Original quotation · page 31'))
+  expect(screen.getByText(quote)).toBeTruthy()
+  expect(within(screen.getByRole('dialog')).queryByText(row.description,{exact:true})).toBeNull()
 })
 
 test('opening an older Turkish card resumes both document translations with the free provider', async()=>{

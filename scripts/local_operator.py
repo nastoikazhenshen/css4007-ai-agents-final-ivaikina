@@ -480,6 +480,37 @@ def prepare_notice_overview(args,report,db,row,rev,canonical,presentation,client
     save_english_card(db,row,rev,presentation,client,model,failure,overview_only=True)
 
 
+def save_display_card(db,row,rev,presentation,failure,*,client=None,model=FREE_MODELS[0],paid=False):
+    from agent.card_translation import display_cache, fill_display_translations, translate_items
+
+    cache=display_cache(row,presentation)
+    if cache!=presentation.get('display_translations'):
+        presentation['display_translations']=cache
+        store(db.db,row,rev,presentation)
+    if not client or paid and client.budget.stopped():
+        return
+    models=[model] if paid else list(dict.fromkeys((model,*FREE_MODELS)))
+
+    def translate(target,source):
+        for candidate in tuple(models):
+            try:
+                return translate_items(client,candidate,target,source)
+            except CardOutputError as exc:
+                failure('card_display_translation',exc)
+            except Exception as exc:
+                failure('card_display_translation',exc)
+                if safe_failure(exc) in ('provider_http_401','provider_http_402','provider_http_403',
+                                         'paid_budget_stopped','paid_budget_exhausted','paid_tender_budget_exhausted'):
+                    models.clear()
+                    break
+                models.remove(candidate)
+        return {}
+
+    fill_display_translations(row,presentation,cache,translate)
+    presentation['display_translations']=cache
+    store(db.db,row,rev,presentation)
+
+
 def save_english_card(db,row,rev,presentation,client,model,failure,*,overview_only=False):
     cached=presentation.get('en') or {}
     if cached.get('source_hash')==localization_hash(presentation):
@@ -503,7 +534,8 @@ def save_english_card(db,row,rev,presentation,client,model,failure,*,overview_on
     store(db.db,row,rev,presentation)
 
 
-def prepare_document_context(args, report, db, row, rev, presentation, documents, translator, failure, *, paid=False):
+def prepare_document_context(args, report, db, row, rev, presentation, documents, translator, failure, *,
+                             display_client=None, display_model=FREE_MODELS[0], paid=False):
     from agent.document_assessment import WORKFLOW_VERSION, context, evaluate, translated_pages
     from agent.document_intelligence import retrieve_passages, with_embedded_tail
     from agent.manual_documents import documents_bound_to_tender
@@ -513,6 +545,7 @@ def prepare_document_context(args, report, db, row, rev, presentation, documents
         scoped.setdefault(doc['source_sha256'],doc)
     documents=sorted(list(scoped.values())[:DOCUMENT_LIMIT],key=lambda doc:doc['source_sha256'])
     if not documents:
+        save_display_card(db,row,rev,presentation,failure,client=display_client,model=display_model,paid=paid)
         return True, [], {}, []
     sources=[with_embedded_tail(doc,args.documents) for doc in documents]
     passages,_=retrieve_passages(sources)
@@ -532,6 +565,7 @@ def prepare_document_context(args, report, db, row, rev, presentation, documents
 
     excerpts=assess_documents()
     save_document_insights(args,db,row,rev,presentation,documents,failure,translations=translations)
+    save_display_card(db,row,rev,presentation,failure,client=display_client,model=display_model,paid=paid)
     complete=True
     if translator:
         for data in documents:
@@ -564,7 +598,7 @@ def process_tender_documents(args, report, db, row, rev, canonical, presentation
     if run_translation and client:
         translator=LocalTranslator(client) if paid else FreeDocumentTranslator(client,model)
     complete, documents, translations, excerpts=prepare_document_context(
-        args,report,db,row,rev,presentation,documents,translator,failure,paid=paid)
+        args,report,db,row,rev,presentation,documents,translator,failure,display_client=client,display_model=model,paid=paid)
     if not excerpts:
         prepare_notice_overview(args,report,db,row,rev,canonical,presentation,client,model,failure,paid=paid)
         return complete
@@ -582,7 +616,8 @@ def process_tender_documents(args, report, db, row, rev, canonical, presentation
 
 def run_prepared_openai_review(args,report,db,row,rev,canonical,presentation,documents,translations,excerpts,failure):
     fingerprint=presentation['document_context_hash']
-    if presentation.get('openai_document_attempt_hash')==fingerprint:
+    already_reviewed=presentation.get('openai_document_attempt_hash')==fingerprint
+    if already_reviewed and presentation.get('openai_display_attempt_hash')==fingerprint:
         return
     provider=None
     try:
@@ -595,6 +630,11 @@ def run_prepared_openai_review(args,report,db,row,rev,canonical,presentation,doc
             raise ProviderError('paid_tender_budget_exhausted')
         provider=ReleasePaidProvider(args.budget,authorize_paid=True,record_id=row['record_id'],record_limit=TENDER_LIMIT)
         provider.check_available()
+        presentation['openai_display_attempt_hash']=fingerprint
+        store(db.db,row,rev,presentation)
+        save_display_card(db,row,rev,presentation,failure,client=provider,model=MODEL,paid=True)
+        if already_reviewed or provider.budget.stopped():
+            return
         # Persist the automatic attempt before any inference, so a reload or
         # an interrupted request cannot spend again on the same evidence.
         presentation.update(openai_document_attempt_hash=fingerprint,openai_document_review_status='running')
@@ -633,6 +673,7 @@ def analyze_prepared_documents(args,report,db,row,rev,canonical,presentation,doc
     save(args.out,report)
     save_document_insights(args,db,row,rev,presentation,documents,failure,client=client,model=model,
                            translations=translations,localize=False,review_model=MODEL if paid else None)
+    save_display_card(db,row,rev,presentation,failure,client=client,model=model,paid=paid)
     fingerprint=presentation['document_context_hash']
     if presentation.get('document_overview_hash')!=fingerprint or paid and presentation.get('openai_document_review_hash')!=fingerprint:
         report['stage']='card_translation'

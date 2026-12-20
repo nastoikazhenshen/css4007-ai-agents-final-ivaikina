@@ -12,7 +12,7 @@ import unicodedata
 from urllib.parse import urlsplit
 
 from agent.official_research import SourcePolicy
-from collectors.common.relevance import BIRD_PROTECTION, EXPLICIT_AERIAL_LINE, LINE_WORK, assess, explicit_exclusion, norm as scope_norm, project_scope
+from collectors.common.relevance import BIRD_PROTECTION, EXPLICIT_AERIAL_LINE, LINE_WORK, NETWORK_WORK, assess, explicit_exclusion, norm as scope_norm, project_scope
 from integration.deadline_display import source_deadline_parts
 
 def norm(s):
@@ -40,6 +40,11 @@ LINE=re.compile(r'\b(?:transmission\s+lines?|distribution\s+lines?|power\s+lines
 INS=re.compile(r'\b(?:(?:glass|porcelain|ceramic|suspension|disc|strain|pin|anti[ -]?fog)\s+insulators?|insulators?\s+(?:for|class|suspension|strain|pin|disc|[0-9])|(?:isolator|isolador|aislador|izolator)\w*\s+(?:anti[ -]?fog|de vidrio|de vidro|de suspension|de suspensao|[0-9]+))\b|ลูกถ้วยแขวน|ลูกถ้วยแรงดึง|ลูกถ้วยขนาด')
 HARDWARE=re.compile(r'\b(?:line fittings|transmission line hardware|herrajes\s+(?:electricos|para\s+lineas)|ferragens?\s+(?:para|de)\s+(?:linhas|redes)|suspension clamps?|strain clamps?|grapas?\s+de\s+(?:suspension|anclaje)|grampo\w*\s+de\s+(?:suspensao|ancoragem)|aski klemensi|gergi klemensi|rantai isolator|izolator zinciri|(?:opgw|opwg))\b|อุปกรณ์สายยึดโยง')
 GENERIC_GRID=re.compile(r'\b(?:substations?|subestac\w*|gardu induk|grid\s+(?:upgrade|expansion|modernization)|transmission\s+investment\s+plan|electrification|eletrificacao|electrificacion|iletim tesisleri|jtm)\b')
+DISTRIBUTION_SYSTEM=re.compile(r'\bsistemas? de distribucion primaria\b')
+
+def distribution_work(text):
+    return bool(DISTRIBUTION_SYSTEM.search(text) and NETWORK_WORK.search(text) and 'suministro electrico' in text)
+
 def scope_match(title, description=None, *, planned=False):
     subject=scope_text(title,description)
     text=scope_norm(subject).replace(',', ' ')
@@ -56,14 +61,14 @@ def scope_match(title, description=None, *, planned=False):
         return {'level':'direct','category':'overhead_line','subject':subject}
     if planned and re.search(r'\b(?:linea|linha|line|tl\d+)\b',text) and (re.search(r'\b\d{2,3}\s*kv\b',text) or LINE_WORK.search(text)):
         return {'level':'direct','category':'grid_project','subject':subject}
-    if signal or LINE.search(text) and LINE_WORK.search(text):
+    if signal or LINE.search(text) and LINE_WORK.search(text) or distribution_work(text):
         return {'level':'adjacent','category':'grid_project','subject':subject}
     if description and 'REF:' not in subject.upper():
         for clause in re.split(r'(?<=[.!?;])\s+|[\r\n]+', description):
             if not 5 <= len(clause) <= 1500:
                 continue
             clause_text = scope_norm(clause)
-            if not NEG.search(clause_text) and project_scope(clause_text):
+            if not NEG.search(clause_text) and (project_scope(clause_text) or distribution_work(clause_text)):
                 return {'level':'adjacent','category':'grid_project','subject':subject}
     if OHL.search(text) or LINE.search(text) or GENERIC_GRID.search(text) or BIRD_PROTECTION.search(text):
         return {'level':'review','category':'grid_project','subject':subject}
