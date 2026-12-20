@@ -45,7 +45,7 @@ const LABELS: Record<View,{title:string;desc:string}> = {
 }
 
 function displayCard(row:RecordRow|undefined,language:Language):PresentationRu|undefined {
-  if(language==='ru')return row?.presentation_ru
+  if(language==='ru')return row?.presentation_ru?.title_ru?row.presentation_ru:undefined
   const en=row?.presentation_en
   if(!en)return undefined
   return {title_ru:en.title_en,description_ru:en.description_en,summary_ru:en.summary_en,relevance_ru:en.relevance_en,
@@ -105,7 +105,7 @@ export default function App() {
   const [samScopeCount,setSamScopeCount] = useState(3)
   const [submitting,setSubmitting] = useState(false)
   const uploadInput=useRef<HTMLInputElement>(null)
-  const [budget,setBudget] = useState<{reserved_usd:number;estimated_standard_usd:number;remaining_reserved_budget_usd:number;stop_reason?:string}|null>(null)
+  const [budget,setBudget] = useState<{limit_usd?:number;reserved_usd:number;estimated_standard_usd:number;remaining_reserved_budget_usd:number;stop_reason?:string}|null>(null)
   const [keys,setKeys] = useState<Record<string,boolean>>({})
   const [showOriginal,setShowOriginal]=useState(false)
   const documentRequest=useRef(0)
@@ -117,7 +117,7 @@ export default function App() {
     Promise.all([
       api<Summary>('/dashboard/summary'), api<{countries:Source[]}>('/sources'),
       api<Run[]>('/runs?limit=100'), api<Job[]>('/jobs'), api<{database_exists:boolean;keys_configured?:Record<string,boolean>}>('/health'),
-      api<{reserved_usd:number;estimated_standard_usd:number;remaining_reserved_budget_usd:number;stop_reason?:string}>('/budget').catch(()=>null)
+      api<{limit_usd?:number;reserved_usd:number;estimated_standard_usd:number;remaining_reserved_budget_usd:number;stop_reason?:string}>('/budget').catch(()=>null)
     ]).then(([s,src,ru,jo,health,bu])=>{
       if (!active) return
       setSummary(s);setSources(src.countries);setRuns(ru);setJobs(jo);setReady(health.database_exists);setBudget(bu);setKeys(health.keys_configured||{});setError('')
@@ -200,7 +200,7 @@ export default function App() {
   }
   const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,refreshCard=false,target:Language|'both'=language,collection?:'manual'|{country:string; lookbackDays:number|null}) => {
     const paid=action==='research_paid'||action==='translate_document_paid'||action==='card_paid'
-    if(paid&&!window.confirm(t('Разрешить платный OpenAI для этой операции? Общий отдельный локальный лимит — $1 на анализ и перевод, без сброса.')))return
+    if(paid&&!window.confirm(t('Разрешить платный OpenAI? Общий резерв $5, до $0,05 на одну закупку.')))return
     const country=typeof collection==='object'?collection.country:undefined
     const collectionLookbackDays=typeof collection==='object'?collection.lookbackDays??undefined:undefined
     const automaticCollection=action==='collect'&&collection!=='manual'
@@ -239,23 +239,28 @@ export default function App() {
   const preparedDocs=selected?.docs?.local_prepared
   const freeTranslation=keys.OPENROUTER_API_KEY===true
   const selectedScope=selected?.result.row.commercial_scope
+  const rowPresentation=selected?.result.row.presentation_ru
+  const needsOverview=freeTranslation&&selected?.result.row.record_type==='tender'&&selectedScope!=='out_of_scope'
+    &&(!rowPresentation?.title_ru||!selected?.result.row.presentation_en?.title_en)
+  const needsInsights=preparedDocs?.some(d=>d.has_extracted_text&&
+    (rowPresentation?.technical_analysis?.analysis_version!==2||!rowPresentation.technical_analysis.documents?.includes(d.sha256)))
   const paidTranslation=!!keys.OPENAI_API_KEY&&!!budget&&!budget.stop_reason&&budget.remaining_reserved_budget_usd>0
   useEffect(()=>{
     if(!selectedId||detailLoading||jobActive||submitting)return
     const key=selectedId+':'+(selectedRevision||'')
-    if(autoPrepare&&!automaticChecks.current.has(key)){
+    if((autoPrepare||needsOverview||needsInsights)&&!automaticChecks.current.has(key)){
       automaticChecks.current.add(key)
       void startJob('prepare_document',selectedId)
       return
     }
     if(!freeTranslation)return
-    const document=preparedDocs?.find(d=>d.has_extracted_text&&(d.uploaded_filename||selectedScope!=='out_of_scope')&&
+    const document=preparedDocs?.find(d=>d.pages<=25&&d.has_extracted_text&&(d.uploaded_filename||selectedScope!=='out_of_scope')&&
       (d.translation_status!=='completed_unverified'||d.translation_status_en!=='completed_unverified')&&
       !automaticTranslations.current.has(key+':'+d.sha256))
     if(!document)return
     automaticTranslations.current.add(key+':'+document.sha256)
     void startJob('translate_document_free',selectedId,document.sha256,false,false,'both')
-  },[autoPrepare,selectedId,selectedRevision,detailLoading,jobActive,submitting,preparedDocs,freeTranslation,selectedScope])
+  },[autoPrepare,needsOverview,needsInsights,selectedId,selectedRevision,detailLoading,jobActive,submitting,preparedDocs,freeTranslation,selectedScope])
   const lastCardJob=jobs.find(j=>j.record_id===selectedId&&(!j.revision_hash||j.revision_hash===selectedRevision)&&
     ["card_free","card_paid","prepare_document","prepare_upload","translate_document_free","translate_document_paid"].includes(j.action))
   const cardRunning=!!lastCardJob&&['queued','running'].includes(lastCardJob.status)
@@ -303,6 +308,8 @@ export default function App() {
     if(!project){void api<Documents>(base+"/documents").then(docs=>{if(token===detailRequest.current)setSelected(old=>old?{...old,docs}:old)}).catch(()=>{});void api<Detail["history"]>(base+"/history").then(history=>{if(token===detailRequest.current)setSelected(old=>old?{...old,history}:old)}).catch(()=>{});if(chosenDoc)void selectDocument(r.record_id,chosenDoc,documentLanguage)}
   },[lastCardJob?.id,lastCardJob?.status,selectedId])
   const selectedDisplay=displayCard(selected?.result.row,language)
+  const technicalAnalysis=selectedDisplay?.technical_analysis||rowPresentation?.technical_analysis
+  const technicalOriginalFallback=language==='en'&&!selectedDisplay?.technical_analysis
   const selectedOfficialUrl=selected?.result.row.official_page_url||selected?.result.row.official_url
   const pageTitle=LABELS[view]
   const missingDb=!ready
@@ -528,8 +535,8 @@ export default function App() {
             <div className="split-list">{['inspect_tender','inspect_document','extract_image_text','translate_and_extract',
             'verify_status_and_deadline','search_official_contact','assess_commercial_relevance','browse_official_source'].map(name=>
               <div className="split-item" key={name}><span className="title">{name}</span><span className="pill green">{t("Подключён в backend")}</span></div>)}</div>
-<div className="note">{t("Общий локальный резерв:")} {"$"+(budget?.reserved_usd||0).toFixed(4)} {t("/ $1.0000. Оценка токенов:")} {"$"+(budget?.estimated_standard_usd||0).toFixed(6)}{t(". Новый запуск не сбрасывает лимит.")} {budget?.stop_reason&&t("Платный режим остановлен защитой бюджета.")}</div>
-<div className="footer-note">{t("Ключи только в локальном .env: SAM")} {keys.SAM_API_KEY?"✓":"—"}, OpenAI {keys.OPENAI_API_KEY?"✓":"—"}{t(". Платный анализ ограничен общим резервом $1.")}</div>
+<div className="note">{t("Общий локальный резерв:")} {"$"+(budget?.reserved_usd||0).toFixed(4)} / {"$"+(budget?.limit_usd??5).toFixed(2)}. {t("Оценка токенов:")} {"$"+(budget?.estimated_standard_usd||0).toFixed(6)}{t(". Новый запуск не сбрасывает лимит.")} {budget?.stop_reason&&t("Платный режим остановлен защитой бюджета.")}</div>
+<div className="footer-note">{t("Ключи только в локальном .env: SAM")} {keys.SAM_API_KEY?"✓":"—"}, OpenAI {keys.OPENAI_API_KEY?"✓":"—"}. {t("До $0,05 на закупку.")}</div>
           </div>
         </div>}
 
@@ -577,7 +584,7 @@ export default function App() {
                 onClick={()=>void startJob('prepare_document',selected.result.row.record_id)}>
                 <RefreshCw size={14}/> {t("Проверить сроки и документы")}</button>}
               {['tender','planned_project'].includes(selected.result.row.record_type)&&<><button className="btn small" disabled={jobActive||submitting||!keys.OPENAI_API_KEY||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0} onClick={()=>{const r=selected.result.row;setCardNotice(t('Обновляем сведения…'));void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',true)}}><RefreshCw size={14}/> {t("Анализ с AI")}</button><button className="btn small" disabled={savingSelection.has(selected.result.row.record_id)} aria-pressed={!!selected.result.row.shortlisted} onClick={()=>void toggleShortlist(selected.result.row)}><Heart size={14} fill={selected.result.row.shortlisted?'currentColor':'none'} aria-hidden="true"/>{selected.result.row.shortlisted?t('Убрать из отобранных'):t('Добавить в отобранные')}</button></>}</div>
-            {!selectedDisplay&&<p className="quiet">{t("Русский перевод пока недоступен. Оригинал можно посмотреть отдельно.")}</p>}
+            {!selectedDisplay&&!showOriginal&&<p className="quiet">{t(language==='en'?'Английский обзор пока не готов.':'Русский обзор пока не готов.')}</p>}
             {!showOriginal&&selectedDisplay&&<><h3>{t("AI-резюме")}</h3><p>{selectedDisplay.summary_ru}</p><h3>{t("Коммерческая релевантность")}</h3><p>{selectedDisplay.relevance_ru}</p><p className="quiet">{t("Машинный перевод и резюме; не подтверждают сроки или Active.")}</p></>}
             <div className="detail-meta">
               <div><div className="meta-label">{t("Заказчик")}</div><div className="meta-value">{selected.result.row.buyer||t('Не указан')}</div></div>
@@ -600,12 +607,12 @@ export default function App() {
             </div>
             <p className="meta-value" style={{marginTop:17}}>{showOriginal||!selectedDisplay?(selected.result.row.description||t('Дополнительное описание отсутствует.')):selectedDisplay.description_ru}</p>
             {selected.result.row.sales_reason&&showOriginal&&<div className="note">{selected.result.row.sales_reason}</div>}
-            {!showOriginal&&selectedDisplay?.technical_analysis&&<div className="detail-section"><h3>{t("Технический анализ документов")}</h3>
-              <p className="quiet">{t("Прочитано страниц:")} {selectedDisplay.technical_analysis.coverage.pages_readable} {t("из")} {selectedDisplay.technical_analysis.coverage.pages_total}{t(". Проанализировано фрагментов:")} {selectedDisplay.technical_analysis.coverage.passages_analyzed}. {selectedDisplay.technical_analysis.coverage.limited_coverage?t('Анализ ограничен выбранными фрагментами.'):''}</p>
-              {selectedDisplay.technical_analysis.findings.map((f,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения')} as Record<string,string>)[f.category]||t('Требование')}</strong><p>{f.value_ru}</p><details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p>
+            {!showOriginal&&technicalAnalysis&&<div className="detail-section"><h3>{t("Технический анализ документов")}</h3>
+              <p className="quiet">{t("Прочитано страниц:")} {technicalAnalysis.coverage.pages_readable} {t("из")} {technicalAnalysis.coverage.pages_total}{t(". Проанализировано фрагментов:")} {technicalAnalysis.coverage.passages_analyzed}. {technicalAnalysis.coverage.limited_coverage?t('Анализ ограничен выбранными фрагментами.'):''}</p>
+              {technicalAnalysis.findings.map((f,i)=><div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения')} as Record<string,string>)[f.category]||t('Требование')}</strong><p>{technicalOriginalFallback?f.quote:f.value_ru}</p><details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p>
                 {f.manual_upload&&f.sha256?<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+f.sha256+'/original'} download>{t('Загружено вручную')} · {t('Скачать оригинал')}</a>:
                   f.url&&<a href={f.url} target="_blank" rel="noreferrer">{t("Оригинальный документ")}</a>}</details></div></div>)}
-              {!selectedDisplay.technical_analysis.findings.length&&<p className="quiet">{t("Подтверждённые цитатами технические сведения пока не найдены.")}</p>}
+              {!technicalAnalysis.findings.length&&<p className="quiet">{t("Подтверждённые цитатами технические сведения пока не найдены.")}</p>}
               <p className="quiet">{t("Интерпретация AI требует проверки; каталог продукции не подключён.")}</p></div>}
             {selected.result.row.record_type==="tender"&&<div className="note">{selected.result.row.deadline_current_verified?t("Актуальный срок подачи подтверждён."):selected.result.row.bid_deadline||selected.result.row.deadline_display_date||selected.docs?.document_schedule?.candidate?t("Дата подачи найдена; возможные последующие изменения не подтверждены."):selected.result.row.deadline_last_review_at?t("Не удалось подтвердить срок подачи."):t("Актуальность срока ещё не проверена.")}</div>}
             {selected.result.row.deadline_last_review_at&&selected.result.row.sales_status!=='active'&&
@@ -684,6 +691,9 @@ export default function App() {
                 {d.issues?.some(issue=>['ocr_unavailable','ocr_failed_or_language_unavailable','ocr_language_unavailable','tesseract_not_installed'].includes(issue.reason||''))&&
                   <p className="quiet">{t('Проверьте Tesseract и установленные языки OCR.')} {d.languages}</p>}
                 <div className="note">{t("Машинный перевод не является источником официальных фактов. Сверяйте с PDF.")}</div>
+                {documentLanguage!=='original'&&documentText&&<p className="quiet">
+                  {t('Полностью переведено страниц:')} {documentText.data.pages.filter(page=>page.status==='translated').length} {t('из')} {d.pages}
+                </p>}
                 <div className="reader">{documentLanguage==='original'&&(!d.format||d.format==='pdf')&&<iframe title={t("Оригинальный документ")}
                   src={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+d.sha256+'/original'} />}
                   {documentLanguage==='original'&&(d.uploaded_filename||d.format&&d.format!=='pdf')&&<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+d.sha256+'/original'} download={d.uploaded_filename||true}>{t('Скачать оригинал')}</a>}

@@ -31,14 +31,23 @@ def standard_cost(a,b,details):
     return float((Decimal(a-cached-writes)*Decimal('0.10')+Decimal(cached)*Decimal('0.01')+Decimal(short)*Decimal('0.125')+Decimal(long)*Decimal('0.25')+Decimal(b)*Decimal('0.50'))/1000000)
 
 class Budget:
-    def __init__(self,path,limit='1.00'):
+    def __init__(self,path,limit='1.00',*,record_id=None,record_limit=None):
         self.limit=Decimal(str(limit))
-        if not self.limit.is_finite() or not 0<self.limit<=1:raise ValueError('Budget must be within $1')
+        if not self.limit.is_finite() or not 0<self.limit<=5:raise ValueError('Budget must be within $5')
+        self.record_id=record_id
+        self.record_limit=Decimal(str(record_limit)) if record_limit is not None else None
+        if self.record_limit is not None and (not self.record_limit.is_finite() or not 0<self.record_limit<=self.limit):
+            raise ValueError('Invalid per-record budget')
         Path(path).parent.mkdir(parents=True,exist_ok=True)
         self.lock=threading.RLock()
         self.db=sqlite3.connect(path,timeout=20,check_same_thread=False)
         self.db.execute('CREATE TABLE IF NOT EXISTS paid_reservations(id INTEGER PRIMARY KEY, micros INTEGER NOT NULL)')
         self.db.execute('CREATE TABLE IF NOT EXISTS paid_budget_stop(reason TEXT NOT NULL)')
+        with self.db:
+            self.db.execute('BEGIN IMMEDIATE')
+            if not any(row[1]=='record_id' for row in self.db.execute('PRAGMA table_info(paid_reservations)')):
+                self.db.execute('ALTER TABLE paid_reservations ADD COLUMN record_id TEXT')
+            self.db.execute('CREATE INDEX IF NOT EXISTS paid_reservations_record ON paid_reservations(record_id)')
         self.db.commit()
     def halt(self,reason):
         with self.lock, self.db:self.db.execute('INSERT INTO paid_budget_stop VALUES (?)',(reason,))
@@ -53,7 +62,11 @@ class Budget:
             if self.stopped():raise ProviderError('paid_budget_stopped')
             spent=self.db.execute('SELECT COALESCE(SUM(micros),0) FROM paid_reservations').fetchone()[0]
             if Decimal(spent+micros)/1000000>self.limit:raise ProviderError('paid_budget_exhausted')
-            self.db.execute('INSERT INTO paid_reservations(micros) VALUES (?)',(micros,))
+            if self.record_limit is not None:
+                if not self.record_id:raise ProviderError('paid_budget_record_required')
+                used=self.db.execute('SELECT COALESCE(SUM(micros),0) FROM paid_reservations WHERE record_id=?',(self.record_id,)).fetchone()[0]
+                if Decimal(used+micros)/1000000>self.record_limit:raise ProviderError('paid_tender_budget_exhausted')
+            self.db.execute('INSERT INTO paid_reservations(micros,record_id) VALUES (?,?)',(micros,self.record_id))
         # Never refund unknown/failed requests; persistent conservative cap.
         return micros/1000000
 

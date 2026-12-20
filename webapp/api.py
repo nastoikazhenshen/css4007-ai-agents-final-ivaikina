@@ -676,12 +676,14 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
     if req.action=="prepare_upload":
         raise HTTPException(422, "Загрузите файл из карточки тендера.")
     paid=req.action in ("research_paid","translate_document_paid","card_paid")
-    if paid!=req.authorize_paid:raise HTTPException(422,"Требуется явное согласие на общий локальный бюджет $1")
+    if paid!=req.authorize_paid:raise HTTPException(422,"Требуется явное согласие на платный OpenAI.")
     if paid and not os.environ.get("OPENAI_API_KEY"):raise HTTPException(422,"OPENAI_API_KEY не задан в локальном окружении")
     if paid:
         from scripts.local_operator import budget_public
-        budget=budget_public(PAID_BUDGET)
+        budget=budget_public(PAID_BUDGET,req.record_id)
         if budget["stop_reason"] or budget["remaining_reserved_budget_usd"]<=0:raise HTTPException(409,"Общий лимит OpenAI исчерпан или остановлен защитой бюджета")
+        if req.record_id and budget['tender_reserved_usd']>=budget['per_tender_limit_usd']:
+            raise HTTPException(409,"Резерв OpenAI для этой закупки исчерпан.")
     if req.action in ("research_free","card_free","translate_document_free") and not os.environ.get("OPENROUTER_API_KEY"):raise HTTPException(422,"OPENROUTER_API_KEY не задан в локальном окружении")
     if req.action not in ("collect","offline_ai") and not DB_PATH.is_file():raise HTTPException(409,"Сначала выполните сбор")
     if req.action in ("prepare_document","translate_document_free","translate_document_paid","card_free","card_paid") and not req.record_id:raise HTTPException(422,"Выберите тендер")

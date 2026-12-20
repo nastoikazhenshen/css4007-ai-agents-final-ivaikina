@@ -20,6 +20,8 @@ def cache_rows(db,rows):
                 english=value.get('en')
                 if isinstance(english,dict) and english.get('source_hash')==localization_hash(value):
                     row['presentation_en']=english
+                elif isinstance(english,dict) and english.get('overview_hash')==overview_hash(value):
+                    row['presentation_en']={k:v for k,v in english.items() if k!='technical_analysis'}
                 else:
                     row.pop('presentation_en',None)
 
@@ -88,6 +90,10 @@ def localization_hash(payload):
     return hashlib.sha256(json.dumps(localization_source(payload),sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 
+def overview_hash(payload):
+    return hashlib.sha256(json.dumps({k:payload.get(k) for k in FIELDS},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+
+
 def localize_english(client, model, payload):
     """Translate one saved analysis, never rerun research for another language."""
     fingerprint=localization_hash(payload)
@@ -125,5 +131,5 @@ def localize_english(client, model, payload):
             f['value_en']=checked(text,original,500)
             f.pop('value_ru',None)
         english['technical_analysis']=technical
-    english.update(source_hash=fingerprint,machine_translation_unverified=True)
+    english.update(source_hash=fingerprint,overview_hash=overview_hash(payload),machine_translation_unverified=True)
     return english

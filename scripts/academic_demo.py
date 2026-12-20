@@ -10,7 +10,7 @@ from agent.orchestrator import AgentLimits, BoundedOrchestrator
 from agent.research_graph import run_research_graph
 from agent.openrouter_client import FREE_MODELS
 from agent.openai_provider import MODEL
-from agent.release_paid import ReleasePaidProvider, paid_snapshot
+from agent.release_paid import ReleasePaidProvider, TENDER_LIMIT, paid_snapshot
 from integration.collector_to_tender import to_tender
 from src.demo_week13_agent import MockModel
 from scripts.serve_local import load_local_keys
@@ -38,10 +38,10 @@ def main():
     try:
         if args.live:
             load_local_keys(ROOT/".env")
-            client = ReleasePaidProvider(budget_path, authorize_paid=True)
+            client = ReleasePaidProvider(budget_path, authorize_paid=True,record_id=record['record_id'],record_limit=TENDER_LIMIT)
             client.check_available()
             model = MODEL
-            limits = AgentLimits(max_actions=6,max_completions=7,max_tokens=22000,max_seconds=120,max_documents=2,max_cost_usd=1)
+            limits = AgentLimits(max_actions=6,max_completions=7,max_tokens=22000,max_seconds=120,max_documents=2,max_cost_usd=float(TENDER_LIMIT))
         else:
             client = MockModel()
             model = FREE_MODELS[0]
@@ -51,7 +51,7 @@ def main():
             research_goal='Archived fixture only: no external source access or downloaded attachments. Inspect saved metadata, verify recorded status/deadline and evaluate relevance or stored contacts as useful. Finish with explicit unknown fields; do not claim fresh verification.' if args.live else None)
         result["mode"] = "live_openai_archived_fixture" if args.live else "offline_mock_native_calls"
         if args.live:
-            result["budget_snapshot"] = {k:v for k,v in paid_snapshot(budget_path).items() if k!="ledger"}
+            result["budget_snapshot"] = {k:v for k,v in paid_snapshot(budget_path,record_id=record['record_id']).items() if k!="ledger"}
         args.output.parent.mkdir(parents=True,exist_ok=True)
         args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2,default=str)+"\n")
         print(json.dumps({k:result.get(k) for k in ("mode","status","executed_tool_calls","native_tool_calls","validated_central_decision","usage","cost_data_complete","budget_snapshot")},indent=2))
