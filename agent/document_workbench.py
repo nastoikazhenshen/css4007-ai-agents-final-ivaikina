@@ -663,8 +663,9 @@ def store_tender_binding(bundle,record_id,official_document_url,*,is_project=Fal
     return _store_binding(bundle,entry)
 
 
-def store_uploaded_binding(bundle,record_id,filename):
-    if not re.fullmatch(r"tender_[0-9a-f]{24}",record_id):
+def store_uploaded_binding(bundle,record_id,filename,*,is_project=False):
+    pattern = r"plan_[A-Za-z0-9_:-]{1,160}" if is_project else r"tender_[0-9a-f]{24}"
+    if not re.fullmatch(pattern,record_id):
         raise ValueError("invalid_tender_record_id")
     return _store_binding(bundle,{"record_id":record_id,"link_type":"manual_upload","filename":filename,
                                  "current_amendments_verified":False,"translation_is_evidence":False})

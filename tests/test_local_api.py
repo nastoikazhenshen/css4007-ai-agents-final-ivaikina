@@ -549,19 +549,29 @@ def test_saved_pncp_tender_discovers_missing_index_files_and_translates_both_lan
     assert index_url in requests and index_url+'/1' in requests and len(calls)==3
 
 
-def test_old_turkish_ocr_can_translate_both_languages_without_paid_key(live_client, tmp_path, monkeypatch):
+@pytest.mark.parametrize('is_project',[False,True])
+def test_old_turkish_ocr_can_translate_both_languages_without_paid_key(live_client, tmp_path, monkeypatch, is_project):
     from types import SimpleNamespace
     from agent.document_workbench import VERSION
     from agent.openrouter_client import Completion
     from scripts import local_operator
 
     client,rid,database,workbench=live_client
+    source_url='https://example.org/source.pdf'
+    if is_project:
+        from collectors.planning.models import project
+        rid='turkish_plan_ocr'
+        source_url='https://www.sbb.gov.tr/source.pdf'
+        with UnifiedRegistry(database) as registry:
+            registry.ingest_plan(project({'country_code':'TR','source_id':'tr_sbb_plan'},'Power line project',
+                                         source_url,'',key=rid))
+    record_key='plan_'+rid if is_project else rid
     original=b'%PDF-1.7\nSynthetic historical OCR fixture'
     digest=hashlib.sha256(original).hexdigest()
     bundle=workbench/digest
     bundle.mkdir()
     (bundle/'original.pdf').write_bytes(original)
-    (bundle/'source_refs.json').write_text(json.dumps({'links':[{'record_id':rid,'document_url':'https://example.org/source.pdf'}]}))
+    (bundle/'source_refs.json').write_text(json.dumps({'links':[{'record_id':record_key,'document_url':source_url}]}))
     turkish='İstekli, organizasyon yapısı ve personel sayısını içeren listeyi sunacaktır.'
     (bundle/'extracted.json').write_text(json.dumps({'version':VERSION,'source_sha256':digest,'pages_total':1,
         'extraction_complete':True,'issues':[],'pages':[{'page':1,'text':turkish,'complete':True,'method':'ocr','needs_review':True}]}))
@@ -583,7 +593,7 @@ def test_old_turkish_ocr_can_translate_both_languages_without_paid_key(live_clie
         try:
             result={'records':[]}
             local_operator.translate_document(SimpleNamespace(action=req.action,record_id=rid,digest=digest,target=req.target,
-                authorize_paid=req.authorize_paid,db=database,documents=workbench,budget=tmp_path/'unused.sqlite3',
+                authorize_paid=req.authorize_paid,is_project=req.is_project,db=database,documents=workbench,budget=tmp_path/'unused.sqlite3',
                 out=tmp_path/'translation-progress.json'),result)
             assert result['status']=='success'
         finally:
@@ -591,10 +601,12 @@ def test_old_turkish_ocr_can_translate_both_languages_without_paid_key(live_clie
 
     monkeypatch.setattr(local_operator,'OpenRouterClient',FreeProvider)
     monkeypatch.setattr(module,'_run_job',run_job)
-    job=client.post('/api/v1/jobs',json={'action':'translate_document_free','record_id':rid,'document_digest':digest,'target':'both'})
+    job=client.post('/api/v1/jobs',json={'action':'translate_document_free','record_id':rid,'document_digest':digest,
+                                       'target':'both','is_project':is_project})
     assert job.status_code==202 and not job.json()['paid_llm_enabled']
     for locale,language in {'en':'English','ru':'Russian'}.items():
-        response=client.get(f'/api/v1/tenders/{rid}/documents/{digest}/text?target={locale}').json()
+        segment='planned-projects' if is_project else 'tenders'
+        response=client.get(f'/api/v1/{segment}/{rid}/documents/{digest}/text?target={locale}').json()
         assert response['data']['pages'][0]['translation']==translations[language]
     assert seen==['English','Russian'] and not (tmp_path/'unused.sqlite3').exists()
 
@@ -773,6 +785,147 @@ def test_batch_upload_prepares_three_formats_in_one_job(live_client,monkeypatch)
     card=client.get(f'/api/v1/tenders/{rid}').json()['row']
     assert set(card['presentation_ru']['technical_analysis']['documents'])=={item['sha256'] for item in documents}
     assert not (root/'.uploads'/rid).exists() or not list((root/'.uploads'/rid).glob('*'))
+
+
+def test_project_upload_reassesses_scope_and_labels_contact_and_date_as_leads(live_client, monkeypatch):
+    import fitz
+    from collectors.planning.models import project
+
+    client, tender_id, database, _ = live_client
+    monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)
+    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    item = project({'source_id': 'us_caiso_plan', 'country_code': 'US'}, 'Regional reliability program',
+                   'https://www.caiso.com/projects', '', key='regional_reliability')
+    with UnifiedRegistry(database) as db:
+        assert db.ingest_plan(item) == 'inserted'
+    base = '/api/v1/planned-projects/regional_reliability'
+    assert client.get(base).json()['row']['sales_status'] == 'planned_review'
+    files = []
+    for title, lines in (
+        ('Scope.pdf', 'Construction of the 230 kV overhead transmission line.\nProject contact: works@example.org.'),
+        ('Dates.pdf', 'Planned commissioning: 2033.\nSubmission deadline: 25/12/2026.'),
+    ):
+        with fitz.open() as pdf:
+            pdf.new_page().insert_text((35, 50), lines)
+            files.append(('files', (title, pdf.tobytes())))
+    accepted = client.post(base + '/documents/upload', files=files)
+    assert accepted.status_code == 202 and not accepted.json()['paid_llm_enabled']
+    response = client.get(base).json()
+    row = response['row']
+    assert row['commercial_scope'] == 'direct' and row['sales_status'] == 'planned_relevant'
+    assert row['bid_deadline'] is None and row['planned_completion_text'] is None
+    assert response['uploaded_contacts'][0]['email'] == 'works@example.org'
+    assert not response['uploaded_contacts'][0]['verified']
+    assert response['uploaded_contacts'][0]['evidence_url'].startswith(base + '/documents/')
+    [milestone] = row['presentation_ru']['project_milestones']
+    assert milestone['value'] == '2033' and milestone['manual_upload']
+    docs = client.get(base + '/documents').json()
+    assert 'document_schedule' not in docs
+    assert {doc['uploaded_filename'] for doc in docs['local_prepared']} == {'Scope.pdf', 'Dates.pdf'}
+    digest = docs['local_prepared'][0]['sha256']
+    assert client.get(f"{base}/documents/{digest}/original").status_code == 200
+    assert client.get(f"/api/v1/tenders/{tender_id}/documents/{digest}/original").status_code == 404
+    assert any(row['record_id'] == item['project_key'] for row in client.get('/api/v1/documents').json()['items'])
+    assert client.get(base + '/history').json()['deadline_reviews'] == []
+    assert not client.get('/api/v1/tenders', params={'status':'active'}).json()['items']
+
+
+def test_shared_plan_pdf_only_uses_the_original_quoted_project_block(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import fitz
+    from collectors.planning.models import project
+    from scripts import local_operator
+
+    first = ('Reconstruction of the 115 kV overhead transmission line.\n'
+             'Expected in service date\n2034\nProject contact: north@example.org.')
+    second = ('Another project: 400 kV transmission line construction.\n'
+              'Expected in service date\n2040\nProject contact: south@example.org.')
+    url = 'https://www.caiso.com/appendix.pdf'
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((35, 50), first)
+        page.insert_text((35, 185), second)
+        content = pdf.tobytes()
+    digest = hashlib.sha256(content).hexdigest()
+    capture_root = tmp_path / 'captures'
+    original = capture_root / 'plans' / 'documents' / (digest + '.pdf')
+    original.parent.mkdir(parents=True)
+    original.write_bytes(content)
+    database = tmp_path / 'registry.sqlite3'
+    item = project({'source_id': 'us_caiso_plan', 'country_code': 'US'}, 'Northern system reinforcement',
+                   url, first, key='northern', locator='PDF page 1; Name / Description')
+    item['documents'] = [{'source_url': url, 'local_path': str(original), 'sha256': digest}]
+    with UnifiedRegistry(database) as db:
+        assert db.ingest_plan(item) == 'inserted'
+    workbench = tmp_path / 'workbench'
+    monkeypatch.setattr(module, 'DB_PATH', database)
+    monkeypatch.setattr(module, 'WORKBENCH', workbench)
+    monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)
+    args = SimpleNamespace(is_project=True, record_id='northern', db=database, captures=capture_root,
+                           documents=workbench, out=tmp_path/'result.json')
+    report = {'records': []}
+    local_operator.prepare_documents(args, report)
+    assert report['status'] == 'success', report
+    client = TestClient(module.app)
+    base = '/api/v1/planned-projects/northern'
+    row = client.get(base).json()['row']
+    assert row['planned_completion_text'] == '2034' and row['bid_deadline'] is None
+    [contact] = row['contacts']
+    assert contact['email'] == 'north@example.org' and contact['evidence_url'] == url and contact['page'] == 1
+    presentation = row['presentation_ru']
+    assert presentation['technical_analysis']['findings']
+    assert '2040' not in json.dumps(presentation) and 'south@example.org' not in json.dumps(presentation)
+    assert presentation['project_translatable_inputs'] == []
+    # The official file is still available in full in the reader.
+    assert 'south@example.org' in client.get(f'{base}/documents/{digest}/text?target=original').text
+
+
+def test_opted_in_project_openai_review_uses_scoped_context_once(live_client, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from agent.card_presentation import revision
+    from scripts import local_operator
+
+    _, _, database, workbench = live_client
+    monkeypatch.setenv('OPENAI_API_KEY','offline-test')
+    calls = []
+
+    class Provider:
+        def __init__(self, *args, **kwargs):
+            assert kwargs['authorize_paid'] and kwargs['record_limit'] == local_operator.TENDER_LIMIT
+            self.budget = SimpleNamespace(stopped=lambda:False, db=SimpleNamespace(close=lambda:None))
+
+        def check_available(self):
+            pass
+
+    def graph(agent, canonical, model, **kwargs):
+        assert canonical['not_an_open_tender'] and not kwargs['enable_network']
+        assert kwargs['document_context'] == evidence and kwargs['documents'] == {}
+        calls.append(kwargs['research_goal'])
+        return {'status':'completed','research_evidence':[]}
+
+    monkeypatch.setattr(local_operator, 'ReleasePaidProvider', Provider)
+    monkeypatch.setattr(local_operator, 'budget_public', lambda *args: {
+        'stop_reason':None, 'remaining_reserved_budget_usd':5, 'tender_reserved_usd':0, 'per_tender_limit_usd':.05,
+    })
+    monkeypatch.setattr(local_operator, 'run_research_graph', graph)
+    monkeypatch.setattr(local_operator, 'save_display_card', lambda *args, **kwargs:None)
+    monkeypatch.setattr(local_operator, 'analyze_prepared_documents', lambda *args, **kwargs:None)
+    args = SimpleNamespace(budget=tmp_path/'unused.sqlite3', documents=workbench, reports=tmp_path,
+                           captures=tmp_path/'captures', out=tmp_path/'report.json')
+    evidence = [{'excerpt':'Design a 230 kV overhead line.', 'location':'page 4'}]
+    errors = []
+    with UnifiedRegistry(database) as registry:
+        key = 'plan_future_test_plan'
+        row = registry.inventory(record_ids=(key,))[0]
+        rev = revision(registry.db,row)
+        presentation = {'document_context_hash':'known-document-evidence'}
+        for _ in range(2):
+            local_operator.run_prepared_openai_review(args, {}, registry, row, rev, registry.get(key),
+                presentation, [], {}, evidence, lambda *error:errors.append(error))
+        assert not errors and len(calls) == 1
+        assert presentation['openai_document_review_status'] == 'completed'
+        assert registry.last_research(key)[0]['tool'] == 'local_orchestrator'
+    assert not (tmp_path/'unused.sqlite3').exists()
 
 
 def test_refresh_visible_excerpts_uses_saved_quote_and_only_requested_locale(live_client,monkeypatch,tmp_path):

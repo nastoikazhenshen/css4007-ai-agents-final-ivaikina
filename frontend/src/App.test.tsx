@@ -53,16 +53,22 @@ test('a future project automatically prepares and reads its own official documen
   const row={record_id:'project_1',record_type:'planned_project',title_original:name,country:'AR',
     official_url:url,description:'Rebuild the regional overhead line.',planned_completion_text:'2031'}
   const posts:unknown[]=[]
+  const uploaded:string[]=[]
   const fetcher=vi.fn(async(path:string,init?:RequestInit)=>{
     if(path.endsWith('/jobs')&&init?.method==='POST'){
       posts.push(JSON.parse(String(init.body)))
       return {ok:true,json:async()=>({id:'plan-prepare',record_id:row.record_id,status:'success',action:'prepare_document'})}
+    }
+    if(path.startsWith(base+'/documents/upload')&&init?.method==='POST'){
+      uploaded.push(...(init.body as FormData).getAll('files').map(file=>(file as File).name))
+      return {ok:true,json:async()=>({id:'plan-upload',record_id:row.record_id,status:'success',action:'prepare_upload'})}
     }
     const result=path===base+'/documents'?
       {auto_prepare:!posts.length,official_documents:[{url,title:'Official expansion program'}],local_prepared:posts.length?
         [{sha256:digest,pages:1,source_url:url,extraction_complete:true,issues:[],has_extracted_text:true}]:[]}:
       path.startsWith(base+'/documents/'+digest+'/text')?{data:{pages:[{page:1,translation:'План реконструкции ЛЭП'}]}}:
       path===base?{row,canonical:{},evidence:[],research:[],revision_hash:'plan-rev'}:
+      path===base+'/history'?{observations:[],deadline_reviews:[]}:
       path.includes('/planned-projects?')?{items:[row],total:1,page:1,page_size:25}:
       path.endsWith('/summary')?summary:path.endsWith('/health')?{database_exists:true}:path.endsWith('/sources')?{countries:[]}:[]
     return {ok:true,json:async()=>result}
@@ -79,6 +85,10 @@ test('a future project automatically prepares and reads its own official documen
   expect(await card.findByText('План реконструкции ЛЭП')).toBeTruthy()
   expect(posts).toMatchObject([{action:'prepare_document',record_id:'project_1',is_project:true,authorize_paid:false}])
   expect(fetcher).toHaveBeenCalledWith(base+'/documents/'+digest+'/text?target=ru',expect.anything())
+  fireEvent.drop(card.getByRole('group',{name:'Перетащить документы'}),{dataTransfer:{
+    files:[new File(['one'],'Scope.pdf'),new File(['two'],'Schedule.pdf')]
+  }})
+  await waitFor(()=>expect(uploaded).toEqual(['Scope.pdf','Schedule.pdf']))
 })
 
 test('pagination requests page two and returns to page one',async()=>{

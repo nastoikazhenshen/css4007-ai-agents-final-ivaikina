@@ -1,7 +1,9 @@
 import { t, locale } from './i18n'
 export type TechnicalAnalysis={status:string;analysis_version?:number;documents?:string[];coverage:{pages_total:number;pages_readable:number;passages_analyzed:number;limited_coverage:boolean};findings:Array<{category:string;value_ru:string;quote:string;url:string|null;page:number;method?:string;sha256?:string;manual_upload?:boolean;original_only?:boolean}>;catalog_match:string}
 export type RelevanceEvidence={level?:string;category?:string;page?:number;locator?:string;url?:string;sha256?:string;quote?:string;manual_upload?:boolean;translation_only?:boolean}
+export type ProjectMilestone={value:string;quote:string;page:number;url?:string;sha256:string;manual_upload?:boolean}
 export type PresentationRu={technical_analysis?:TechnicalAnalysis;title_ru:string;description_ru:string;summary_ru:string;relevance_ru:string;agent_attempted?:boolean;agent_status?:string;documents_complete?:boolean;document_workflow_version?:number;document_context_hash?:string;document_overview_hash?:string;
+  project_milestones?:ProjectMilestone[];project_document_inputs?:string[];project_translatable_inputs?:string[];
   display_translations?:{version?:number;notice?:Partial<Record<'en'|'ru',{title?:string;description?:string;method?:string}>>;snippets?:Record<string,Partial<Record<'en'|'ru',string>>>};
   openai_document_attempt_hash?:string;openai_document_review_hash?:string;openai_document_review_status?:string;
   document_assessment?:RelevanceEvidence&{evidence?:RelevanceEvidence[];pages_readable?:number;pages_total?:number}}

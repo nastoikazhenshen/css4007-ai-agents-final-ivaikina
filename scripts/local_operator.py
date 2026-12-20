@@ -324,6 +324,7 @@ def fetch_project_documents(args, row, plan, failure, *, saved=()):
                 try:
                     project_details = tools.source_details()
                     candidates.extend(project_details['documents'])
+                    details['contacts'] = project_details.get('contacts') or []
                     if project_details.get('error'):
                         details['error'] = project_details['error']
                 finally:
@@ -362,6 +363,7 @@ def fetch_project_documents(args, row, plan, failure, *, saved=()):
 
 def prepare_project_documents(args, report):
     from agent.notice_details import saved_notice_details
+    from agent.manual_documents import uploaded_analysis_documents
 
     def failure(stage, exc):
         report.setdefault('stage_errors', []).append({'stage': stage, 'reason': safe_failure(exc)})
@@ -388,15 +390,15 @@ def prepare_project_documents(args, report):
             report['records'].append({'sha256': data['source_sha256'], 'pages_total': data['pages_total'],
                                       'complete': data['extraction_complete']})
         db.store_research(rid, 'official_notice_details', 'observed', {**details, 'source_revision': rev}, [])
-        # A common planning PDF may contain many different projects. Translate the
-        # saved description here; the document reader translates pages on demand.
-        client = free_card_client()
-        save_display_card(db, row, rev, presentation, failure, client=client)
-    complete = not report.get('stage_errors') and not details.get('error') and all(r['complete'] for r in report['records'])
+        extraction_complete = all(item['complete'] for item in report['records'])
+        documents = uploaded_analysis_documents(args.documents, rid, include_official=True)
+        translation_complete = process_tender_documents(
+            args, report, db, row, rev, plan, presentation, documents, free_card_client(), FREE_MODELS[0], failure)
+    complete = not report.get('stage_errors') and not details.get('error') and extraction_complete and translation_complete
     report['document_progress'] = {'state': ('complete' if complete else 'partial') if docs else
                                    'unavailable' if details['documents'] else 'none'}
     report['status'] = 'success' if complete else 'partial'
-    report['message'] = f"Документов проекта подготовлено: {len(report['records'])}."
+    report['message'] = f"Документов проекта подготовлено: {len(docs)}."
 
 
 class LocalTranslator(OpenAIPageTranslator):
@@ -453,17 +455,19 @@ def translate_document(args,report,*,free_chunks=200):
         complete = all(x['translation_status']=='completed_unverified' for x in report['records'])
         from agent.manual_documents import uploaded_analysis_documents
         with UnifiedRegistry(args.db) as db:
-            row=next(r for r in db.inventory(record_ids=(args.record_id,)) if r['record_type']=='tender')
+            expected = 'planned_project' if getattr(args, 'is_project', False) else 'tender'
+            row=next(r for r in db.inventory(record_ids=(record_key,)) if r['record_type']==expected)
             rev=revision(db.db,row)
             cache_rows(db.db,[row])
             presentation=row.get('presentation_ru') or {}
-            documents=uploaded_analysis_documents(args.documents,args.record_id,include_official=True,priority_digest=args.digest)
+            documents=uploaded_analysis_documents(args.documents,record_key,include_official=True,priority_digest=args.digest)
             def failure(stage,exc):
                 report.setdefault('stage_errors',[]).append({'stage':stage,'reason':safe_failure(exc)})
             # Paid consent covers this file's translation only. Refresh the
             # document evidence locally after using OpenAI for the pages.
             try:
-                process_tender_documents(args,report,db,row,rev,db.get_enriched(args.record_id),presentation,documents,
+                canonical = db.get(record_key) if expected == 'planned_project' else db.get_enriched(record_key)
+                process_tender_documents(args,report,db,row,rev,canonical,presentation,documents,
                                          None if paid else provider,FREE_MODELS[0],failure,run_translation=False)
             except Exception as exc:
                 failure('document_evidence_refresh',exc)
@@ -482,13 +486,16 @@ def prepare_upload(args, report):
     if not 1<=len(digests)<=MAX_UPLOAD_FILES:
         raise ValueError('invalid_upload_count')
 
+    project = getattr(args, 'is_project', False)
+    record_key = 'plan_' + args.record_id if project else args.record_id
+    expected = 'planned_project' if project else 'tender'
     with UnifiedRegistry(args.db) as db:
-        row=next((item for item in db.inventory(record_ids=(args.record_id,))
-                  if item['record_type']=='tender'),None)
+        row=next((item for item in db.inventory(record_ids=(record_key,))
+                  if item['record_type']==expected),None)
         if not row:
             raise ValueError('unknown_tender')
         rev=revision(db.db,row)
-        canonical=db.get_enriched(args.record_id)
+        canonical=db.get(record_key) if project else db.get_enriched(record_key)
         cache_rows(db.db,[row])
         presentation=row.get('presentation_ru') or {}
         def failure(stage,exc):
@@ -503,11 +510,11 @@ def prepare_upload(args, report):
     processed=[]
     for digest in digests:
         try:
-            original,filename=staged_upload(args.documents,args.record_id,digest)
+            original,filename=staged_upload(args.documents,record_key,digest)
             try:
                 extracted,bundle=prepare_document(original,args.documents,ocr_langs=lang if lang=='eng' else lang+'+eng',
                                                   max_pages=100,progress=progress,retry_ocr=True)
-                store_uploaded_binding(bundle,args.record_id,filename)
+                store_uploaded_binding(bundle,record_key,filename,is_project=project)
             finally:
                 shutil.rmtree(original.parent,ignore_errors=True)
             processed.append(extracted)
@@ -519,7 +526,7 @@ def prepare_upload(args, report):
     from agent.manual_documents import uploaded_analysis_documents
     preview_client=free_card_client()
     with UnifiedRegistry(args.db) as db:
-        documents=uploaded_analysis_documents(args.documents,args.record_id,include_official=True,
+        documents=uploaded_analysis_documents(args.documents,record_key,include_official=True,
                                               priority_digests=[item['source_sha256'] for item in processed])
         translated=process_tender_documents(args,report,db,row,rev,canonical,presentation,documents,
                                             preview_client,FREE_MODELS[0],failure)
@@ -736,17 +743,45 @@ def prepare_document_context(args, report, db, row, rev, presentation, documents
     from agent.document_assessment import WORKFLOW_VERSION, context, evaluate, translated_pages
     from agent.document_intelligence import retrieve_passages, with_embedded_tail
     from agent.manual_documents import documents_bound_to_tender
+    from agent.notice_details import saved_notice_details
+    from agent.project_evidence import project_analysis_sources, project_milestones
+    from collectors.planning.models import plan_documents
 
+    key = storage_id(row)
+    project = row['record_type'] == 'planned_project'
     scoped={}
-    for doc in documents_bound_to_tender(args.documents,row['record_id'],documents):
+    for doc in documents_bound_to_tender(args.documents,key,documents):
         scoped.setdefault(doc['source_sha256'],doc)
     documents=sorted(list(scoped.values())[:DOCUMENT_LIMIT],key=lambda doc:doc['source_sha256'])
-    if not documents:
+    sources = documents if project else [with_embedded_tail(doc,args.documents) for doc in documents]
+    if project:
+        plan = db.get(key)
+        saved = saved_notice_details(db.last_research(key), rev)
+        known = {doc['url'] for doc in [*plan_documents(plan), *(saved.get('documents') or [])]}
+        specific = {doc['url'] for doc in saved.get('documents') or [] if doc.get('project_specific')}
+        eligible = [doc for doc in sources if doc.get('manual_upload') or doc.get('url') in known]
+        for_analysis = [with_embedded_tail(doc,args.documents) if doc.get('manual_upload') or doc.get('url') in specific
+                        else doc for doc in eligible]
+        sources = project_analysis_sources(plan, for_analysis, specific_urls=specific, workbench=args.documents)
+        presentation['project_document_inputs'] = [doc['source_sha256'] for doc in documents]
+        presentation['project_translatable_inputs'] = [doc['source_sha256'] for doc in sources
+                                                       if not doc.get('project_excerpt_only')]
+        presentation['project_milestones'] = project_milestones(sources)
+        presentation['document_workflow_version'] = WORKFLOW_VERSION
+        if not sources:
+            if presentation.get('document_overview_hash'):
+                presentation.pop('summary_ru', None)
+                presentation.pop('description_ru', None)
+            for field in ('document_assessment','document_context_hash','document_overview_hash','technical_analysis'):
+                presentation.pop(field, None)
+            store(db.db,row,rev,presentation)
+    if not sources:
         save_display_card(db,row,rev,presentation,failure,client=display_client,model=display_model,paid=paid)
         return True, [], {}, []
-    sources=[with_embedded_tail(doc,args.documents) for doc in documents]
+    full_digests = {doc['source_sha256'] for doc in sources if not doc.get('project_excerpt_only')}
+    translatable = [doc for doc in documents if doc['source_sha256'] in full_digests]
     passages,_=retrieve_passages(sources)
-    translations=translated_pages(args.documents,documents)
+    translations=translated_pages(args.documents,translatable)
 
     def assess_documents():
         presentation['document_assessment']=evaluate(sources,translations)
@@ -754,18 +789,18 @@ def prepare_document_context(args, report, db, row, rev, presentation, documents
         excerpts=context(passages,translations,presentation['document_assessment'],sources)
         preparation=[(doc['source_sha256'], doc.get('url'), doc.get('pages_processed'),
                       hashlib.sha256('\n'.join(page.get('text') or '' for page in doc['pages']).encode()).hexdigest())
-                     for doc in documents if any((page.get('text') or '').strip() for page in doc['pages'])]
+                     for doc in sources if any((page.get('text') or '').strip() for page in doc['pages'])]
         presentation['document_context_hash']=(hashlib.sha256(json.dumps([preparation,excerpts],sort_keys=True).encode()).hexdigest()
                                                if excerpts else None)
         store(db.db,row,rev,presentation)
         return excerpts
 
     excerpts=assess_documents()
-    save_document_insights(args,db,row,rev,presentation,documents,failure,translations=translations)
+    save_document_insights(args,db,row,rev,presentation,sources if project else documents,failure,translations=translations)
     save_display_card(db,row,rev,presentation,failure,client=display_client,model=display_model,paid=paid)
     complete=True
     if translator:
-        for data in documents:
+        for data in translatable:
             bundle=Path(args.documents)/data['source_sha256']
             for target in ('en','ru'):
                 current=stored_translation(bundle,target,data) or {}
@@ -775,7 +810,7 @@ def prepare_document_context(args, report, db, row, rev, presentation, documents
                     save(args.out,report)
                     try:
                         current=translate_if_needed(bundle,data,translator,target,max_chunks=12 if paid else 60 if data['pages_total']>25 else 200,
-                                                    stop_at=time.monotonic()+120/len(documents))
+                                                    stop_at=time.monotonic()+120/len(translatable))
                     except Exception as exc:
                         failure('document_translation_'+target,exc)
                 status=current.get('status','not_translated')
@@ -784,9 +819,9 @@ def prepare_document_context(args, report, db, row, rev, presentation, documents
                     report.setdefault('stage_errors',[]).append({'stage':'document_translation_'+target,
                                                                   'reason':current['interrupted_by_error']})
                 complete=complete and status=='completed_unverified'
-        translations=translated_pages(args.documents,documents)
+        translations=translated_pages(args.documents,translatable)
         excerpts=assess_documents()
-    return complete, documents, translations, excerpts
+    return complete, sources if project else documents, translations, excerpts
 
 
 def process_tender_documents(args, report, db, row, rev, canonical, presentation, documents, client, model,
@@ -796,14 +831,21 @@ def process_tender_documents(args, report, db, row, rev, canonical, presentation
         translator=LocalTranslator(client) if paid else FreeDocumentTranslator(client,model)
     complete, documents, translations, excerpts=prepare_document_context(
         args,report,db,row,rev,presentation,documents,translator,failure,display_client=client,display_model=model,paid=paid)
+    explicit_project_review = (row['record_type'] == 'planned_project' and getattr(args, 'action', None) == 'card_paid'
+                               and getattr(args, 'authorize_paid', False))
     if not excerpts:
-        prepare_notice_overview(args,report,db,row,rev,canonical,presentation,client,model,failure,paid=paid)
+        if explicit_project_review:
+            run_prepared_openai_review(args,report,db,row,rev,canonical,presentation,documents,translations,excerpts,
+                                       failure,explicit_project_review=True)
+        else:
+            prepare_notice_overview(args,report,db,row,rev,canonical,presentation,client,model,failure,paid=paid)
         return complete
 
     if isinstance(translator,FreeDocumentTranslator) and translator.models:
         model=translator.models[0]
     if not paid and run_translation and getattr(args,'authorize_paid',False):
-        run_prepared_openai_review(args,report,db,row,rev,canonical,presentation,documents,translations,excerpts,failure)
+        run_prepared_openai_review(args,report,db,row,rev,canonical,presentation,documents,translations,excerpts,failure,
+                                   explicit_project_review=explicit_project_review)
     if not paid and presentation.get('openai_document_review_hash')==presentation.get('document_context_hash'):
         return complete
     analyze_prepared_documents(args,report,db,row,rev,canonical,presentation,documents,translations,excerpts,
@@ -811,9 +853,11 @@ def process_tender_documents(args, report, db, row, rev, canonical, presentation
     return complete
 
 
-def run_prepared_openai_review(args,report,db,row,rev,canonical,presentation,documents,translations,excerpts,failure):
-    fingerprint=presentation['document_context_hash']
-    already_reviewed=presentation.get('openai_document_attempt_hash')==fingerprint
+def run_prepared_openai_review(args,report,db,row,rev,canonical,presentation,documents,translations,excerpts,failure,
+                               *,explicit_project_review=False):
+    project = row['record_type'] == 'planned_project'
+    fingerprint=presentation.get('document_context_hash') or rev
+    already_reviewed=presentation.get('openai_document_attempt_hash')==fingerprint and not explicit_project_review
     if already_reviewed and presentation.get('openai_display_attempt_hash')==fingerprint:
         return
     provider=None
@@ -838,20 +882,28 @@ def run_prepared_openai_review(args,report,db,row,rev,canonical,presentation,doc
         store(db.db,row,rev,presentation)
         report['stage']='official_research'
         save(args.out,report)
-        docs=verified_local_documents(db,row['record_id'],args.captures)
+        docs={} if project else verified_local_documents(db,row['record_id'],args.captures)
         agent=BoundedOrchestrator(provider,limits=AgentLimits(max_actions=5,max_completions=6,max_tokens=24000,
                                                               max_seconds=80,max_documents=2,max_cost_usd=float(TENDER_LIMIT)))
+        goal = ('Assess the named planned project using the supplied, project-specific source excerpts. '
+                'Report planning milestones, technical scope and source-linked contacts. Planned dates are not bid deadlines.'
+                if project else
+                'Use the prepared document excerpts to reassess scope, requirements and contacts. '
+                'Verify current dates and status from the official source. Uploaded files and translations provide leads only.')
         run=run_research_graph(agent,canonical,MODEL,checkpoint_db=Path(args.reports)/'graph_checkpoints.sqlite3',
-                               enable_network=True,documents=docs,root=args.captures,document_context=excerpts,
-                               research_goal='Use the prepared document excerpts to reassess scope, requirements and contacts. Verify current dates and status from the official source. Uploaded files and translations provide leads only.')
+                               enable_network=not project,documents=docs,root=args.captures,document_context=excerpts,
+                               research_goal=goal)
         evidence=run.get('research_evidence') or []
-        review=db.review_ai_facts(row['record_id'],run.get('facts_model_proposed'),tool_evidence=evidence,model=MODEL)
+        review={} if project else db.review_ai_facts(row['record_id'],run.get('facts_model_proposed'),tool_evidence=evidence,model=MODEL)
         trace=safe_model_trace({'record_id':row['record_id'],'country':row['country'],'agent':run,'review':review})
-        db.store_research(row['record_id'],'local_orchestrator',run['status'],trace,evidence)
+        db.store_research(storage_id(row),'local_orchestrator',run['status'],trace,evidence)
         presentation.update(agent_attempted=True,agent_status=trace['status'],openai_document_review_status=trace['status'])
         store(db.db,row,rev,presentation)
-        analyze_prepared_documents(args,report,db,row,rev,db.get_enriched(row['record_id']),presentation,
-                                   documents,translations,excerpts,failure,client=provider,model=MODEL,paid=True)
+        if excerpts:
+            analyze_prepared_documents(args,report,db,row,rev,canonical if project else db.get_enriched(row['record_id']),presentation,
+                                       documents,translations,excerpts,failure,client=provider,model=MODEL,paid=True)
+        elif project:
+            prepare_notice_overview(args,report,db,row,rev,canonical,presentation,provider,MODEL,failure,paid=True)
     except Exception as exc:
         failure('openai_document_review',exc)
         if presentation.get('openai_document_attempt_hash')==fingerprint:
@@ -919,7 +971,8 @@ def save_document_insights(args,db,row,rev,presentation,documents,failure,*,clie
     if (old.get('analysis_version')==ANALYSIS_VERSION and old.get('input_hash')==fingerprint
             and (not client or old.get('status') in ('reviewed','partial'))):
         return
-    documents=[with_embedded_tail(doc,args.documents) for doc in documents]
+    if row['record_type']=='tender':
+        documents=[with_embedded_tail(doc,args.documents) for doc in documents]
     retrieval=retrieve_passages(documents)
     result=original_findings(documents,retrieval=retrieval)
     cached={'documents':identity,'source_input_hash':source_fingerprint,'input_hash':fingerprint}
@@ -945,17 +998,20 @@ def process_card(args,report):
 
     paid=args.action=='card_paid'
     if not args.record_id:raise ValueError('record_required')
+    if getattr(args, 'is_project', False):
+        return prepare_project_documents(args, report)
     with UnifiedRegistry(args.db) as db:
         rows=db.inventory(record_ids=(args.record_id,'plan_'+args.record_id))
         row=next((r for r in rows if r['record_id']==args.record_id),None)
         if not row or row.get('record_type') not in ('tender','planned_project'):raise ValueError('unsupported_record')
+        if row['record_type']=='planned_project':
+            return prepare_project_documents(args,report)
         rid=args.record_id
         rev=revision(db.db,row);cache_rows(db.db,[row])
-        is_tender=row['record_type']=='tender'
-        canonical=db.get_enriched(rid) if is_tender else db.get(storage_id(row))
+        canonical=db.get_enriched(rid)
         presentation=row.get('presentation_ru') or {}
         had_overview=bool(presentation.get('title_ru'))
-        if not getattr(args,'refresh_card',False) and presentation and presentation.get('documents_complete') and presentation.get('agent_status')=='completed' and presentation.get('technical_analysis') and (presentation.get('en') or {}).get('source_hash')==localization_hash(presentation) and (not is_tender or row.get('deadline_current_verified')):
+        if not getattr(args,'refresh_card',False) and presentation and presentation.get('documents_complete') and presentation.get('agent_status')=='completed' and presentation.get('technical_analysis') and (presentation.get('en') or {}).get('source_hash')==localization_hash(presentation) and row.get('deadline_current_verified'):
             report.update(status='success',message='Готовая карточка из кеша; новых запросов нет.')
             return
         client=None;model=MODEL if paid else FREE_MODELS[0]
@@ -975,41 +1031,35 @@ def process_card(args,report):
             save(args.out,report)
         # Official checks are read-only and independent of model output or keys.
         # Preserve evidence and results even if translation or orchestration fails.
-        if is_tender:
-            stage('official_source')
-            linked_docs=[]
-            try:docs=verified_local_documents(db,rid,args.captures)
-            except Exception as exc:failure('local_documents',exc)
+        stage('official_source')
+        linked_docs=[]
+        try:docs=verified_local_documents(db,rid,args.captures)
+        except Exception as exc:failure('local_documents',exc)
+        try:
+            tools=TenderTools(canonical,enable_network=True,document_files=docs,document_root=args.captures)
             try:
-                tools=TenderTools(canonical,enable_network=True,document_files=docs,document_root=args.captures)
-                try:
-                    details=tools.source_details(contact_fallback=True)
-                    v=db.review_current_deadline(rid,tools)
-                    deadline_review={k:v.get(k) for k in ('decision','reason','source_error','checked_at')}
-                    report['deadline_review']=deadline_review
-                    save(args.out,report)
-                finally:
-                    linked_docs=tools._linked_docs
-                    tools.close()
-                canonical=db.get_enriched(rid)
-            except Exception as exc:failure('official_source',exc)
-            stage('document_download')
-            saved=saved_notice_details(db.last_research(rid),rev)
-            known=[*(saved.get('documents') or []), *(details.get('documents') or [])]
-            details['documents']=list({item['url']:item for item in known if item.get('url')}.values())
-            candidates=list(details.get('documents') or [])+list(canonical.get('documents') or [])
-            document_urls=list(dict.fromkeys([d['url'] for d in candidates if d.get('url')]+linked_docs))
-            reuse_bound_originals(args.documents,rid,document_urls,docs,failure)
-            try:resolved=fetch_documents(args,canonical,docs,document_urls,failure,download_errors=download_errors)
-            except Exception as exc:failure('document_download',exc)
-            details['document_download_errors']=download_errors
-            if details.get('text'):
-                row={**row,'description':details['text']}
-        else:
-            stage('document_download')
-            saved = saved_notice_details(db.last_research(storage_id(row)), rev)
-            try:details, docs = fetch_project_documents(args, row, canonical, failure, saved=saved.get('documents') or ())
-            except Exception as exc:failure('document_download',exc)
+                details=tools.source_details(contact_fallback=True)
+                v=db.review_current_deadline(rid,tools)
+                deadline_review={k:v.get(k) for k in ('decision','reason','source_error','checked_at')}
+                report['deadline_review']=deadline_review
+                save(args.out,report)
+            finally:
+                linked_docs=tools._linked_docs
+                tools.close()
+            canonical=db.get_enriched(rid)
+        except Exception as exc:failure('official_source',exc)
+        stage('document_download')
+        saved=saved_notice_details(db.last_research(rid),rev)
+        known=[*(saved.get('documents') or []), *(details.get('documents') or [])]
+        details['documents']=list({item['url']:item for item in known if item.get('url')}.values())
+        candidates=list(details.get('documents') or [])+list(canonical.get('documents') or [])
+        document_urls=list(dict.fromkeys([d['url'] for d in candidates if d.get('url')]+linked_docs))
+        reuse_bound_originals(args.documents,rid,document_urls,docs,failure)
+        try:resolved=fetch_documents(args,canonical,docs,document_urls,failure,download_errors=download_errors)
+        except Exception as exc:failure('document_download',exc)
+        details['document_download_errors']=download_errors
+        if details.get('text'):
+            row={**row,'description':details['text']}
         prepared=[]
         def prepare_selected():
             seen={data['url'] for data in technical_documents}
@@ -1017,19 +1067,15 @@ def process_card(args,report):
             for data,bundle in prepare_sources(args,row,remaining,
                                                lambda state,page,total: doc_progress(state,page=page,pages_total=total),failure):
                 technical_documents.append(data)
-                if is_tender:
-                    evidence_documents.append(with_embedded_tail(data, args.documents))
+                evidence_documents.append(with_embedded_tail(data, args.documents))
                 yield data,bundle
 
         stage('document_extraction')
         for data,bundle in prepare_selected():
             prepared.append((len(prepared)+1,data,bundle))
-        if is_tender:
-            store_notice_details(db,row,details,evidence_documents)
-            report['document_schedule']=store_schedule(db,row,canonical,evidence_documents)
-            save(args.out,report)
-        elif details:
-            db.store_research(storage_id(row), 'official_notice_details', 'observed', {**details, 'source_revision': rev}, [])
+        store_notice_details(db,row,details,evidence_documents)
+        report['document_schedule']=store_schedule(db,row,canonical,evidence_documents)
+        save(args.out,report)
         try:
             stage('provider')
             try:
@@ -1045,10 +1091,10 @@ def process_card(args,report):
                 if isinstance(client,ReleasePaidProvider):client.budget.db.close()
                 client=None
             from agent.manual_documents import uploaded_analysis_documents
-            uploads=uploaded_analysis_documents(args.documents,rid) if is_tender else []
+            uploads=uploaded_analysis_documents(args.documents,rid)
             prepared_context=[]
             tender_translation_complete=True
-            if is_tender and (technical_documents or uploads):
+            if technical_documents or uploads:
                 free=free_card_client() if paid else client
                 translator=FreeDocumentTranslator(free) if free else None
                 tender_translation_complete,_,_,prepared_context=prepare_document_context(
@@ -1070,21 +1116,14 @@ def process_card(args,report):
                     presentation['en']=localize_english(client,model,presentation)
                     store(db.db,row,rev,presentation)
                 except Exception as exc:failure('card_translation',exc)
-            if not is_tender and technical_documents:
-                stage('technical_analysis')
-                save_document_insights(args,db,row,rev,presentation,technical_documents,failure,
-                                       client=client if client and not (paid and client.budget.stopped()) else None,model=model)
-                save_display_card(db,row,rev,presentation,failure,client=client,model=model,paid=paid)
             if client and (getattr(args,'refresh_card',False) or presentation.get('agent_status')!='completed') and not (paid and client.budget.stopped()):
                 stage('official_research')
                 try:
-                    images=verified_local_contact_images(db,rid,args.captures) if is_tender else {}
-                    agent=BoundedOrchestrator(client,limits=AgentLimits(max_actions=7 if is_tender else 5,max_completions=8 if is_tender else 6,max_tokens=28000 if is_tender else 20000,max_seconds=95 if is_tender else 70,max_documents=3 if is_tender else 1,max_cost_usd=float(TENDER_LIMIT) if paid else 0))
+                    images=verified_local_contact_images(db,rid,args.captures)
+                    agent=BoundedOrchestrator(client,limits=AgentLimits(max_actions=7,max_completions=8,max_tokens=28000,max_seconds=95,max_documents=3,max_cost_usd=float(TENDER_LIMIT) if paid else 0))
                     goal = ('Use prepared document excerpts where available. If official metadata or documents are insufficient, '
                             'use browse_official_source on the official page once. Verify current deadlines, scope and available contacts. '
-                            'Preserve original evidence; never invent facts.' if is_tender else
-                            'Research only the named planned project. Use attributable source excerpts for scope, organization and planning dates. '
-                            'A project target date is not a bid deadline. Shared plans cover other projects; do not attribute their facts to this project.')
+                            'Preserve original evidence; never invent facts.')
                     run=run_research_graph(agent,canonical,model,checkpoint_db=Path(args.reports)/'graph_checkpoints.sqlite3',enable_network=True,enable_browser=True,documents=docs,root=args.captures,contact_images=images,document_context=prepared_context,research_goal=goal)
                     browser_urls=run.get('browser_discovered_documents') or []
                     if browser_urls:
@@ -1093,18 +1132,18 @@ def process_card(args,report):
                         try:resolved.update(fetch_documents(args,canonical,docs,browser_urls,failure,download_errors=download_errors))
                         except Exception as exc:failure('document_download',exc)
                     excerpts=run.get('research_evidence') or []
-                    review=db.review_ai_facts(rid,run.get('facts_model_proposed'),tool_evidence=excerpts,model=model) if is_tender else {}
+                    review=db.review_ai_facts(rid,run.get('facts_model_proposed'),tool_evidence=excerpts,model=model)
                     trace=safe_model_trace({'record_id':rid,'country':row['country'],'agent':run,'review':review})
                     if deadline_review:trace['deadline_review']=deadline_review
                     db.store_research(rid,'local_orchestrator',run['status'],trace,excerpts)
                     if paid and prepared_context:
                         presentation.update(openai_document_attempt_hash=presentation.get('document_context_hash'),
                                             openai_document_review_status=trace['status'])
-                    if is_tender:canonical=db.get_enriched(rid)
+                    canonical=db.get_enriched(rid)
                 except Exception as exc:failure('official_research',exc)
             # A newly translated overview is already usable. Refine a cached
             # overview or recover a failed first translation after research.
-            if client and (not is_tender or not (technical_documents or uploads)) and (not presentation.get('title_ru') or had_overview and excerpts) and not (paid and client.budget.stopped()):
+            if client and not (technical_documents or uploads) and (not presentation.get('title_ru') or had_overview and excerpts) and not (paid and client.budget.stopped()):
                 stage('card_translation')
                 try:presentation.update(generate(client,model,row,canonical,excerpts))
                 except Exception as exc:failure('card_refinement',exc)
@@ -1112,54 +1151,28 @@ def process_card(args,report):
                 presentation.update(agent_attempted=True,agent_status=trace['status'])
                 store(db.db,row,rev,presentation)
             stage('document_translation')
-            translator=(LocalTranslator(client) if paid else FreeDocumentTranslator(client,model)) if client else None
             already_prepared=len(technical_documents)
             for data,bundle in prepare_selected():
                 prepared.append((len(prepared)+1,data,bundle))
-            if is_tender:
-                store_notice_details(db,row,details,evidence_documents)
+            store_notice_details(db,row,details,evidence_documents)
             complete=True
-            expected=max(len(docs),len(document_urls)) if is_tender else len(docs)
-            if is_tender:
-                stage('temporal_reasoning')
-                from agent.temporal_reasoning import original_documents,analyze as analyze_schedule
-                sources=original_documents(row,canonical,excerpts)+evidence_documents
-                schedule=store_schedule(db,row,canonical,evidence_documents,excerpts)
-                try:
-                    if client and not (paid and client.budget.stopped()):
-                        schedule=analyze_schedule(client,model,sources)
-                        db.store_research(rid,'document_schedule','observed',{'source_revision':rev,**schedule},[])
-                except Exception as exc:failure('temporal_reasoning',exc)
-                report['document_schedule']=schedule
-                if presentation:
-                    presentation['temporal_schedule']=schedule
-                    store(db.db,row,rev,presentation)
-                save(args.out,report)
-            # A separate localized rendering reuses the same analysis. A language
-            # switch is read-only and never triggers model research.
-            if not is_tender and presentation.get('title_ru') and client and not (paid and client.budget.stopped()):
-                try:
-                    stage('card_localization')
-                    presentation['en']=localize_english(client,model,presentation)
-                    store(db.db,row,rev,presentation)
-                except Exception as exc:failure('card_localization',exc)
-            stage('document_translation')
-            for number,data,bundle in ([] if is_tender else prepared):
-                for target in ('en','ru'):
-                    try:
-                        doc_progress('translating',target=target,document=number,total_documents=len(docs),ocr_pages=sum(p.get('method')=='ocr' for p in data['pages']))
-                        saved=stored_translation(bundle,target,data)
-                        if saved and saved.get('source_sha256')==data['source_sha256'] and saved.get('status')=='completed_unverified':result=saved
-                        elif translator and not (paid and client.budget.stopped()):
-                            result=translate_bundle(bundle,translator,target=target,max_chunks=8 if data['pages_total']>25 else 200)
-                        else:result={'status':'not_translated','pages_total':data['pages_total']}
-                        report['records'].append({'sha256':data['source_sha256'],'target':target,'translation_status':result['status'],'pages_total':result['pages_total']})
-                        complete=complete and result['status']=='completed_unverified'
-                        save(args.out,report)
-                    except Exception as exc:
-                        complete=False;failure('document_translation_'+target,exc)
+            expected=max(len(docs),len(document_urls))
+            stage('temporal_reasoning')
+            from agent.temporal_reasoning import original_documents,analyze as analyze_schedule
+            sources=original_documents(row,canonical,excerpts)+evidence_documents
+            schedule=store_schedule(db,row,canonical,evidence_documents,excerpts)
+            try:
+                if client and not (paid and client.budget.stopped()):
+                    schedule=analyze_schedule(client,model,sources)
+                    db.store_research(rid,'document_schedule','observed',{'source_revision':rev,**schedule},[])
+            except Exception as exc:failure('temporal_reasoning',exc)
+            report['document_schedule']=schedule
+            if presentation:
+                presentation['temporal_schedule']=schedule
+                store(db.db,row,rev,presentation)
+            save(args.out,report)
             if len(prepared)!=len(docs) or any(url not in resolved for url in document_urls):complete=False
-            if is_tender and (technical_documents or uploads):
+            if technical_documents or uploads:
                 # The input was prepared before research. Only fetch/translate
                 # additional pages if the graph discovered new official files.
                 additional=len(technical_documents)>already_prepared
@@ -1176,9 +1189,9 @@ def process_card(args,report):
                 presentation['documents_complete']=complete
                 store(db.db,row,rev,presentation)
             refreshed=next((r for r in db.inventory(record_ids=(rid,'plan_'+rid)) if r['record_id']==rid),row)
-            verified=bool(refreshed.get('deadline_current_verified')) if is_tender else None
+            verified=bool(refreshed.get('deadline_current_verified'))
             report['records'].append({'record_id':rid,'presentation_ready':bool(presentation),'agent_status':(trace or {}).get('status') or presentation.get('agent_status'),'native_tool_calls':(trace or {}).get('executed_tool_calls',0),'accepted_facts':(trace or {}).get('verified_facts_accepted',0),'deadline_current_verified':verified})
-            done=bool(presentation and complete and presentation.get('technical_analysis') and presentation.get('agent_status')=='completed' and (not is_tender or verified))
+            done=bool(presentation and complete and presentation.get('technical_analysis') and presentation.get('agent_status')=='completed' and verified)
             report['status']='success' if done else 'partial'
             report['message']='AI-обработка завершена.' if done else 'Проверка выполнена частично. Сохранены доступные сведения.'
         finally:

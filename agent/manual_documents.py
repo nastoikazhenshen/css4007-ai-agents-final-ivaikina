@@ -13,7 +13,7 @@ FORMATS = {"pdf", "doc", "docx", "xls", "xlsx", "zip", "png", "jpg", "webp"}
 
 
 def _staging(path, record_id, digest):
-    if not re.fullmatch(r"tender_[0-9a-f]{24}", record_id or "") or not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
+    if not re.fullmatch(r"(?:tender_[0-9a-f]{24}|plan_[A-Za-z0-9_:-]{1,160})", record_id or "") or not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
         raise ValueError("invalid_document_binding")
     return Path(path) / ".uploads" / record_id / digest
 

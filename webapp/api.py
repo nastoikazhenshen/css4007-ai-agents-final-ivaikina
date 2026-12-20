@@ -161,7 +161,8 @@ def _filtered(rows, country, status, search, voltage, work, date_from, date_to, 
 
 
 def _records(kind, country, status, search, voltage, work, date_from, date_to, page, page_size, *, relevance="profile"):
-    rows = [r for r in inventory() if (bool(r.get("shortlisted")) if kind=="shortlist" else _planned(r) == (kind == "plans"))]
+    rows = [r for r in inventory() if (bool(r.get("shortlisted")) if kind=="shortlist" else
+                                      kind == "documents" or _planned(r) == (kind == "plans"))]
     active_view = kind == 'tenders' and status == 'active'
     if kind == 'tenders' and relevance == 'out_of_scope':
         rows = [row for row in rows if row.get('commercial_scope') == 'out_of_scope']
@@ -271,7 +272,7 @@ def document_records(country: str | None = None, status: str | None = None, sear
                      voltage: int | None = Query(default=None, ge=1, le=1000), work: str | None = None,
                      date_from: str | None = None, date_to: str | None = None,
                      page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=200)):
-    """Paginate tenders with known documents after filtering, not before."""
+    """Paginate cards with known documents after filtering."""
     return _records("documents", *_params(country, status, search, voltage, work, date_from, date_to, page, page_size))
 
 
@@ -287,6 +288,7 @@ def _document_contact_leads(row, contacts):
     """Display quoted contacts from the card's existing analysis and bound files."""
     from agent.document_retrieval import contact_value_quoted
     from agent.official_research import EMAIL
+    from agent.card_presentation import storage_id
 
     analysis = (row.get('presentation_ru') or {}).get('technical_analysis') or {}
     findings = [f for f in analysis.get('findings', []) if f.get('category') == 'contact' and f.get('quote_matched')]
@@ -297,7 +299,7 @@ def _document_contact_leads(row, contacts):
         return value.casefold() if field == 'email' else re.sub(r'\D', '', value)
 
     seen = {(field, key(field, c[field])) for c in contacts for field in ('email', 'phone') if c.get(field)}
-    refs = {bundle.name: (bundle, ref) for bundle, ref in tender_bundle_refs(WORKBENCH, row['record_id'])}
+    refs = {bundle.name: (bundle, ref) for bundle, ref in tender_bundle_refs(WORKBENCH, storage_id(row))}
     uploaded = []
     # Prefer provenance from an official attachment when both copies provide
     # the same value. Keep revalidation independent of the active/verified flags.
@@ -316,7 +318,8 @@ def _document_contact_leads(row, contacts):
         if manual:
             if not ref.get('uploaded_filename') or finding.get('url'):
                 continue
-            url = f"/api/v1/tenders/{row['record_id']}/documents/{digest}/original"
+            segment = 'planned-projects' if row['record_type'] == 'planned_project' else 'tenders'
+            url = f"/api/v1/{segment}/{row['record_id']}/documents/{digest}/original"
         else:
             url = _safe_url(ref.get('document_url'))
             if not url or url != finding.get('url'):
@@ -360,6 +363,7 @@ def _record(record_id: str, *, project: bool, include_raw: bool = False):
             match['official_reference'] = (canonical.get('procurement') or {}).get('tender_number')
             match['description'] = source_details.get('text') or match.get('description')
             match['buyer'] = source_details.get('buyer') or match.get('buyer')
+        if canonical:
             contacts = list(match.get('contacts') or [])
             for contact in contacts:
                 observation = next((e for e in evidence if e.get('field_path') == 'contacts.email'
@@ -394,14 +398,26 @@ def project_detail(record_id: str, include_raw: bool = False):
 
 @app.get("/api/v1/tenders/{record_id}/history")
 def tender_history(record_id: str):
-    _record(record_id, project=False)
+    return _record_history(record_id, project=False)
+
+
+@app.get("/api/v1/planned-projects/{record_id}/history")
+def project_history(record_id: str):
+    return _record_history(record_id, project=True)
+
+
+def _record_history(record_id, *, project):
+    from agent.card_presentation import storage_id
+
+    row = _record(record_id, project=project)['row']
+    key = storage_id(row)
     with read_registry() as reg:
         observations = reg.db.execute(
             "SELECT revision_hash, observed_at, validation_error FROM observations WHERE record_id=? ORDER BY observed_at DESC",
-            (record_id,)).fetchall()
-        reviews = reg.db.execute(
+            (key,)).fetchall()
+        reviews = [] if project else reg.db.execute(
             "SELECT reviewed_at, outcome_json FROM temporal_reviews WHERE record_id=? ORDER BY reviewed_at DESC LIMIT 50",
-            (record_id,)).fetchall()
+            (key,)).fetchall()
     return {"observations": [{"revision": h, "observed_at": t, "error": e} for h, t, e in observations],
             "deadline_reviews": [{"reviewed_at": t, "outcome": json.loads(x)} for t, x in reviews]}
 
@@ -433,9 +449,10 @@ def _record_documents(record_id, *, project):
                       for x in candidates if isinstance(x, dict)}.values())
     local = []; schedule_documents=[]; uploaded_documents=[]
     storage_id = 'plan_' + record_id if project else record_id
+    original_urls = {doc['url'] for doc in originals if doc['url']}
     for bundle, reference in tender_bundle_refs(WORKBENCH, storage_id):
         document_url=reference.get("document_url")
-        if project and _safe_url(document_url) not in {doc['url'] for doc in originals}:
+        if project and not reference.get('uploaded_filename') and _safe_url(document_url) not in original_urls:
             continue
         extracted = bundle / "extracted.json"
         info = json.loads(extracted.read_text(encoding="utf-8")) if extracted.is_file() else {}
@@ -626,6 +643,8 @@ def export_csv(kind: Literal["tenders", "plans"] = "tenders", country: str | Non
     cols = ["record_id", "record_type", "country", "title_original", "buyer", "description",
             "source_id", "official_url", "pipeline_bucket", "central_decision",
             "bid_deadline", "deadline_display_date", "deadline_display_status", "contact_verified", "last_seen", "sales_status", "commercial_scope", "commercial_subject", "sales_reason"]
+    if kind == 'plans':
+        cols.append('planned_completion_text')
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=cols)
     writer.writeheader()
@@ -755,6 +774,17 @@ def _queue_job(req, background, revision_hash):
 @app.post("/api/v1/tenders/{record_id}/documents/upload", status_code=202)
 async def upload_document(record_id: str, request: Request, background: BackgroundTasks,
                           filename: str | None = Query(default=None,min_length=1,max_length=255), authorize_paid: bool = False):
+    return await _upload_record_documents(record_id, request, background, filename, authorize_paid, project=False)
+
+
+@app.post("/api/v1/planned-projects/{record_id}/documents/upload", status_code=202)
+async def upload_project_document(record_id: str, request: Request, background: BackgroundTasks,
+                                  filename: str | None = Query(default=None,min_length=1,max_length=255), authorize_paid: bool = False):
+    return await _upload_record_documents(record_id, request, background, filename, authorize_paid, project=True)
+
+
+async def _upload_record_documents(record_id, request, background, filename, authorize_paid, *, project):
+    from agent.card_presentation import storage_id
     from agent.manual_documents import MAX_BYTES, stage_upload_batch
 
     origin = request.headers.get("origin")
@@ -763,8 +793,8 @@ async def upload_document(record_id: str, request: Request, background: Backgrou
     content_type=request.headers.get('content-type','').split(';',1)[0].strip().lower()
     if content_type not in ('application/octet-stream','multipart/form-data'):
         raise HTTPException(415, "Загрузите файл из карточки тендера.")
-    detail = await run_in_threadpool(_record, record_id, project=False)
-    if detail["row"].get("record_type") != "tender":
+    detail = await run_in_threadpool(_record, record_id, project=project)
+    if detail["row"].get("record_type") != ("planned_project" if project else "tender"):
         raise HTTPException(422, "Требуется каноническая запись")
     files=[]
     if content_type=='multipart/form-data':
@@ -800,10 +830,11 @@ async def upload_document(record_id: str, request: Request, background: Backgrou
         raise HTTPException(409, "Другой запуск ещё выполняется")
     try:
         try:
-            digests=await run_in_threadpool(stage_upload_batch,WORKBENCH,record_id,files)
+            digests=await run_in_threadpool(stage_upload_batch,WORKBENCH,storage_id(detail["row"]),files)
         except ValueError as exc:
             raise HTTPException(415, "Формат файла не поддерживается.") from exc
-        req=JobRequest(action='prepare_upload',record_id=record_id,document_digests=digests,authorize_paid=authorize_paid)
+        req=JobRequest(action='prepare_upload',record_id=record_id,document_digests=digests,
+                       authorize_paid=authorize_paid,is_project=project)
         return _queue_job(req, background, detail.get("revision_hash"))
     except BaseException:
         LOCK.release()
