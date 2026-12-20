@@ -9,6 +9,7 @@ import hashlib
 import re
 from collections import defaultdict
 from urllib.parse import urlsplit
+from collectors.planning.models import plan_description, plan_documents
 
 
 def evidence_category(tender):
@@ -56,7 +57,7 @@ def report_row(tender, raw_notice=None):
         'opportunity_group_id':group_id,'record_type':'planned_project' if planned else 'tender',
         'country':country,'title_original':title,'official_url':official,
         'buyer':tender.get('company') if planned else project.get('buyer_name'),
-        'description':(tender.get('description') or tender.get('description_original') or project.get('description')) if planned else project.get('description'),
+        'description':plan_description(tender) if planned else project.get('description'),
         'missing_fields':(tender.get('assessment') or {}).get('missing_fields',[]),
         'evidence':tender.get('evidence') or [],
         'direct_tender_url':direct,'official_source_url':landing,
@@ -68,7 +69,7 @@ def report_row(tender, raw_notice=None):
         'contacts':contacts,
         'contact_needed':not any(c.get('email') for c in contacts),
         'contact_verified':any(c.get('email') and c.get('verified') for c in contacts),
-        'docs_count':len(tender.get('documents') or []),
+        'docs_count':len(plan_documents(tender)) if planned else len(tender.get('documents') or []),
         'needs_direct_url':not bool(direct) if not planned else False,
         'missing_identity':not bool(title and country and official),
         'not_an_open_tender':planned,

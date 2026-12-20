@@ -109,6 +109,84 @@ def test_current_official_notice_upgrades_ais_relevance_in_list_and_card(tmp_pat
     assert card['description'] == details['text']
 
 
+@pytest.mark.parametrize(('source_id', 'country', 'project_id', 'source_url', 'file_url'), [
+    ('us_caiso_plan', 'US', 'caiso_test', 'https://www.caiso.com/appendix.pdf', 'https://www.caiso.com/appendix.pdf'),
+    ('ar_energia_plan', 'AR', 'argentina_test', 'https://www.argentina.gob.ar/node/508006', 'https://www.argentina.gob.ar/plan.pdf'),
+    ('tr_wb_projects', 'TR', 'P123456', 'https://projects.worldbank.org/en/projects-operations/project-detail/P123456',
+     'https://documents1.worldbank.org/plan.pdf'),
+])
+def test_planned_project_preparation_uses_source_files_without_creating_tender(live_client, monkeypatch, tmp_path,
+                                                                          source_id, country, project_id, source_url, file_url):
+    from types import SimpleNamespace
+    from urllib.parse import parse_qs
+    import fitz
+    import httpx
+    from agent.official_research import OfficialReader
+    from collectors.planning.models import project
+    from scripts.local_operator import prepare_documents
+
+    client, tender_id, database, workbench = live_client
+    plan = project({'source_id': source_id, 'country_code': country}, 'Regional 230 kV transmission line', source_url,
+                   'Regional 230 kV transmission line\nDescription\nRebuild the overhead circuit.\nType\nReliability',
+                   key=project_id, completion='2031', locator='PDF page 1')
+    plan.pop('description_original')  # Legacy records already on the user's machine.
+    with fitz.open() as pdf:
+        pdf.new_page().insert_text((30, 50), 'Rebuild the overhead circuit. Expected in-service date: 2031.')
+        content = pdf.tobytes()
+    capture_root = tmp_path / 'captures'
+    digest = hashlib.sha256(content).hexdigest()
+    if source_id=='us_caiso_plan':
+        path = capture_root / 'plans' / 'documents' / (digest + '.pdf')
+        path.parent.mkdir(parents=True)
+        path.write_bytes(content)
+        plan['documents'] = [{'source_url': file_url, 'local_path': str(path), 'sha256': digest}]
+    with UnifiedRegistry(database) as db:
+        assert db.ingest_plan(plan) == 'inserted'
+    requests = []
+
+    def reply(request):
+        if request.url.path=='/robots.txt':
+            return httpx.Response(404)
+        requests.append(str(request.url))
+        if request.url.path == '/api/v3/wds':
+            assert parse_qs(request.url.query.decode())['projectid'] == [project_id]
+            return httpx.Response(200, json={'documents': {
+                'match': {'projectid': project_id, 'pdfurl': file_url, 'display_title': 'Official project scope'},
+                'other': {'projectid': 'P999999', 'pdfurl': 'https://documents1.worldbank.org/other.pdf'},
+            }})
+        if str(request.url) == file_url and source_id!='us_caiso_plan':
+            return httpx.Response(200, content=content, headers={'Content-Type': 'application/pdf'})
+        if str(request.url) == source_url and source_id=='ar_energia_plan':
+            return httpx.Response(200, text=f'<html><main><a href="{file_url}">Project scope</a></main></html>',
+                                  headers={'Content-Type': 'text/html'})
+        raise AssertionError(f'unexpected request {request.url}')
+
+    init = OfficialReader.__init__
+    monkeypatch.setattr(OfficialReader, '__init__', lambda self, policy, **kw:
+                        init(self, policy, client=httpx.Client(transport=httpx.MockTransport(reply)), **kw))
+    monkeypatch.delenv('OPENROUTER_API_KEY', raising=False)
+    base = '/api/v1/planned-projects/' + project_id
+    original = client.get(base).json()['row']
+    assert 'Rebuild the overhead circuit.' in original['description']
+    assert original['planned_completion_text'] == '2031' and original['bid_deadline'] is None
+    assert client.get(base + '/documents').json()['auto_prepare']
+    report = {'records': []}
+    prepare_documents(SimpleNamespace(record_id=project_id, is_project=True, db=database, captures=capture_root,
+                     documents=workbench, out=tmp_path/'result.json'), report)
+    assert report['status'] == 'success', report
+    docs = client.get(base + '/documents').json()
+    assert not docs['auto_prepare'] and 'document_schedule' not in docs
+    assert [item['url'] for item in docs['official_documents']] == [file_url]
+    assert [item['sha256'] for item in docs['local_prepared']] == [digest]
+    assert client.get(f'{base}/documents/{digest}/original').content == content
+    assert 'Rebuild the overhead circuit' in client.get(f'{base}/documents/{digest}/text?target=original').text
+    assert client.get(f'/api/v1/tenders/{tender_id}/documents/{digest}/original').status_code == 404
+    assert client.get(f'/api/v1/planned-projects/future_test_plan/documents/{digest}/original').status_code == 404
+    assert client.get('/api/v1/dashboard/summary').json()['active'] == 0
+    if source_id=='us_caiso_plan':
+        assert not requests
+
+
 def test_openrouter_probe_checks_translation_and_never_calls_without_key(live_client,monkeypatch):
     from agent.openrouter_client import Completion, FREE_MODELS, OpenRouterClient
 

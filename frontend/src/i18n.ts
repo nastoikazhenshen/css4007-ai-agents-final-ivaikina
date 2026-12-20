@@ -516,7 +516,13 @@ const dictionary: Record<string,string> = {
   "Документ не привязан к этому тендеру": "Document is not bound to this tender",
   "Оригинал не найден": "Original not found",
   "Хэш оригинала не совпадает": "Original hash mismatch",
-  "Текст пока не подготовлен": "Text is not ready"
+  "Текст пока не подготовлен": "Text is not ready",
+  "Организация проекта": "Project organization",
+  "Плановый срок реализации": "Target completion",
+  "Открыть официальный план": "Open official project plan",
+  "План, использованный для оценки": "Plan used for assessment",
+  "Опубликованные документы проекта не найдены.": "No public project documents found.",
+  "Не удалось проверить документы проекта.": "Could not check project documents."
 }
 export function getLanguage(): Language { try { return localStorage.getItem(KEY)==='ru'?'ru':'en' } catch { return 'en' } }
 export function setLanguage(value: Language) { try { localStorage.setItem(KEY,value) } catch { /* optional browser storage */ } document.documentElement.lang=value }
