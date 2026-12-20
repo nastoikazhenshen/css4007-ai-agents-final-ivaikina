@@ -14,8 +14,8 @@ MAX_EVIDENCE_CHARS = 420
 FIELDS = {
     "contact": (
         '"correo electronico" OR "email" OR "e-mail" OR "persona de contacto" OR procurement OR '
-        'contacto OR contato OR telefone OR "e posta" OR "narahubung" OR "contact person" OR "ติดต่อ"',
-        re.compile(r'contacto|contato|contact person|procurement|correo|e-?mail|tel[eé]fono|telefone|'
+        'contacto OR contato OR telefone OR "e posta" OR "narahubung" OR "contact person" OR "project contact" OR "ติดต่อ"',
+        re.compile(r'contacto|contato|contact person|project\s+contact|procurement|correo|e-?mail|tel[eé]fono|telefone|'
                    r'whatsapp|โทรศัพท์|ติดต่อ|narahubung|kontak|e[- ]posta|telefon|контакт', re.I),
     ),
     "schedule": (

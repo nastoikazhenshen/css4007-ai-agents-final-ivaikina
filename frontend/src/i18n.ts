@@ -297,6 +297,7 @@ const dictionary: Record<string,string> = {
   "Дополнительно": "Advanced",
   "Автоанализ OpenAI после обработки документов": "Automatically run OpenAI after processing documents",
   "Разрешить автоматический OpenAI после обработки документов? Общий резерв $5, до $0,05 на закупку.": "Allow automatic OpenAI analysis after documents are processed? Shared reserve $5, up to $0.05 per tender.",
+  "Разрешить автоматический OpenAI для будущих проектов? Общий резерв $5, до $0,05 на проект.": "Allow automatic OpenAI analysis for planned projects? Shared reserve $5, up to $0.05 per project.",
   "Проверить OpenRouter": "Test OpenRouter",
   "Тестовый перевод выполнен": "Test translation succeeded",
   "Тестовый перевод не выполнен.": "Test translation failed.",
@@ -522,7 +523,12 @@ const dictionary: Record<string,string> = {
   "Открыть официальный план": "Open official project plan",
   "План, использованный для оценки": "Plan used for assessment",
   "Опубликованные документы проекта не найдены.": "No public project documents found.",
-  "Не удалось проверить документы проекта.": "Could not check project documents."
+  "Не удалось проверить документы проекта.": "Could not check project documents.",
+  "Контакты проекта": "Project contacts",
+  "Контакты проекта в источниках пока не найдены.": "No project contact found in the source material yet.",
+  "Плановые даты из документов": "Planned dates from documents",
+  "Дата из загруженного файла · требует проверки": "Date from uploaded file · needs verification",
+  "Документы привязаны к карточке тендера или проекта. Для подтверждения сведений используйте оригинал.": "Documents are linked to a tender or project card. Use the original for verification."
 }
 export function getLanguage(): Language { try { return localStorage.getItem(KEY)==='ru'?'ru':'en' } catch { return 'en' } }
 export function setLanguage(value: Language) { try { localStorage.setItem(KEY,value) } catch { /* optional browser storage */ } document.documentElement.lang=value }

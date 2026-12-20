@@ -28,7 +28,7 @@ def project_documents(reader, plan):
         url = item.get('pdfurl')
         if key in projects and reader.policy.permitted(url):
             documents.append({'url': url, 'title': item.get('display_title') or 'World Bank project document',
-                              'kind': item.get('docty') or 'other'})
+                              'kind': item.get('docty') or 'other', 'project_specific': set(projects) == {key}})
     return documents
 def listing(cc, size=100, *, status=None):
     params = dict(format='json', rows=size, os=0, countrycode_exact=cc, srt='id', order='asc')

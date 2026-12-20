@@ -19,12 +19,21 @@ def cache_rows(db,rows):
                 row['presentation_ru']=value
                 assessment=value.get('document_assessment') or {}
                 levels={'review':0,'out_of_scope':0,'adjacent':1,'direct':2}
-                if (row.get('record_type')=='tender' and not row.get('commercial_scope_exclusion')
+                project = row.get('record_type')=='planned_project'
+                if ((row.get('record_type')=='tender' or project) and not row.get('commercial_scope_exclusion')
                         and row.get('central_decision')!='excluded'
                         and levels.get(assessment.get('level'),0)>levels.get(row.get('commercial_scope'),0)):
                     row.update(commercial_scope=assessment['level'],commercial_category=assessment['category'])
                     if row.get('sales_status')=='scope_review':
                         row['sales_status']='deadline_review'
+                    if project:
+                        row.update(sales_status='planned_relevant', sales_reason='Relevant scope in a source-linked project document')
+                if project:
+                    row['docs_count'] = max(row.get('docs_count') or 0, len(value.get('project_document_inputs') or []))
+                    if not row.get('planned_completion_text'):
+                        dates = {item['value'] for item in value.get('project_milestones') or [] if not item.get('manual_upload')}
+                        if len(dates) == 1:
+                            row['planned_completion_text'] = next(iter(dates))
                 english=value.get('en')
                 if isinstance(english,dict) and english.get('source_hash')==localization_hash(value):
                     row['presentation_en']=english
