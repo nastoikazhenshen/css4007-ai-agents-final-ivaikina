@@ -272,7 +272,10 @@ export default function App() {
   }
   const startJob = async (action:Job['action'],recordId?:string,digest?:string,isProject=false,refreshCard=false,target:Language|'both'=language,collection?:'manual'|{country:string; lookbackDays:number|null}) => {
     const paid=action==='research_paid'||action==='translate_document_paid'||action==='card_paid'
-    if(paid&&!window.confirm(t('Разрешить платный OpenAI? Общий резерв $5, до $0,05 на одну закупку.')))return
+    const approval=action==='translate_document_paid'?
+      'Перевести этот документ через OpenAI? Общий резерв $5, с переводом до $0,10 на эту закупку.':
+      'Разрешить платный OpenAI? Общий резерв $5, до $0,05 на одну закупку.'
+    if(paid&&!window.confirm(t(approval)))return
     const country=typeof collection==='object'?collection.country:undefined
     const collectionLookbackDays=typeof collection==='object'?collection.lookbackDays??undefined:undefined
     const automaticCollection=action==='collect'&&collection!=='manual'
@@ -332,18 +335,26 @@ export default function App() {
   const needsSnippets=evidenceQuotes.some(f=>f.category!=='contact'&&f.quote&&!snippetTranslations?.[f.quote]?.[language])&&
     (freeTranslation||autoPaid||!translationsCurrent)
   const isSelectedProject=selected?.result.row.record_type==='planned_project'
+  const readingDoc=preparedDocs?.find(d=>d.sha256===chosenDoc)
+  const readingStatus=documentLanguage==='ru'?readingDoc?.translation_status:readingDoc?.translation_status_en
+  const needsReaderTranslation=freeTranslation&&readingDoc?.has_extracted_text&&documentLanguage!=='original'&&
+    readingStatus!=='completed_unverified'
   useEffect(()=>{
     if(!selectedId||detailLoading||jobActive||submitting)return
     const key=selectedId+':'+(selectedRevision||'')+(autoPaid?':openai':'')
     const snippetKey=key+':snippets:'+language
-    if(needsSnippets&&!autoPrepare&&!needsInsights&&!needsOpenAI&&!automaticChecks.current.has(snippetKey)){
+    const readerKey=key+':document:'+chosenDoc+':'+documentLanguage
+    if(needsReaderTranslation&&!automaticChecks.current.has(readerKey)){
+      automaticChecks.current.add(readerKey)
+      void startJob('translate_document_free',selectedId,chosenDoc,false,false,documentLanguage)
+    }else if(needsSnippets&&!autoPrepare&&!needsInsights&&!needsOpenAI&&!automaticChecks.current.has(snippetKey)){
       automaticChecks.current.add(snippetKey)
       void startJob('translate_card_display',selectedId,undefined,isSelectedProject)
     }else if((autoPrepare||needsOverview||needsInsights||needsTranslation||needsOpenAI)&&!automaticChecks.current.has(key)){
       automaticChecks.current.add(key)
       void startJob('prepare_document',selectedId)
     }
-  },[autoPrepare,needsOverview,needsInsights,needsTranslation,needsOpenAI,needsSnippets,isSelectedProject,language,autoPaid,selectedId,selectedRevision,detailLoading,jobActive,submitting])
+  },[autoPrepare,needsOverview,needsInsights,needsTranslation,needsOpenAI,needsSnippets,isSelectedProject,language,autoPaid,selectedId,selectedRevision,detailLoading,jobActive,submitting,needsReaderTranslation,chosenDoc,documentLanguage])
   const lastCardJob=jobs.find(j=>j.record_id===selectedId&&(!j.revision_hash||j.revision_hash===selectedRevision)&&
     ["card_free","card_paid","prepare_document","prepare_upload","translate_card_display","translate_document_free","translate_document_paid"].includes(j.action))
   const cardRunning=!!lastCardJob&&['queued','running'].includes(lastCardJob.status)
@@ -827,9 +838,16 @@ export default function App() {
                     onClick={()=>selectDocument(selected.result.row.record_id,d.sha256,lang)}>
                     {lang==='ru'?t('Русский'):lang==='en'?'English':t('OCR оригинала')}</button>)}
                 </div>
-                {documentLanguage!=='original'&&!freeTranslation&&d.has_extracted_text!==false&&
-                  (documentLanguage==='en'?d.translation_status_en:d.translation_status)!=='completed_unverified'&&
-                  <p className="quiet">{t('Для автоматического перевода настройте OpenRouter.')}</p>}
+                {documentLanguage!=='original'&&d.has_extracted_text&&readingStatus!=='completed_unverified'&&
+                  <div className="button-row" style={{margin:'13px 0'}}>
+                    {freeTranslation&&<button className="btn small" disabled={jobActive||submitting}
+                      onClick={()=>void startJob('translate_document_free',selected.result.row.record_id,d.sha256,false,false,documentLanguage)}>
+                      {t('Перевести страницы документа')}</button>}
+                    {keys.OPENAI_API_KEY&&<button className="btn small" disabled={jobActive||submitting||!!budget?.stop_reason||budget?.remaining_reserved_budget_usd===0}
+                      onClick={()=>void startJob('translate_document_paid',selected.result.row.record_id,d.sha256,false,false,documentLanguage)}>
+                      {t('Перевести документ через OpenAI')}</button>}
+                    {!freeTranslation&&!keys.OPENAI_API_KEY&&<p className="quiet">{t('Для перевода документа настройте OpenRouter или OpenAI.')}</p>}
+                  </div>}
                 {d.has_extracted_text===false&&<p className="quiet">{t('Текст не извлечён. Откройте оригинал или повторите проверку документов.')}</p>}
                 {d.issues?.some(issue=>issue.reason==='antiword_not_installed')&&
                   <p className="quiet">{t('Для старых файлов DOC нужен antiword.')}</p>}
@@ -838,6 +856,14 @@ export default function App() {
                 <div className="note">{t("Машинный перевод не является источником официальных фактов. Сверяйте с PDF.")}</div>
                 {documentLanguage!=='original'&&documentText&&<p className="quiet">
                   {t('Полностью переведено страниц:')} {documentText.data.pages.filter(page=>page.status==='translated').length} {t('из')} {d.pages}
+                </p>}
+                {documentLanguage!=='original'&&documentText?.data.interrupted_by_error&&<p className="quiet">
+                  {t(({
+                    provider_http_429:'Провайдер временно ограничил запросы. Переведённые страницы сохранены.',
+                    paid_tender_budget_exhausted:'Лимит OpenAI для этой закупки исчерпан. Переведённые страницы сохранены.',
+                    paid_budget_exhausted:'Общий лимит OpenAI исчерпан. Переведённые страницы сохранены.',
+                    wrong_translation_language:'Провайдер вернул текст на исходном языке. Доступно продолжение другим провайдером.',
+                  } as Record<string,string>)[documentText.data.interrupted_by_error]||'Перевод документа прервался. Готовые части сохранены.')}
                 </p>}
                 <div className="reader">{documentLanguage==='original'&&(!d.format||d.format==='pdf')&&<iframe title={t("Оригинальный документ")}
                   src={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+d.sha256+'/original'} />}

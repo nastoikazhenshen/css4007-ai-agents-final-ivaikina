@@ -440,7 +440,8 @@ def tender_documents(record_id: str):
                     if url:
                         schedule_documents.append({**info,"url":url})
                     else:
-                        uploaded_documents.append({**info, "url": f"/api/v1/tenders/{record_id}/documents/{bundle.name}/original"})
+                        uploaded_documents.append({**info, "manual_upload": True,
+                                                   "url": f"/api/v1/tenders/{record_id}/documents/{bundle.name}/original"})
                 except (OSError,ValueError,TypeError):pass
         local.append({"sha256": bundle.name, "source_url": _safe_url(document_url),
                       "uploaded_filename": reference.get("uploaded_filename"),
@@ -455,7 +456,7 @@ def tender_documents(record_id: str):
                       "translation_status_en":(en or {}).get('status'),
                       "translation_ru": bool(ru), "translation_en": bool(en)})
     from agent.temporal_reasoning import original_documents,deterministic,summarize
-    from agent.document_schedule import extract_schedule, seace_calendar_reference
+    from agent.document_schedule import extract_schedule, quoted_schedule_documents, seace_calendar_reference
     existing=extract_schedule(schedule_documents)
     cached=(detail["row"].get("presentation_ru") or {}).get("temporal_schedule") or {}
     for research in reversed(detail["research"]):
@@ -463,11 +464,14 @@ def tender_documents(record_id: str):
         if research.get("tool") == "document_schedule" and facts.get("source_revision") == detail["revision_hash"]:
             cached = facts
             break
-    rows=existing["observations"]+deterministic(original_documents(detail["row"],canonical)+schedule_documents)+cached.get("observations",[])
+    analysis = (detail["row"].get("presentation_ru") or {}).get("technical_analysis") or {}
+    quotes = list(quoted_schedule_documents(analysis.get('findings') or [], [*schedule_documents, *uploaded_documents], WORKBENCH))
+    rows=existing["observations"]+deterministic(original_documents(detail["row"],canonical)+schedule_documents+
+                                                [doc for doc in quotes if not doc.get('manual_upload')])+cached.get("observations",[])
     schedule={**summarize(rows),"pages_readable":existing["pages_readable"],"pages_total":existing["pages_total"]}
     row = detail['row']
     has_official_date = schedule['candidate'] or row.get('bid_deadline') or row.get('deadline_display_date')
-    uploaded_schedule = summarize(deterministic(uploaded_documents))
+    uploaded_schedule = summarize(deterministic(uploaded_documents+[doc for doc in quotes if doc.get('manual_upload')]))
     calendar_reference = None
     if row.get('source_id') == 'pe_oece' and not has_official_date:
         calendar_reference = seace_calendar_reference([*schedule_documents, *uploaded_documents])
@@ -784,7 +788,8 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
         from scripts.local_operator import budget_public
         budget=budget_public(PAID_BUDGET,req.record_id)
         if budget["stop_reason"] or budget["remaining_reserved_budget_usd"]<=0:raise HTTPException(409,"Общий лимит OpenAI исчерпан или остановлен защитой бюджета")
-        if req.record_id and budget['tender_reserved_usd']>=budget['per_tender_limit_usd']:
+        record_limit = budget['document_translation_limit_usd'] if req.action == 'translate_document_paid' else budget['per_tender_limit_usd']
+        if req.record_id and budget['tender_reserved_usd']>=record_limit:
             raise HTTPException(409,"Резерв OpenAI для этой закупки исчерпан.")
     if req.action in ("research_free","card_free","translate_document_free") and not os.environ.get("OPENROUTER_API_KEY"):raise HTTPException(422,"OPENROUTER_API_KEY не задан в локальном окружении")
     if req.action not in ("collect","offline_ai") and not DB_PATH.is_file():raise HTTPException(409,"Сначала выполните сбор")

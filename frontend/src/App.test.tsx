@@ -472,6 +472,46 @@ test('opening an older Turkish card resumes both document translations with the 
   expect(confirm).not.toHaveBeenCalled()
 })
 
+test('a partial reader can resume a specific language through explicitly approved OpenAI',async()=>{
+  const sha='a'.repeat(64)
+  const row={record_id:'tender_translation',record_type:'tender',title_original:'Bases administrativas',country:'PE',
+    presentation_ru:{document_workflow_version:3,technical_analysis:{documents:[sha],findings:[],
+      coverage:{pages_readable:2,pages_total:2,passages_analyzed:0}}}}
+  const fetcher=fakeApi()
+  const posts:Record<string,unknown>[]=[]
+  let approved=false
+  const confirm=vi.fn(()=>approved)
+  vi.stubGlobal('confirm',confirm)
+  fetcher.mockImplementation(async(path:string,init?:RequestInit)=>{
+    if(path.endsWith('/jobs')&&init?.method==='POST'){
+      posts.push(JSON.parse(String(init.body)))
+      return {ok:true,json:async()=>({id:'paid-translation',action:'translate_document_paid',record_id:row.record_id,status:'queued',countries:[]})}
+    }
+    const result=path.endsWith('/documents')?{official_documents:[],local_prepared:[
+      {sha256:sha,pages:2,format:'pdf',has_extracted_text:true,extraction_complete:true,translation_status:'partial_unverified'}]}:
+      path.includes('/text?target=')?{data:{pages:[{page:1,original:'Bases estándar',status:'partial_translation'}]}}:
+      path.endsWith('/history')?{observations:[],deadline_reviews:[]}:
+      path.endsWith('/tenders/tender_translation')?{row,canonical:{},evidence:[],research:[],revision_hash:'rev1'}:
+      path.includes('/tenders?')?{page:1,page_size:25,total:1,items:[row]}:
+      path.includes('/sources')?{countries:[]}:path.includes('/dashboard/summary')?summary:
+      path.includes('/runs')||path.includes('/jobs')?[]:path.includes('/health')?{database_exists:true,keys_configured:{OPENAI_API_KEY:true}}:null
+    return {ok:true,json:async()=>result}
+  })
+  render(<App/>)
+  fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
+  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  fireEvent.click(await screen.findByRole('button',{name:'Читать'}))
+  fireEvent.click(screen.getByRole('button',{name:'English'}))
+  const resume=await screen.findByRole('button',{name:'Перевести документ через OpenAI'})
+  expect(posts).toHaveLength(0)
+  fireEvent.click(resume)
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(posts).toHaveLength(0)
+  approved=true
+  fireEvent.click(resume)
+  expect(posts).toEqual([expect.objectContaining({action:'translate_document_paid',document_digest:sha,target:'en',authorize_paid:true})])
+})
+
 
 test('English is the default and RU selection persists without invoking AI', async()=>{
   localStorage.clear()

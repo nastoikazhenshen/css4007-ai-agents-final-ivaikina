@@ -7,7 +7,7 @@ from pathlib import Path
 from integration.unified_registry import UnifiedRegistry
 from integration.sales_priority import SALES_RANK
 from agent.local_evidence import verified_local_documents,verified_local_contact_images
-from agent.release_paid import ReleasePaidProvider,TENDER_LIMIT,paid_snapshot,safe_model_trace
+from agent.release_paid import DOCUMENT_TRANSLATION_LIMIT,ReleasePaidProvider,TENDER_LIMIT,paid_snapshot,safe_model_trace
 from agent.openai_provider import MODEL
 from agent.openrouter_client import FREE_MODELS,OpenRouterClient
 from agent.orchestrator import BoundedOrchestrator,AgentLimits
@@ -313,6 +313,8 @@ def translate_if_needed(bundle, extracted, translator, target, *, max_chunks=200
 
 
 def translate_document(args,report,*,free_chunks=200):
+    from agent.document_workbench import extend_pdf_for_translation
+
     if not re.fullmatch(r'[0-9a-f]{64}',args.digest or ''):raise ValueError('invalid_document_id')
     bundle=Path(args.documents).resolve()/args.digest
     refs=bundle/'source_refs.json';original=bundle_original(bundle)
@@ -323,18 +325,24 @@ def translate_document(args,report,*,free_chunks=200):
     with UnifiedRegistry(args.db) as db:
         if not db.get_enriched(args.record_id):raise ValueError('unknown_tender')
     paid = args.action == 'translate_document_paid'
-    provider = ReleasePaidProvider(args.budget,authorize_paid=args.authorize_paid,record_id=args.record_id,record_limit=TENDER_LIMIT) if paid else OpenRouterClient(timeout=30)
+    provider = ReleasePaidProvider(args.budget,authorize_paid=args.authorize_paid,record_id=args.record_id,
+                                   record_limit=DOCUMENT_TRANSLATION_LIMIT) if paid else OpenRouterClient(timeout=30)
     extracted = json.loads((bundle/'extracted.json').read_text(encoding='utf-8'))
     target = getattr(args, 'target', 'ru')
     try:
         if paid:
             provider.check_available()
         translator = LocalTranslator(provider) if paid else FreeDocumentTranslator(provider)
+        def progress(state,page,total):
+            report['document_progress']={'state':state,'page':page,'pages_total':total}
+            save(args.out,report)
+        extracted=extend_pdf_for_translation(bundle,extracted,progress=progress)
         for language in ('en','ru') if target=='both' else (target,):
             report['stage'] = 'document_translation'
             report['document_progress'] = {'state':'translating','target':language,'pages_total':extracted['pages_total']}
             save(args.out, report)
-            result = translate_if_needed(bundle, extracted, translator, language, max_chunks=12 if paid else free_chunks)
+            result = translate_if_needed(bundle, extracted, translator, language, max_chunks=36 if paid else free_chunks,
+                                         stop_at=time.monotonic()+120)
             report['records'].append({'sha256':args.digest,'target':language,'translation_status':result['status'],
                 'translated_pages':sum(p['status']=='translated' for p in result['pages']),
                 'pages_total':result['pages_total'],'warnings':len(result['quality_warnings']),
@@ -349,8 +357,13 @@ def translate_document(args,report,*,free_chunks=200):
             documents=uploaded_analysis_documents(args.documents,args.record_id,include_official=True,priority_digest=args.digest)
             def failure(stage,exc):
                 report.setdefault('stage_errors',[]).append({'stage':stage,'reason':safe_failure(exc)})
-            process_tender_documents(args,report,db,row,rev,db.get_enriched(args.record_id),presentation,documents,
-                                     provider,MODEL if paid else FREE_MODELS[0],failure,run_translation=False,paid=paid)
+            # Paid consent covers this file's translation only. Refresh the
+            # document evidence locally after using OpenAI for the pages.
+            try:
+                process_tender_documents(args,report,db,row,rev,db.get_enriched(args.record_id),presentation,documents,
+                                         None if paid else provider,FREE_MODELS[0],failure,run_translation=False)
+            except Exception as exc:
+                failure('document_evidence_refresh',exc)
         report['status'] = 'success' if complete else 'partial'
         report['document_progress'] = {'state':'complete' if complete else 'partial'}
         report['message'] = 'Перевод документа готов.' if complete else 'Перевод неполный. Сохранены доступные страницы.'
@@ -424,7 +437,7 @@ class FreeDocumentTranslator:
         # original cache key when a free fallback translates later chunks.
         self.model='free-'+hashlib.sha256(model.encode()).hexdigest()[:24]
     def translate(self,text,target):
-        from agent.document_workbench import copied_thai_text
+        from agent.document_workbench import untranslated_text
         if not self.models:
             raise ModelUnavailable('no_free_translation_models')
         last_error = None
@@ -433,17 +446,18 @@ class FreeDocumentTranslator:
         for model in tuple(self.models):
             try:
                 response=self.provider.complete(model,payload,max_tokens=2400,response_schema=schema)
-                if response.finish_reason=='length':raise CardOutputError('truncated_model_output')
+                if response.finish_reason=='length':raise CardOutputError('truncated_translation')
                 obj=parse_json_object(response.message.get('content'))
                 if not isinstance(obj,dict) or set(obj)!={'translation'} or not isinstance(obj['translation'],str) or not obj['translation'].strip():
                     raise CardOutputError('invalid_translation')
-                if copied_thai_text(obj['translation']):raise CardOutputError('wrong_translation_language')
+                if untranslated_text(text,obj['translation'],target):raise CardOutputError('wrong_translation_language')
                 return obj['translation'],{'model':model,'usage':response.usage,'response_id':response.response_id,'estimated_usd':response.cost_usd}
             except (ModelUnavailable,ProviderError,CardOutputError,ValueError) as exc:
                 if 'nonzero cost' in str(exc) or safe_failure(exc) in ('provider_http_401','provider_http_402','provider_http_403'):
                     self.models.clear()
                     raise
-                self.models.remove(model)
+                if isinstance(exc,ModelUnavailable) or safe_failure(exc)=='provider_http_429':
+                    self.models.remove(model)
                 last_error=exc
         raise last_error
 
@@ -685,7 +699,7 @@ def process_tender_documents(args, report, db, row, rev, canonical, presentation
 
     if isinstance(translator,FreeDocumentTranslator) and translator.models:
         model=translator.models[0]
-    if not paid and getattr(args,'authorize_paid',False):
+    if not paid and run_translation and getattr(args,'authorize_paid',False):
         run_prepared_openai_review(args,report,db,row,rev,canonical,presentation,documents,translations,excerpts,failure)
     if not paid and presentation.get('openai_document_review_hash')==presentation.get('document_context_hash'):
         return complete

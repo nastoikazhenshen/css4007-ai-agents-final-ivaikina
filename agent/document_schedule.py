@@ -19,6 +19,33 @@ def seace_calendar_reference(documents):
     return None
 
 
+def quoted_schedule_documents(findings, documents, root):
+    """Recheck retrieved date quotations against the page bound to this tender."""
+    from agent.document_intelligence import with_embedded_tail
+
+    by_digest = {doc['source_sha256']:doc for doc in documents}
+    extended = {}
+    for finding in findings:
+        if finding.get('category') != 'schedule' or not finding.get('quote_matched'):
+            continue
+        digest = finding.get('sha256')
+        doc = by_digest.get(digest)
+        manual = bool(finding.get('manual_upload'))
+        if not doc or manual != bool(doc.get('manual_upload')) or finding.get('url') != (None if manual else doc['url']):
+            continue
+        quote = ' '.join((finding.get('quote') or '').split())
+        number = finding.get('page')
+        if not quote or not isinstance(number, int) or number < 1:
+            continue
+        if number > len(doc['pages']):
+            if digest not in extended:
+                extended[digest] = with_embedded_tail(doc, root)
+            doc = extended[digest]
+        page = next((p for p in doc['pages'] if p.get('page') == number), None)
+        if page and quote in ' '.join((page.get('text') or '').split()):
+            yield {**doc, 'pages': [{**page, 'text': quote}]}
+
+
 def extract_schedule(documents):
     rows=[];seen=set();readable=0;total=0
     for doc in documents:
