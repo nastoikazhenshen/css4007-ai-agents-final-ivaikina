@@ -278,8 +278,11 @@ test('reopening an attempted card does not post another AI job and refresh is ex
 })
 
 test('opening an older Turkish card resumes both document translations with the free provider', async()=>{
-  const row={record_id:'tender_tr',record_type:'tender',title_original:'TREDAŞ teknik şartname',country:'TR',commercial_scope:'review'}
   const sha='e'.repeat(64)
+  const row={record_id:'tender_tr',record_type:'tender',title_original:'TREDAŞ teknik şartname',country:'TR',commercial_scope:'review',
+    presentation_ru:{title_ru:'Спецификация TREDAŞ',description_ru:'Описание',summary_ru:'Сводка',relevance_ru:'Требуется проверка',
+      technical_analysis:{analysis_version:2,documents:[sha],status:'reviewed',findings:[],coverage:{pages_total:7,pages_readable:7,passages_analyzed:7}}},
+    presentation_en:{title_en:'TREDAŞ technical specification',description_en:'Description',summary_en:'Summary',relevance_en:'Review'}}
   const posts:Record<string,unknown>[]=[]
   const fetcher=fakeApi()
   fetcher.mockImplementation(async(url:string,init?:RequestInit)=>{
@@ -303,7 +306,7 @@ test('opening an older Turkish card resumes both document translations with the 
   fireEvent.click(screen.getByRole('button',{name:'Тендеры'}))
   fireEvent.change(screen.getByLabelText('Релевантность'),{target:{value:'out_of_scope'}})
   await waitFor(()=>expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('relevance=out_of_scope'),expect.anything()))
-  fireEvent.click(await screen.findByRole('button',{name:row.title_original}))
+  fireEvent.click(await screen.findByRole('button',{name:row.presentation_ru.title_ru}))
   await waitFor(()=>expect(posts).toHaveLength(1))
   expect(posts[0]).toMatchObject({action:'translate_document_free',target:'both',record_id:row.record_id,
     document_digest:sha,authorize_paid:false})

@@ -12,13 +12,34 @@ def test_explicit_authorization_and_shared_cap(tmp_path):
         ReleasePaidProvider(path)
     a=ReleasePaidProvider(path,authorize_paid=True,api_key='test')
     b=ReleasePaidProvider(path,authorize_paid=True,api_key='test')
-    a.budget.reserve(Decimal('0.80'))
+    a.budget.reserve(Decimal('4.80'))
     with pytest.raises(ProviderError,match='paid_budget_exhausted'):
         b.budget.reserve(Decimal('0.21'))
     b.budget.reserve(Decimal('0.20'))
     r=paid_snapshot(path)
-    assert r['reserved_usd']==1 and r['unmatched_reservations']==2
+    assert r['reserved_usd']==5 and r['unmatched_reservations']==2
     assert not r['all_usage_measured']
+
+
+def test_tender_cap_is_atomic_and_keeps_old_global_reservations(tmp_path):
+    import sqlite3
+    path=tmp_path/'paid.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE paid_reservations(id INTEGER PRIMARY KEY, micros INTEGER NOT NULL)')
+        db.execute('INSERT INTO paid_reservations(micros) VALUES (900000)')
+        db.execute('CREATE TABLE paid_budget_stop(reason TEXT NOT NULL)')
+    assert paid_snapshot(path)['reserved_usd']==0.9
+    a=ReleasePaidProvider(path,authorize_paid=True,record_id='tender_a',record_limit='0.05')
+    b=ReleasePaidProvider(path,authorize_paid=True,record_id='tender_a',record_limit='0.05')
+    a.budget.reserve(Decimal('0.03'))
+    b.budget.reserve(Decimal('0.02'))
+    with pytest.raises(ProviderError,match='paid_tender_budget_exhausted'):
+        a.budget.reserve(Decimal('0.000001'))
+    b.budget.record_id='tender_b'
+    b.budget.reserve(Decimal('0.05'))
+    snapshot=paid_snapshot(path,record_id='tender_a')
+    assert snapshot['reserved_usd']==1 and snapshot['tender_reserved_usd']==0.05
+    assert snapshot['remaining_reserved_budget_usd']==4 and snapshot['stop_reason'] is None
 
 
 def test_durable_usage_and_shared_fail_closed(tmp_path,monkeypatch):

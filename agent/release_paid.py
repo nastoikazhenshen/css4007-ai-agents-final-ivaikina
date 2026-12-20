@@ -1,16 +1,18 @@
-"""Persistent audit for the explicitly authorized one-dollar live release experiment."""
+"""Persistent audit and reservation limits for explicitly authorized local AI."""
 import json
 import sqlite3
 from pathlib import Path
 from .openai_provider import Budget, OpenAIProvider, MODEL
 
+LOCAL_LIMIT = '5.00'
+TENDER_LIMIT = '0.05'
 
 class ReleasePaidProvider(OpenAIProvider):
     """Same existing conservative reservation guard, with durable per-request audit."""
-    def __init__(self, budget_path, *, authorize_paid=False, **kwargs):
+    def __init__(self, budget_path, *, authorize_paid=False, limit=LOCAL_LIMIT, record_id=None, record_limit=None, **kwargs):
         if not authorize_paid:
             raise ValueError("explicit_paid_authorization_required")
-        budget = Budget(budget_path, limit="1.00")
+        budget = Budget(budget_path, limit=limit, record_id=record_id, record_limit=record_limit)
         super().__init__(budget, enabled=True, **kwargs)
         with budget.lock, budget.db:
             budget.db.execute("""CREATE TABLE IF NOT EXISTS release_paid_audit
@@ -29,12 +31,13 @@ class ReleasePaidProvider(OpenAIProvider):
                                            (json.dumps(entry, allow_nan=False),))
 
 
-def paid_snapshot(path):
-    report = {"model": MODEL, "limit_usd": 1.0, "status": "not_started",
+def paid_snapshot(path, *, limit=LOCAL_LIMIT, record_id=None):
+    report = {"model": MODEL, "limit_usd": float(limit), "per_tender_limit_usd": float(TENDER_LIMIT),
+              "tender_reserved_usd": 0.0, "status": "not_started",
               "reserved_usd": 0.0, "estimated_standard_usd": 0.0,
               "paid_request_reservations": 0, "audited_requests": 0,
               "unmatched_reservations": 0, "all_usage_measured": False,
-              "remaining_reserved_budget_usd": 1.0, "stop_reason": None,
+              "remaining_reserved_budget_usd": float(limit), "stop_reason": None,
               "invoice_verified": False, "ledger": []}
     path = Path(path)
     if not path.is_file():
@@ -42,9 +45,12 @@ def paid_snapshot(path):
     with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True) as db:
         count, micros = db.execute("SELECT COUNT(*), COALESCE(SUM(micros),0) FROM paid_reservations").fetchone()
         stop = db.execute("SELECT reason FROM paid_budget_stop LIMIT 1").fetchone()
-        audit = [json.loads(row[0]) for row in db.execute("SELECT payload FROM release_paid_audit ORDER BY id")]
+        audit = [json.loads(row[0]) for row in db.execute("SELECT payload FROM release_paid_audit ORDER BY id")] if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='release_paid_audit'").fetchone() else []
+        if record_id and any(row[1]=='record_id' for row in db.execute('PRAGMA table_info(paid_reservations)')):
+            report['tender_reserved_usd']=db.execute('SELECT COALESCE(SUM(micros),0) FROM paid_reservations WHERE record_id=?',(record_id,)).fetchone()[0]/1_000_000
     report.update(status="halted" if stop else "recorded", stop_reason=stop[0] if stop else None,
-        reserved_usd=micros/1_000_000, remaining_reserved_budget_usd=(1_000_000-micros)/1_000_000,
+        reserved_usd=micros/1_000_000, remaining_reserved_budget_usd=max(0,float(limit)-micros/1_000_000),
         paid_request_reservations=count, audited_requests=len(audit),
         unmatched_reservations=count-len(audit), estimated_standard_usd=round(sum(x.get("estimated_standard_usd",0) for x in audit), 9),
         all_usage_measured=count==len(audit) and count>0 and all("estimated_standard_usd" in x for x in audit),

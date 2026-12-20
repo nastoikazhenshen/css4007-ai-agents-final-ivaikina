@@ -434,6 +434,47 @@ def test_old_turkish_ocr_can_translate_both_languages_without_paid_key(live_clie
     assert seen==['English','Russian'] and not (tmp_path/'unused.sqlite3').exists()
 
 
+def test_free_overview_reaches_card_before_document_download(live_client,monkeypatch,tmp_path):
+    from types import SimpleNamespace
+    import httpx
+    from agent.official_research import OfficialReader
+    from agent.openrouter_client import Completion
+    from scripts import local_operator
+
+    client,rid,database,root=live_client
+    description='Primary and secondary distribution networks in Vice.'
+
+    class Provider:
+        def __init__(self,**_): pass
+        def check(self,model): pass
+        def complete(self,model,messages,*,response_schema,**_):
+            if 'title_en' in response_schema['properties']:
+                data={'title_en':'Distribution in Vice','description_en':description,'summary_en':'Distribution works',
+                      'relevance_en':'Review required','technical_values':[]}
+            else:
+                data={'title_ru':'Распределительные сети в Висе','description_ru':'Первичные и вторичные сети',
+                      'summary_ru':'Работы по электроснабжению','relevance_ru':'Требуется проверка'}
+            return Completion(model,{'content':json.dumps(data)},'stop',{},0,0,'offline')
+
+    original_fetch=local_operator.fetch_documents
+    def before_download(*args,**kwargs):
+        row=client.get('/api/v1/tenders/'+rid).json()['row']
+        assert row['presentation_ru']['title_ru']=='Распределительные сети в Висе'
+        assert row['presentation_en']['description_en']==description
+        return original_fetch(*args,**kwargs)
+
+    init=OfficialReader.__init__
+    monkeypatch.setattr(OfficialReader,'__init__',lambda self,policy,**kw:
+                         init(self,policy,client=httpx.Client(transport=httpx.MockTransport(lambda _:httpx.Response(404))),**kw))
+    monkeypatch.setattr(local_operator,'fetch_documents',before_download)
+    monkeypatch.setenv('OPENROUTER_API_KEY','offline-test')
+    monkeypatch.setattr(local_operator,'OpenRouterClient',Provider)
+    local_operator.prepare_documents(SimpleNamespace(record_id=rid,db=database,captures=tmp_path/'captures',
+        documents=root,out=tmp_path/'overview.json'),{'records':[]})
+    row=client.get('/api/v1/tenders/'+rid).json()['row']
+    assert row['presentation_en']['description_en']==description
+
+
 def test_uploaded_document_runs_local_extraction_without_becoming_official_evidence(live_client,monkeypatch):
     import fitz
     from agent.document_intelligence import select_passages, validate_findings

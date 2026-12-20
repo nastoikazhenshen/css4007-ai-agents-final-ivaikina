@@ -7,7 +7,7 @@ from pathlib import Path
 from integration.unified_registry import UnifiedRegistry
 from integration.sales_priority import SALES_RANK
 from agent.local_evidence import verified_local_documents,verified_local_contact_images
-from agent.release_paid import ReleasePaidProvider,paid_snapshot,safe_model_trace
+from agent.release_paid import ReleasePaidProvider,TENDER_LIMIT,paid_snapshot,safe_model_trace
 from agent.openai_provider import MODEL
 from agent.openrouter_client import FREE_MODELS,OpenRouterClient
 from agent.orchestrator import BoundedOrchestrator,AgentLimits
@@ -24,8 +24,8 @@ def save(path,report):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2,default=str),encoding='utf-8');tmp.replace(path)
 
-def budget_public(path):
-    return {k:v for k,v in paid_snapshot(path).items() if k!='ledger'}
+def budget_public(path,record_id=None):
+    return {k:v for k,v in paid_snapshot(path,record_id=record_id).items() if k!='ledger'}
 
 def select_rows(rows,countries,limit,record_id=None):
     rows=[r for r in rows if r.get('record_type')=='tender' and r.get('central_decision') not in ('excluded','history')]
@@ -44,7 +44,7 @@ def research(args,report):
         client=None
         try:
             if paid:
-                client=ReleasePaidProvider(args.budget,authorize_paid=args.authorize_paid)
+                client=ReleasePaidProvider(args.budget,authorize_paid=args.authorize_paid,record_limit=TENDER_LIMIT)
                 client.check_available();model=MODEL
             else:
                 if not os.getenv('OPENROUTER_API_KEY'):raise ValueError('missing_free_provider_key')
@@ -52,11 +52,12 @@ def research(args,report):
             for row in rows:
                 if paid and client.budget.stopped():break
                 rid=row['record_id']
+                if paid:client.budget.record_id=rid
                 try:
                     tender=db.get_enriched(rid)
                     docs=verified_local_documents(db,rid,args.captures)
                     images=verified_local_contact_images(db,rid,args.captures)
-                    agent=BoundedOrchestrator(client,limits=AgentLimits(max_actions=8,max_completions=9,max_tokens=32000,max_seconds=180,max_documents=3,max_cost_usd=1 if paid else 0))
+                    agent=BoundedOrchestrator(client,limits=AgentLimits(max_actions=8,max_completions=9,max_tokens=32000,max_seconds=180,max_documents=3,max_cost_usd=float(TENDER_LIMIT) if paid else 0))
                     run=run_research_graph(agent,tender,model,checkpoint_db=Path(args.reports)/'graph_checkpoints.sqlite3',enable_network=True,documents=docs,root=args.captures,contact_images=images,
                         research_goal='Prioritize official tender identity, overhead lines/insulators/fittings scope and current submission date. Contacts are optional. Use approved documents and OCR if needed; never invent facts.')
                     review=db.review_ai_facts(rid,run.get('facts_model_proposed'),tool_evidence=run.get('research_evidence') or [],model=model)
@@ -242,8 +243,12 @@ def prepare_documents(args, report):
         if not row:
             raise ValueError('unknown_tender')
         canonical = db.get_enriched(rid)
+        rev=revision(db.db,row)
+        cache_rows(db.db,[row])
+        presentation=row.get('presentation_ru') or {}
+        preview_client,preview_model=prepare_free_overview(args,report,db,row,rev,canonical,presentation,failure)
         docs = verified_local_documents(db, rid, args.captures)
-        saved = saved_notice_details(db.last_research(rid), revision(db.db, row))
+        saved = saved_notice_details(db.last_research(rid),rev)
         stage('official_source')
         tools = TenderTools(canonical, enable_network=True, document_files=docs, document_root=args.captures)
         details = {}
@@ -278,6 +283,11 @@ def prepare_documents(args, report):
             save(args.out, report)
         details['document_download_errors'] = {url: download_errors[url] for url in urls if url in download_errors}
         store_notice_details(db, row, details, documents)
+        from agent.manual_documents import uploaded_analysis_documents
+        analysis_docs=documents+uploaded_analysis_documents(args.documents,rid)
+        if analysis_docs:
+            stage('technical_analysis')
+            save_document_insights(args,db,row,rev,presentation,analysis_docs,failure,client=preview_client,model=preview_model)
         if os.getenv('OPENROUTER_API_KEY') and documents:
             stage('document_translation')
             translator = FreeDocumentTranslator(OpenRouterClient(timeout=30))
@@ -287,7 +297,8 @@ def prepare_documents(args, report):
                     report['document_progress'] = {'state': 'translating', 'target': target}
                     save(args.out, report)
                     try:
-                        translated = translate_if_needed(bundle, data, translator, target)
+                        translated = translate_if_needed(bundle,data,translator,target,
+                            max_chunks=8 if data['pages_total']>25 else 200)
                         translations_complete = translations_complete and translated['status']=='completed_unverified'
                         report['records'].append({'sha256': data['source_sha256'], 'target': target,
                                                   'translation_status': translated['status']})
@@ -322,7 +333,7 @@ def translate_if_needed(bundle, extracted, translator, target, *, max_chunks=200
     return translate_bundle(bundle, translator, target=target, max_chunks=max_chunks)
 
 
-def translate_document(args,report):
+def translate_document(args,report,*,free_chunks=200):
     if not re.fullmatch(r'[0-9a-f]{64}',args.digest or ''):raise ValueError('invalid_document_id')
     bundle=Path(args.documents).resolve()/args.digest
     refs=bundle/'source_refs.json';original=bundle_original(bundle)
@@ -333,7 +344,7 @@ def translate_document(args,report):
     with UnifiedRegistry(args.db) as db:
         if not db.get_enriched(args.record_id):raise ValueError('unknown_tender')
     paid = args.action == 'translate_document_paid'
-    provider = ReleasePaidProvider(args.budget,authorize_paid=args.authorize_paid) if paid else OpenRouterClient(timeout=30)
+    provider = ReleasePaidProvider(args.budget,authorize_paid=args.authorize_paid,record_id=args.record_id,record_limit=TENDER_LIMIT) if paid else OpenRouterClient(timeout=30)
     extracted = json.loads((bundle/'extracted.json').read_text(encoding='utf-8'))
     target = getattr(args, 'target', 'ru')
     try:
@@ -344,7 +355,7 @@ def translate_document(args,report):
             report['stage'] = 'document_translation'
             report['document_progress'] = {'state':'translating','target':language,'pages_total':extracted['pages_total']}
             save(args.out, report)
-            result = translate_if_needed(bundle, extracted, translator, language, max_chunks=12 if paid else 200)
+            result = translate_if_needed(bundle, extracted, translator, language, max_chunks=12 if paid else free_chunks)
             report['records'].append({'sha256':args.digest,'target':language,'translation_status':result['status'],
                 'translated_pages':sum(p['status']=='translated' for p in result['pages']),
                 'pages_total':result['pages_total'],'warnings':len(result['quality_warnings']),
@@ -366,6 +377,13 @@ def prepare_upload(args, report):
                   if item['record_type']=='tender'),None)
         if not row:
             raise ValueError('unknown_tender')
+        rev=revision(db.db,row)
+        canonical=db.get_enriched(args.record_id)
+        cache_rows(db.db,[row])
+        presentation=row.get('presentation_ru') or {}
+        def failure(stage,exc):
+            report.setdefault('stage_errors',[]).append({'stage':stage,'reason':safe_failure(exc)})
+        preview_client,preview_model=prepare_free_overview(args,report,db,row,rev,canonical,presentation,failure)
     original, filename=staged_upload(args.documents,args.record_id,args.digest)
     report['stage']='document_extraction'
 
@@ -380,6 +398,11 @@ def prepare_upload(args, report):
         store_uploaded_binding(bundle,args.record_id,filename)
     finally:
         shutil.rmtree(original.parent,ignore_errors=True)
+    from agent.manual_documents import uploaded_analysis_documents
+    with UnifiedRegistry(args.db) as db:
+        documents=uploaded_analysis_documents(args.documents,args.record_id,include_official=True)
+        if documents:
+            save_document_insights(args,db,row,rev,presentation,documents,failure,client=preview_client,model=preview_model)
     complete=extracted['extraction_complete']
     report['status']='success' if complete else 'partial'
     report['document_progress']={'state':'complete' if complete else 'partial'}
@@ -387,11 +410,11 @@ def prepare_upload(args, report):
     if os.getenv('OPENROUTER_API_KEY') and any(page.get('text') for page in extracted['pages']):
         args.target='both'
         try:
-            translate_document(args,report)
+            translate_document(args,report,free_chunks=8 if extracted['pages_total']>25 else 200)
         except Exception as exc:
             report['status']='partial'
             report['document_progress']={'state':'partial'}
-            report['stage_errors']=[{'stage':'document_translation','reason':safe_failure(exc)}]
+            failure('document_translation',exc)
             report['message']='Файл добавлен. Перевод можно повторить в карточке.'
 
 
@@ -432,7 +455,7 @@ def safe_failure(exc):
     if isinstance(exc,ProviderError):
         code=re.search(r'HTTP (\d{3})',msg)
         if code:return 'provider_http_'+code.group(1)
-        if msg in ('paid_budget_stopped','paid_budget_exhausted'):return msg
+        if msg in ('paid_budget_stopped','paid_budget_exhausted','paid_tender_budget_exhausted'):return msg
         return 'provider_request_failed'
     if isinstance(exc,ModelUnavailable):return 'model_unavailable'
     if isinstance(exc,MissingKey):return 'missing_api_key'
@@ -450,6 +473,60 @@ def generate_card_free(client,row,canonical,report):
             if code in ('provider_http_401','provider_http_403','provider_http_402') or 'nonzero cost' in str(exc):raise
     raise CardOutputError('free_models_failed')
 
+def prepare_free_overview(args,report,db,row,rev,canonical,presentation,failure):
+    if not os.getenv('OPENROUTER_API_KEY'):
+        return None,None
+    client=OpenRouterClient(timeout=30)
+    model=FREE_MODELS[0]
+    if not presentation.get('title_ru'):
+        report['stage']='card_translation'
+        save(args.out,report)
+        try:
+            translated,model=generate_card_free(client,row,canonical,report)
+            presentation.update(translated)
+            store(db.db,row,rev,presentation)
+        except Exception as exc:
+            failure('card_translation',exc)
+            return None,None
+    try:
+        presentation['en']=localize_english(client,model,presentation)
+        store(db.db,row,rev,presentation)
+    except Exception as exc:
+        failure('card_localization',exc)
+    return client,model
+
+
+def save_document_insights(args,db,row,rev,presentation,documents,failure,*,client=None,model=None):
+    from agent.document_intelligence import ANALYSIS_VERSION,analyze,original_findings,with_embedded_tail
+
+    by_digest={}
+    for doc in documents:
+        by_digest.setdefault(doc['source_sha256'],doc)
+    documents=list(by_digest.values())
+    identity=sorted(by_digest)
+    fingerprint=hashlib.sha256(json.dumps(sorted(
+        (doc['source_sha256'], hashlib.sha256('\n'.join(p.get('text') or '' for p in doc['pages']).encode()).hexdigest())
+        for doc in documents)).encode()).hexdigest()
+    old=presentation.get('technical_analysis') or {}
+    if (old.get('analysis_version')==ANALYSIS_VERSION and old.get('input_hash')==fingerprint
+            and (not client or old.get('status') in ('reviewed','partial'))):
+        return
+    documents=[with_embedded_tail(doc,args.documents) for doc in documents]
+    result=original_findings(documents)
+    presentation['technical_analysis']={**result,'documents':identity,'input_hash':fingerprint}
+    store(db.db,row,rev,presentation)
+    if client:
+        try:
+            result=analyze(client,model,documents)
+            presentation['technical_analysis']={**result,'documents':identity,'input_hash':fingerprint}
+            store(db.db,row,rev,presentation)
+            if presentation.get('title_ru'):
+                presentation['en']=localize_english(client,model,presentation)
+                store(db.db,row,rev,presentation)
+        except Exception as exc:
+            failure('technical_analysis',exc)
+
+
 def process_card(args,report):
     from agent.notice_details import saved_notice_details
 
@@ -464,6 +541,7 @@ def process_card(args,report):
         is_tender=row['record_type']=='tender'
         canonical=db.get_enriched(rid) if is_tender else db.get(storage_id(row))
         presentation=row.get('presentation_ru') or {}
+        had_overview=bool(presentation.get('title_ru'))
         if not getattr(args,'refresh_card',False) and presentation and presentation.get('documents_complete') and presentation.get('agent_status')=='completed' and presentation.get('technical_analysis') and (presentation.get('en') or {}).get('source_hash')==localization_hash(presentation) and (not is_tender or row.get('deadline_current_verified')):
             report.update(status='success',message='Готовая карточка из кеша; новых запросов нет.')
             return
@@ -537,7 +615,7 @@ def process_card(args,report):
             stage('provider')
             try:
                 if paid:
-                    client=ReleasePaidProvider(args.budget,authorize_paid=args.authorize_paid)
+                    client=ReleasePaidProvider(args.budget,authorize_paid=args.authorize_paid,record_id=rid,record_limit=TENDER_LIMIT)
                     if client.budget.stopped():raise ProviderError('paid_budget_stopped')
                     client.check_available()
                 else:
@@ -548,18 +626,30 @@ def process_card(args,report):
                 if isinstance(client,ReleasePaidProvider):client.budget.db.close()
                 client=None
             # Translation and research each have independent failure boundaries.
-            if client and not paid and not presentation:
+            if client and not had_overview:
                 stage('card_translation')
                 try:
-                    presentation,model=generate_card_free(client,row,canonical,report)
+                    if paid:
+                        presentation.update(generate(client,model,row,canonical,[]))
+                    else:
+                        translated,model=generate_card_free(client,row,canonical,report)
+                        presentation.update(translated)
                     presentation.update(agent_attempted=False,agent_status='pending')
                     store(db.db,row,rev,presentation)
+                    presentation['en']=localize_english(client,model,presentation)
+                    store(db.db,row,rev,presentation)
                 except Exception as exc:failure('card_translation',exc)
+            from agent.manual_documents import uploaded_analysis_documents
+            uploads=uploaded_analysis_documents(args.documents,rid) if is_tender else []
+            if technical_documents or uploads:
+                stage('technical_analysis')
+                save_document_insights(args,db,row,rev,presentation,technical_documents+uploads,failure,
+                                       client=client if client and not (paid and client.budget.stopped()) else None,model=model)
             if client and (getattr(args,'refresh_card',False) or presentation.get('agent_status')!='completed') and not (paid and client.budget.stopped()):
                 stage('official_research')
                 try:
                     images=verified_local_contact_images(db,rid,args.captures) if is_tender else {}
-                    agent=BoundedOrchestrator(client,limits=AgentLimits(max_actions=7 if is_tender else 5,max_completions=8 if is_tender else 6,max_tokens=28000 if is_tender else 20000,max_seconds=95 if is_tender else 70,max_documents=3 if is_tender else 1,max_cost_usd=1 if paid else 0))
+                    agent=BoundedOrchestrator(client,limits=AgentLimits(max_actions=7 if is_tender else 5,max_completions=8 if is_tender else 6,max_tokens=28000 if is_tender else 20000,max_seconds=95 if is_tender else 70,max_documents=3 if is_tender else 1,max_cost_usd=float(TENDER_LIMIT) if paid else 0))
                     run=run_research_graph(agent,canonical,model,checkpoint_db=Path(args.reports)/'graph_checkpoints.sqlite3',enable_network=True,enable_browser=True,documents=docs,root=args.captures,contact_images=images,research_goal='If official metadata or documents are insufficient, use browse_official_source on the official page once, then inspect linked documents. Use inspect_tender and assess_commercial_relevance; inspect available technical documents and verify actual deadlines for tenders. Identify explicit or potential demand for industrial insulators and line fittings. Future projects are not open tenders. Contact is optional. Preserve original evidence; never invent facts.')
                     browser_urls=run.get('browser_discovered_documents') or []
                     if browser_urls:
@@ -574,9 +664,9 @@ def process_card(args,report):
                     db.store_research(rid,'local_orchestrator',run['status'],trace,excerpts)
                     if is_tender:canonical=db.get_enriched(rid)
                 except Exception as exc:failure('official_research',exc)
-            # Generate the paid summary once, using the available evidence even
-            # when research ends early. Previously it generated before and after research.
-            if client and (excerpts or not presentation) and not (paid and client.budget.stopped()):
+            # A newly translated overview is already usable. Refine a cached
+            # overview or recover a failed first translation after research.
+            if client and (not presentation.get('title_ru') or had_overview and excerpts) and not (paid and client.budget.stopped()):
                 stage('card_translation')
                 try:presentation.update(generate(client,model,row,canonical,excerpts))
                 except Exception as exc:failure('card_refinement',exc)
@@ -606,19 +696,13 @@ def process_card(args,report):
                     presentation['temporal_schedule']=schedule
                     store(db.db,row,rev,presentation)
                 save(args.out,report)
-            if presentation:
+            if technical_documents or uploads:
                 stage('technical_analysis')
-                try:
-                    from agent.document_intelligence import analyze
-                    from agent.manual_documents import uploaded_analysis_documents
-                    if client and not (paid and client.budget.stopped()):
-                        uploads=uploaded_analysis_documents(args.documents,rid) if is_tender else []
-                        presentation['technical_analysis']=analyze(client,model,technical_documents+uploads)
-                        store(db.db,row,rev,presentation)
-                except Exception as exc:failure('technical_analysis',exc)
+                save_document_insights(args,db,row,rev,presentation,technical_documents+uploads,failure,
+                                       client=client if client and not (paid and client.budget.stopped()) else None,model=model)
             # A separate localized rendering reuses the same analysis. A language
             # switch is read-only and never triggers model research.
-            if presentation and client and not (paid and client.budget.stopped()):
+            if presentation.get('title_ru') and client and not (paid and client.budget.stopped()):
                 try:
                     stage('card_localization')
                     presentation['en']=localize_english(client,model,presentation)
@@ -631,7 +715,8 @@ def process_card(args,report):
                         doc_progress('translating',target=target,document=number,total_documents=len(docs),ocr_pages=sum(p.get('method')=='ocr' for p in data['pages']))
                         saved=stored_translation(bundle,target,data)
                         if saved and saved.get('source_sha256')==data['source_sha256'] and saved.get('status')=='completed_unverified':result=saved
-                        elif translator and not (paid and client.budget.stopped()):result=translate_bundle(bundle,translator,target=target)
+                        elif translator and not (paid and client.budget.stopped()):
+                            result=translate_bundle(bundle,translator,target=target,max_chunks=8 if data['pages_total']>25 else 200)
                         else:result={'status':'not_translated','pages_total':data['pages_total']}
                         report['records'].append({'sha256':data['source_sha256'],'target':target,'translation_status':result['status'],'pages_total':result['pages_total']})
                         complete=complete and result['status']=='completed_unverified'

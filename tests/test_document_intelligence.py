@@ -19,6 +19,26 @@ def test_browser_refuses_unapproved_url_before_network():
     with pytest.raises(ResearchBlocked,match='source_not_permitted'):
         render_official_page(Reader(),'https://unapproved.example/a')
 
+
+def test_long_peruvian_bases_surface_late_quantities_before_template_boilerplate(tmp_path):
+    import fitz
+    from agent.document_intelligence import original_findings, with_embedded_tail
+    from agent.document_workbench import prepare_document
+
+    path=tmp_path/'bases.pdf'
+    phrase='Red primaria 22.9 kV. Suministro de 120 aisladores de porcelana.'
+    with fitz.open() as pdf:
+        for _ in range(100):
+            pdf.new_page().insert_text((36,60),'BASES ESTANDAR. SIMBOLOGIA UTILIZADA. Especificaciones de la entidad.')
+        pdf.new_page().insert_text((36,60),phrase)
+        pdf.save(path)
+    data,_=prepare_document(path,tmp_path/'workbench',max_pages=100,ocr_langs='eng')
+    assert data['pages_processed']==100 and not data['extraction_complete']
+    doc=with_embedded_tail({**data,'url':None,'manual_upload':True},tmp_path/'workbench')
+    result=original_findings([doc])
+    assert result['coverage']['pages_readable']==101
+    assert any(finding['page']==101 and '120 aisladores' in finding['quote'] for finding in result['findings'])
+
 def test_browser_tool_exposes_only_native_discovered_documents(monkeypatch):
     from agent.tools_impl import TenderTools
     from agent import browser_research
