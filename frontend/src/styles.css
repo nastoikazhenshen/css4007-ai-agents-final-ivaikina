@@ -19,3 +19,6 @@
 .stat-link .stat { height: 100%; }
 .stat-link button { position: absolute; inset: 0; background: transparent; border: 0; border-radius: 15px; cursor: pointer; }
 .stat-link button:hover { box-shadow: inset 0 0 0 1px #0aa895; }
+.card-auto-openai { margin: 10px 0 14px; }
+.upload-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 13px; padding: 12px; border: 1px dashed #b6d1d0; border-radius: 9px; background: #f7fbfa; }
+.upload-zone-active { border-color: #008977; background: #e0f6ef; }

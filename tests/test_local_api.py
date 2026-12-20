@@ -546,6 +546,74 @@ def test_uploaded_document_runs_local_extraction_without_becoming_official_evide
     assert rejected==0 and findings[0]['manual_upload'] and findings[0]['url'] is None
 
 
+def test_batch_upload_prepares_three_formats_in_one_job(live_client,monkeypatch):
+    from io import BytesIO
+    from zipfile import ZipFile
+    import fitz
+    from openpyxl import Workbook
+
+    client,rid,_,root=live_client
+    monkeypatch.delenv('OPENROUTER_API_KEY',raising=False)
+    monkeypatch.delenv('OPENAI_API_KEY',raising=False)
+    base=f'/api/v1/tenders/{rid}/documents'
+    with fitz.open() as pdf:
+        pdf.new_page().insert_text((40,60),'Overhead transmission line rated at 115 kV.')
+        original=pdf.tobytes()
+    word=BytesIO()
+    with ZipFile(word,'w') as archive:
+        archive.writestr('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Supply 120 porcelain insulators for the overhead line.</w:t></w:r></w:p></w:body></w:document>')
+    excel=BytesIO()
+    book=Workbook()
+    book.active.append(['Line accessories','Supply 60 units for this procurement'])
+    book.save(excel)
+    files=[('files',('Notice.pdf',original)),('files',('Requirements.docx',word.getvalue())),
+           ('files',('Quantities.xlsx',excel.getvalue()))]
+    invalid=client.post(base+'/upload',files=files[:1]+[('files',('broken.pdf',b'not a supported file'))])
+    assert invalid.status_code==415 and not list((root/'.uploads'/rid).glob('*'))
+    accepted=client.post(base+'/upload',files=files)
+    assert accepted.status_code==202 and not accepted.json()['paid_llm_enabled']
+    [job]=[item for item in client.get('/api/v1/jobs').json() if item['action']=='prepare_upload']
+    assert job['status']=='success' and job['id']==accepted.json()['id']
+    documents=client.get(base).json()['local_prepared']
+    assert {item['uploaded_filename'] for item in documents}=={'Notice.pdf','Requirements.docx','Quantities.xlsx'}
+    card=client.get(f'/api/v1/tenders/{rid}').json()['row']
+    assert set(card['presentation_ru']['technical_analysis']['documents'])=={item['sha256'] for item in documents}
+    assert not (root/'.uploads'/rid).exists() or not list((root/'.uploads'/rid).glob('*'))
+
+
+def test_refresh_visible_excerpts_uses_saved_quote_and_only_requested_locale(live_client,monkeypatch,tmp_path):
+    from types import SimpleNamespace
+    from agent.card_presentation import revision,store
+    from agent.openrouter_client import Completion
+    from scripts import local_operator
+
+    client,rid,db,root=live_client
+    quote='Instalación y puesta en servicio de la red de media tensión.'
+    with UnifiedRegistry(db) as registry:
+        row=registry.inventory(record_ids=(rid,))[0]
+        store(registry.db,row,revision(registry.db,row),{'technical_analysis':{
+            'findings':[{'quote':quote,'page':18,'category':'technical','value_ru':quote}]}})
+    calls=[]
+
+    class Provider:
+        def complete(self,model,messages,**kwargs):
+            assert 'English' in messages[0]['content']
+            supplied=json.loads(messages[1]['content'])
+            calls.extend(supplied.values())
+            translated={key:'Installation and commissioning of the medium-voltage network.'
+                        for key,value in supplied.items() if value==quote}
+            return Completion(model,{'content':json.dumps(translated)},'stop',{},0,0,'offline')
+
+    monkeypatch.setattr(local_operator,'free_card_client',Provider)
+    args=SimpleNamespace(record_id=rid,db=db,documents=root,out=tmp_path/'display.json',target='en',authorize_paid=False)
+    report={'records':[]}
+    local_operator.translate_card_display(args,report)
+    assert report['status']=='success' and quote in calls
+    stored=client.get(f'/api/v1/tenders/{rid}').json()['row']['presentation_ru']
+    assert stored['display_translations']['snippets'][quote]=={'en':'Installation and commissioning of the medium-voltage network.'}
+    assert stored['technical_analysis']['findings'][0]['page']==18
+
+
 def test_upload_preparation_translates_both_languages_when_free_provider_is_configured(live_client,monkeypatch,tmp_path):
     from types import SimpleNamespace
     import fitz

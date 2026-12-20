@@ -20,18 +20,20 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from integration.unified_registry import UnifiedRegistry
 from agent.card_presentation import cache_rows
 from agent.document_workbench import bundle_original, tender_bundle_refs, tender_bundles
+from agent.manual_documents import MAX_UPLOAD_FILES
 from integration.operator_state import attach_state,update_state
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -539,10 +541,11 @@ def export_csv(kind: Literal["tenders", "plans"] = "tenders", country: str | Non
 
 
 class JobRequest(BaseModel):
-    action: Literal["collect", "offline_ai", "research_free", "research_paid", "prepare_document", "prepare_upload", "translate_document_free", "translate_document_paid", "card_free", "card_paid"]
+    action: Literal["collect", "offline_ai", "research_free", "research_paid", "prepare_document", "prepare_upload", "translate_card_display", "translate_document_free", "translate_document_paid", "card_free", "card_paid"]
     record_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_:-]{1,160}$")
     is_project: bool = False
     document_digest: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
+    document_digests: list[Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]] = Field(default_factory=list, max_length=MAX_UPLOAD_FILES)
     target: Literal["en","ru","both"] = "en"
     authorize_paid: bool = False
     refresh_card: bool = False
@@ -581,6 +584,9 @@ def _run_job(job, req):
                  "--countries",*req.countries,"--limit",str(req.enrich_limit)]
             if req.record_id:cmd+=["--record-id",req.record_id]
             if req.document_digest:cmd+=["--digest",req.document_digest,"--target",req.target]
+            if req.action=="translate_card_display":cmd+=["--target",req.target]
+            if req.action=="translate_card_display" and req.is_project:cmd+=["--is-project"]
+            for digest in req.document_digests:cmd+=["--upload-digest",digest]
             if req.authorize_paid:cmd+=["--authorize-paid"]
             if req.refresh_card:cmd+=["--refresh-card"]
         else:
@@ -645,32 +651,56 @@ def _queue_job(req, background, revision_hash):
 
 @app.post("/api/v1/tenders/{record_id}/documents/upload", status_code=202)
 async def upload_document(record_id: str, request: Request, background: BackgroundTasks,
-                          filename: str = Query(min_length=1, max_length=255), authorize_paid: bool = False):
-    from agent.manual_documents import MAX_BYTES, stage_upload
+                          filename: str | None = Query(default=None,min_length=1,max_length=255), authorize_paid: bool = False):
+    from agent.manual_documents import MAX_BYTES, stage_upload_batch
 
     origin = request.headers.get("origin")
     if origin and origin not in LOCAL_ORIGINS:
         raise HTTPException(403, "Недопустимый Origin")
-    if request.headers.get("content-type", "").split(";", 1)[0] != "application/octet-stream":
+    content_type=request.headers.get('content-type','').split(';',1)[0].strip().lower()
+    if content_type not in ('application/octet-stream','multipart/form-data'):
         raise HTTPException(415, "Загрузите файл из карточки тендера.")
     detail = await run_in_threadpool(_record, record_id, project=False)
     if detail["row"].get("record_type") != "tender":
         raise HTTPException(422, "Требуется каноническая запись")
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_BYTES:
-            raise HTTPException(413, "Размер файла превышает 20 МБ.")
-        body.extend(chunk)
-    if not body:
-        raise HTTPException(422, "Файл пуст.")
+    files=[]
+    if content_type=='multipart/form-data':
+        length=request.headers.get('content-length','')
+        if length.isdigit() and int(length)>MAX_UPLOAD_FILES*(MAX_BYTES+65_536):
+            raise HTTPException(413,'Размер набора файлов превышает лимит.')
+        async with request.form(max_files=MAX_UPLOAD_FILES,max_fields=0) as form:
+            for field,upload in form.multi_items():
+                if field!='files' or not isinstance(upload,UploadFile) or not upload.filename:
+                    raise HTTPException(422,'Выберите файлы для загрузки.')
+                if upload.size is not None and upload.size>MAX_BYTES:
+                    raise HTTPException(413,'Размер файла превышает 20 МБ.')
+                body=await upload.read(MAX_BYTES+1)
+                if len(body)>MAX_BYTES:
+                    raise HTTPException(413,'Размер файла превышает 20 МБ.')
+                if not body:
+                    raise HTTPException(422,'Файл пуст.')
+                files.append((upload.filename,body))
+    else:
+        if not filename:
+            raise HTTPException(422,'Укажите имя файла.')
+        body=bytearray()
+        async for chunk in request.stream():
+            if len(body)+len(chunk)>MAX_BYTES:
+                raise HTTPException(413,'Размер файла превышает 20 МБ.')
+            body.extend(chunk)
+        if not body:
+            raise HTTPException(422,'Файл пуст.')
+        files.append((filename,body))
+    if not files:
+        raise HTTPException(422,'Выберите файлы для загрузки.')
     if not LOCK.acquire(blocking=False):
         raise HTTPException(409, "Другой запуск ещё выполняется")
     try:
         try:
-            digest = await run_in_threadpool(stage_upload, WORKBENCH, record_id, filename, body)
+            digests=await run_in_threadpool(stage_upload_batch,WORKBENCH,record_id,files)
         except ValueError as exc:
             raise HTTPException(415, "Формат файла не поддерживается.") from exc
-        req = JobRequest(action="prepare_upload", record_id=record_id, document_digest=digest, authorize_paid=authorize_paid)
+        req=JobRequest(action='prepare_upload',record_id=record_id,document_digests=digests,authorize_paid=authorize_paid)
         return _queue_job(req, background, detail.get("revision_hash"))
     except BaseException:
         LOCK.release()
@@ -682,10 +712,10 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
     origin = request.headers.get("origin")
     if origin and origin not in LOCAL_ORIGINS:
         raise HTTPException(403, "Недопустимый Origin")
-    if req.action=="prepare_upload":
+    if req.action=="prepare_upload" or req.document_digests:
         raise HTTPException(422, "Загрузите файл из карточки тендера.")
     paid=req.action in ("research_paid","translate_document_paid","card_paid")
-    if (paid and not req.authorize_paid) or (req.authorize_paid and not (paid or req.action=='prepare_document')):
+    if (paid and not req.authorize_paid) or (req.authorize_paid and not (paid or req.action in ('prepare_document','translate_card_display'))):
         raise HTTPException(422,"Требуется явное согласие на платный OpenAI.")
     if paid and not os.environ.get("OPENAI_API_KEY"):raise HTTPException(422,"OPENAI_API_KEY не задан в локальном окружении")
     if paid:
@@ -696,8 +726,8 @@ def start_job(req: JobRequest, request: Request, background: BackgroundTasks):
             raise HTTPException(409,"Резерв OpenAI для этой закупки исчерпан.")
     if req.action in ("research_free","card_free","translate_document_free") and not os.environ.get("OPENROUTER_API_KEY"):raise HTTPException(422,"OPENROUTER_API_KEY не задан в локальном окружении")
     if req.action not in ("collect","offline_ai") and not DB_PATH.is_file():raise HTTPException(409,"Сначала выполните сбор")
-    if req.action in ("prepare_document","translate_document_free","translate_document_paid","card_free","card_paid") and not req.record_id:raise HTTPException(422,"Выберите тендер")
-    if req.is_project and req.action not in ("card_free","card_paid"):raise HTTPException(422,"Недопустимая операция с проектом")
+    if req.action in ("prepare_document","translate_card_display","translate_document_free","translate_document_paid","card_free","card_paid") and not req.record_id:raise HTTPException(422,"Выберите тендер")
+    if req.is_project and req.action not in ("card_free","card_paid","translate_card_display"):raise HTTPException(422,"Недопустимая операция с проектом")
     detail=_record(req.record_id,project=req.is_project) if req.record_id else None
     if detail and detail["row"].get("record_type")!=("planned_project" if req.is_project else "tender"):raise HTTPException(422,"Требуется каноническая запись")
     card=req.action in ("card_free","card_paid")

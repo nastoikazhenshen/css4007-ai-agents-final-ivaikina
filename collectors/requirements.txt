@@ -11,6 +11,7 @@ Pillow>=10,<13
 
 # Localhost API (backwards-compatible addition to existing collector environment)
 fastapi>=0.115,<1
+python-multipart>=0.0.22,<1
 uvicorn>=0.34,<1
 
 # Academic graph execution and durable local checkpoints

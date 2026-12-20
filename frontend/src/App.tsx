@@ -20,6 +20,8 @@ type Detail = { result: RecordDetail; docs?: Documents;
 type Filters = { search:string; country:string; status:string; voltage:string; work:string;
   date_from:string; date_to:string; relevance:string }
 const initialFilters: Filters = { search:'', country:'', status:'', voltage:'', work:'', date_from:'', date_to:'', relevance:'profile' }
+const MAX_UPLOAD_FILES=6
+const DISPLAY_TRANSLATION_VERSION=2
 const SCOPE_LABEL:Record<string,string>={direct:'Профильная закупка',adjacent:'Смежная закупка',review:'Предмет требует проверки',out_of_scope:'Вне профиля'}
 const NAV: Array<{id:View; label:string; icon:typeof LayoutDashboard}> = [
   {id:'dashboard',label:'Обзор',icon:LayoutDashboard},
@@ -116,6 +118,7 @@ export default function App() {
   const [samScopeCount,setSamScopeCount] = useState(3)
   const [submitting,setSubmitting] = useState(false)
   const uploadInput=useRef<HTMLInputElement>(null)
+  const [draggingFiles,setDraggingFiles]=useState(false)
   const [budget,setBudget] = useState<{limit_usd?:number;reserved_usd:number;estimated_standard_usd:number;remaining_reserved_budget_usd:number;stop_reason?:string}|null>(null)
   const [keys,setKeys] = useState<Record<string,boolean>>({})
   const [automaticOpenAI,setAutomaticOpenAI]=useState(()=>sessionStorage.getItem('approveOpenAIDocumentReview')==='yes')
@@ -227,22 +230,29 @@ export default function App() {
         body:JSON.stringify({action,automatic_collection:automaticCollection,collection_country:country,collection_lookback_days:collectionLookbackDays,countries,max_pages:maxPages,lookback_days:30,
                              include_plans:withPlans,enrich_limit:2,
                              sam_scope_start:samScopeStart,sam_scope_count:samScopeCount,
-                             record_id:recordId,document_digest:digest,target,authorize_paid:paid||(action==='prepare_document'&&autoPaid),is_project:isProject,refresh_card:refreshCard})})
+                             record_id:recordId,document_digest:digest,target,authorize_paid:paid||(!isProject&&autoPaid&&['prepare_document','translate_card_display'].includes(action)),is_project:isProject,refresh_card:refreshCard})})
       setJobs(old=>[job,...old]);setError('');reload()
     }catch(e){setError(e instanceof Error?e.message:'Не удалось запустить задачу')}
     finally{setSubmitting(false)}
   }
-  const uploadDocument = async (recordId:string,file:File) => {
-    if(file.size>20_000_000){setError(t('Размер файла превышает 20 МБ.'));return}
+  const uploadDocuments = async (recordId:string,files:File[]) => {
+    if(!files.length)return
+    if(jobActive||submitting){setCardNotice(t('Дождитесь завершения текущей задачи.'));return}
+    if(files.length>MAX_UPLOAD_FILES){setCardNotice(t('За один раз можно загрузить до 6 файлов.'));return}
+    if(files.some(file=>file.size>20_000_000)){setCardNotice(t('Размер файла превышает 20 МБ.'));return}
     const card=detailRequest.current
     setSubmitting(true)
     setError('')
+    setCardNotice('')
     try {
-      const job=await api<Job>('/tenders/'+encodeURIComponent(recordId)+'/documents/upload'+query({filename:file.name,authorize_paid:autoPaid?'true':undefined}),
-        {method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file})
+      const single=files.length===1?files[0]:undefined
+      const form=new FormData()
+      if(!single)files.forEach(file=>form.append('files',file,file.name))
+      const job=await api<Job>('/tenders/'+encodeURIComponent(recordId)+'/documents/upload'+query({filename:single?.name,authorize_paid:autoPaid?'true':undefined}),
+        {method:'POST',headers:single?{'Content-Type':'application/octet-stream'}:undefined,body:single||form})
       setJobs(old=>[job,...old])
       reload()
-    }catch(e){if(card===detailRequest.current)setError(e instanceof Error?e.message:t('Не удалось загрузить файл.'))}
+    }catch(e){if(card===detailRequest.current)setCardNotice(e instanceof Error?e.message:t('Не удалось загрузить файл.'))}
     finally{setSubmitting(false)}
   }
   const jobActive=jobs.some(j=>j.status==='queued'||j.status==='running')
@@ -262,16 +272,25 @@ export default function App() {
     (d.translation_status!=='completed_unverified'||d.translation_status_en!=='completed_unverified'))
   const needsOpenAI=autoPaid&&preparedDocs?.some(d=>d.has_extracted_text)&&
     !!rowPresentation?.document_context_hash&&rowPresentation.document_context_hash!==rowPresentation.openai_document_attempt_hash
+  const translationsCurrent=rowPresentation?.display_translations?.version===DISPLAY_TRANSLATION_VERSION
+  const snippetTranslations=translationsCurrent?rowPresentation?.display_translations?.snippets:undefined
+  const needsSnippets=rowPresentation?.technical_analysis?.findings.some(f=>f.category!=='contact'&&!snippetTranslations?.[f.quote]?.[language])&&
+    (freeTranslation||autoPaid||!translationsCurrent)
+  const isSelectedProject=selected?.result.row.record_type==='planned_project'
   useEffect(()=>{
     if(!selectedId||detailLoading||jobActive||submitting)return
     const key=selectedId+':'+(selectedRevision||'')+(autoPaid?':openai':'')
-    if((autoPrepare||needsOverview||needsInsights||needsTranslation||needsOpenAI)&&!automaticChecks.current.has(key)){
+    const snippetKey=key+':snippets:'+language
+    if(needsSnippets&&!autoPrepare&&!needsInsights&&!needsOpenAI&&!automaticChecks.current.has(snippetKey)){
+      automaticChecks.current.add(snippetKey)
+      void startJob('translate_card_display',selectedId,undefined,isSelectedProject)
+    }else if((autoPrepare||needsOverview||needsInsights||needsTranslation||needsOpenAI)&&!automaticChecks.current.has(key)){
       automaticChecks.current.add(key)
       void startJob('prepare_document',selectedId)
     }
-  },[autoPrepare,needsOverview,needsInsights,needsTranslation,needsOpenAI,autoPaid,selectedId,selectedRevision,detailLoading,jobActive,submitting])
+  },[autoPrepare,needsOverview,needsInsights,needsTranslation,needsOpenAI,needsSnippets,isSelectedProject,language,autoPaid,selectedId,selectedRevision,detailLoading,jobActive,submitting])
   const lastCardJob=jobs.find(j=>j.record_id===selectedId&&(!j.revision_hash||j.revision_hash===selectedRevision)&&
-    ["card_free","card_paid","prepare_document","prepare_upload","translate_document_free","translate_document_paid"].includes(j.action))
+    ["card_free","card_paid","prepare_document","prepare_upload","translate_card_display","translate_document_free","translate_document_paid"].includes(j.action))
   const cardRunning=!!lastCardJob&&['queued','running'].includes(lastCardJob.status)
   const translationFailed=lastCardJob?.result?.stage_errors?.some(e=>e.stage.startsWith('document_translation'))
   const progress=lastCardJob?.document_progress
@@ -318,7 +337,7 @@ export default function App() {
     if(!project){void api<Documents>(base+"/documents").then(docs=>{if(token===detailRequest.current)setSelected(old=>old?{...old,docs}:old)}).catch(()=>{});void api<Detail["history"]>(base+"/history").then(history=>{if(token===detailRequest.current)setSelected(old=>old?{...old,history}:old)}).catch(()=>{});if(chosenDoc)void selectDocument(r.record_id,chosenDoc,documentLanguage)}
   },[lastCardJob?.id,lastCardJob?.status,selectedId])
   const selectedDisplay=displayCard(selected?.result.row,language)
-  const technicalAnalysis=selectedDisplay?.technical_analysis||rowPresentation?.technical_analysis
+  const technicalAnalysis=rowPresentation?.technical_analysis||selectedDisplay?.technical_analysis
   const documentAssessment=rowPresentation?.document_assessment
   const documentOverviewCurrent=!rowPresentation?.document_context_hash||rowPresentation.document_context_hash===rowPresentation.document_overview_hash
   const cardTranslations=rowPresentation?.display_translations
@@ -620,11 +639,13 @@ export default function App() {
               {selected.result.row.record_type==='tender'&&<button className="btn small" disabled={jobActive||submitting}
                 onClick={()=>void startJob('prepare_document',selected.result.row.record_id)}>
                 <RefreshCw size={14}/> {t("Обновить карточку")}</button>}
-              {['tender','planned_project'].includes(selected.result.row.record_type)&&<button className="btn small" disabled={savingSelection.has(selected.result.row.record_id)} aria-pressed={!!selected.result.row.shortlisted} onClick={()=>void toggleShortlist(selected.result.row)}><Heart size={14} fill={selected.result.row.shortlisted?'currentColor':'none'} aria-hidden="true"/>{selected.result.row.shortlisted?t('Убрать из отобранных'):t('Добавить в отобранные')}</button>}</div>
-            {keys.OPENAI_API_KEY&&['tender','planned_project'].includes(selected.result.row.record_type)&&<details><summary>{t('Дополнительно')}</summary>
-              {selected.result.row.record_type==='tender'&&<label><input type="checkbox" checked={automaticOpenAI} onChange={e=>toggleAutomaticOpenAI(e.target.checked)}/> {t('Автоанализ OpenAI после обработки документов')}</label>}
-              <button className="btn small" disabled={jobActive||submitting||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0} onClick={()=>{const r=selected.result.row;setCardNotice(t('Обновляем сведения…'));void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',true)}}>{t('Анализ с AI')}</button>
-            </details>}
+              {['tender','planned_project'].includes(selected.result.row.record_type)&&<>
+                <button className="btn small" disabled={savingSelection.has(selected.result.row.record_id)} aria-pressed={!!selected.result.row.shortlisted} onClick={()=>void toggleShortlist(selected.result.row)}><Heart size={14} fill={selected.result.row.shortlisted?'currentColor':'none'} aria-hidden="true"/>{selected.result.row.shortlisted?t('Убрать из отобранных'):t('Добавить в отобранные')}</button>
+                <button className="btn small" disabled={!keys.OPENAI_API_KEY||jobActive||submitting||!budget||!!budget.stop_reason||budget.remaining_reserved_budget_usd<=0}
+                  onClick={()=>{const r=selected.result.row;setCardNotice(t('Обновляем сведения…'));void startJob('card_paid',r.record_id,undefined,r.record_type==='planned_project',true)}}><Sparkles size={14}/> {t('Анализ OpenAI')}</button>
+              </>}
+            </div>
+            {keys.OPENAI_API_KEY&&selected.result.row.record_type==='tender'&&<label className="check card-auto-openai"><input type="checkbox" checked={automaticOpenAI} onChange={e=>toggleAutomaticOpenAI(e.target.checked)}/> {t('Автоанализ OpenAI после обработки документов')}</label>}
             {!selectedDisplay&&!showOriginal&&<p className="quiet">{t(language==='en'?'Английский обзор пока не готов.':'Русский обзор пока не готов.')}</p>}
             {translationFailed&&needsTranslation&&!cardRunning&&<p className="quiet">{t('Сервис перевода не завершил работу. Обновление карточки продолжит перевод с сохранённого места.')}</p>}
             {!showOriginal&&selectedDisplay?.summary_ru&&documentOverviewCurrent&&<><h3>{t("AI-резюме")}</h3><p>{selectedDisplay.summary_ru}</p></>}
@@ -632,7 +653,10 @@ export default function App() {
             <p>{!showOriginal&&documentOverviewCurrent&&selectedDisplay?.relevance_ru||scopeExplanation}</p>
             {!showOriginal&&documentAssessment?.level&&<details>
               <summary>{t(documentAssessment.translation_only?'Оценка по машинному переводу · требуется сверка':'В оценке учтён документ')} · {t('Страница')} {documentAssessment.page}</summary>
-              {documentAssessment.quote&&<p>{cardTranslations?.snippets?.[documentAssessment.quote]?.[language]||documentAssessment.quote}</p>}
+              {documentAssessment.quote&&<>
+                <p>{snippetTranslations?.[documentAssessment.quote]?.[language]||t('Перевод фрагмента пока недоступен.')}</p>
+                <details><summary>{t('Цитата из оригинала')}</summary><p>{documentAssessment.quote}</p></details>
+              </>}
               {documentAssessment.url?<a href={documentAssessment.url} target="_blank" rel="noreferrer">{t('Оригинальный документ')}</a>:
                 documentAssessment.sha256&&<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+documentAssessment.sha256+'/original'} download>{t('Скачать оригинал')}</a>}
             </details>}
@@ -662,11 +686,9 @@ export default function App() {
             {!showOriginal&&technicalAnalysis&&<div className="detail-section"><h3>{t("Технический анализ документов")}</h3>
               <p className="quiet">{t("Прочитано страниц:")} {technicalAnalysis.coverage.pages_readable} {t("из")} {technicalAnalysis.coverage.pages_total}{t(". Проанализировано фрагментов:")} {technicalAnalysis.coverage.passages_analyzed}. {technicalAnalysis.coverage.limited_coverage?t('Анализ ограничен выбранными фрагментами.'):''}</p>
               {technicalAnalysis.findings.map((f,i)=>{
-                const hasInterpretation=language==='ru'&&!f.original_only||language==='en'&&!!selectedDisplay?.technical_analysis&&f.value_ru!==f.quote
-                const snippet=cardTranslations?.snippets?.[f.quote]?.[language]
-                const translation=f.category==='contact'?f.value_ru:(f.original_only&&snippet)||(hasInterpretation&&f.value_ru)||snippet
+                const translation=f.category==='contact'?f.value_ru:snippetTranslations?.[f.quote]?.[language]
                 return <div className="doc-row" key={i}><div className="grow"><strong>{({technical:t('Технические параметры'),product:t('Продукция'),quantity:t('Количество'),standard:t('Стандарты'),supplier:t('Условия поставщика'),budget:t('Бюджет'),schedule:t('Сроки'),risk:t('Риски'),amendment:t('Изменения'),contact:t('Контакт из документа')} as Record<string,string>)[f.category]||t('Требование')}</strong>
-                {translation?<p>{translation}</p>:<p className="quiet">{t('Перевод фрагмента пока недоступен.')}</p>}
+                {translation?<p>{translation}</p>:<p className="quiet">{t(cardRunning?'Готовим перевод фрагмента…':'Перевод фрагмента пока недоступен.')}</p>}
                 <details><summary>{t("Оригинальная цитата · стр.")} {f.page}</summary><p>{f.quote}</p>
                 {f.manual_upload&&f.sha256?<a href={'/api/v1/tenders/'+encodeURIComponent(selected.result.row.record_id)+'/documents/'+f.sha256+'/original'} download>{t('Загружено вручную')} · {t('Скачать оригинал')}</a>:
                   f.url&&<a href={f.url} target="_blank" rel="noreferrer">{t("Оригинальный документ")}</a>}</details></div></div>
@@ -695,16 +717,20 @@ export default function App() {
           </div>
           <div className="detail-section"><h3>{t("Документы и перевод")}</h3>
             {selected.result.row.record_type==='tender'&&<>
-              <input ref={uploadInput} type="file" hidden aria-label={t('Загрузить файл')}
+              <input ref={uploadInput} type="file" hidden multiple aria-label={t('Выбрать файлы')}
                 accept=".pdf,.doc,.docx,.xls,.xlsx,.zip,.png,.jpg,.jpeg,.webp"
                 onChange={event=>{
-                  const file=event.currentTarget.files?.[0]
+                  const files=Array.from(event.currentTarget.files||[])
                   event.currentTarget.value=''
-                  if(file)void uploadDocument(selected.result.row.record_id,file)
+                  void uploadDocuments(selected.result.row.record_id,files)
                 }}/>
-              <button className="btn small" disabled={jobActive||submitting}
-                onClick={()=>uploadInput.current?.click()}><Upload size={14}/> {t('Загрузить файл')}</button>
-              <p className="quiet">{t('PDF, Word, Excel, ZIP или изображение до 20 МБ.')}</p>
+              <div className={'upload-zone'+(draggingFiles?' upload-zone-active':'')} role="group" aria-label={t('Перетащить документы')}
+                onDragOver={event=>{event.preventDefault();if(!jobActive&&!submitting)setDraggingFiles(true)}}
+                onDragLeave={event=>{if(!(event.relatedTarget instanceof Node&&event.currentTarget.contains(event.relatedTarget)))setDraggingFiles(false)}}
+                onDrop={event=>{event.preventDefault();setDraggingFiles(false);void uploadDocuments(selected.result.row.record_id,Array.from(event.dataTransfer.files))}}>
+                <button className="btn small" disabled={jobActive||submitting} onClick={()=>uploadInput.current?.click()}><Upload size={16}/> {t('Загрузить файлы')}</button>
+                <span className="quiet">{t('Перетащите сюда до 6 файлов. PDF, Word, Excel, ZIP или изображения до 20 МБ каждый.')}</span>
+              </div>
             </>}
             {ocrLabel&&<div className="note" role="status">{t(ocrLabel)}</div>}
             {['access_restricted','robots_disallow_or_unavailable'].includes(selected.result.source_details?.error||'')&&

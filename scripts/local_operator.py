@@ -361,7 +361,11 @@ def translate_document(args,report,*,free_chunks=200):
 
 def prepare_upload(args, report):
     from agent.document_workbench import store_uploaded_binding
-    from agent.manual_documents import staged_upload
+    from agent.manual_documents import MAX_UPLOAD_FILES, staged_upload
+
+    digests=list(dict.fromkeys(getattr(args,'upload_digests',()) or [args.digest]))
+    if not 1<=len(digests)<=MAX_UPLOAD_FILES:
+        raise ValueError('invalid_upload_count')
 
     with UnifiedRegistry(args.db) as db:
         row=next((item for item in db.inventory(record_ids=(args.record_id,))
@@ -374,7 +378,6 @@ def prepare_upload(args, report):
         presentation=row.get('presentation_ru') or {}
         def failure(stage,exc):
             report.setdefault('stage_errors',[]).append({'stage':stage,'reason':safe_failure(exc)})
-    original, filename=staged_upload(args.documents,args.record_id,args.digest)
     report['stage']='document_extraction'
 
     def progress(state,page,total):
@@ -382,22 +385,36 @@ def prepare_upload(args, report):
         save(args.out,report)
 
     lang=LANGS[row['country']]
-    try:
-        extracted,bundle=prepare_document(original,args.documents,ocr_langs=lang if lang=='eng' else lang+'+eng',
-                                          max_pages=100,progress=progress,retry_ocr=True)
-        store_uploaded_binding(bundle,args.record_id,filename)
-    finally:
-        shutil.rmtree(original.parent,ignore_errors=True)
+    processed=[]
+    for digest in digests:
+        try:
+            original,filename=staged_upload(args.documents,args.record_id,digest)
+            try:
+                extracted,bundle=prepare_document(original,args.documents,ocr_langs=lang if lang=='eng' else lang+'+eng',
+                                                  max_pages=100,progress=progress,retry_ocr=True)
+                store_uploaded_binding(bundle,args.record_id,filename)
+            finally:
+                shutil.rmtree(original.parent,ignore_errors=True)
+            processed.append(extracted)
+        except (OSError,ValueError,RuntimeError) as exc:
+            failure('document_extraction',exc)
+    if not processed:
+        report.update(status='failed',message='Из загруженных файлов не удалось подготовить ни одного документа.')
+        return
     from agent.manual_documents import uploaded_analysis_documents
     preview_client=free_card_client()
     with UnifiedRegistry(args.db) as db:
-        documents=uploaded_analysis_documents(args.documents,args.record_id,include_official=True,priority_digest=args.digest)
+        documents=uploaded_analysis_documents(args.documents,args.record_id,include_official=True,
+                                              priority_digests=[item['source_sha256'] for item in processed])
         translated=process_tender_documents(args,report,db,row,rev,canonical,presentation,documents,
                                             preview_client,FREE_MODELS[0],failure)
-    complete=extracted['extraction_complete'] and (not preview_client or translated)
+    complete=len(processed)==len(digests) and all(item['extraction_complete'] for item in processed) and (not preview_client or translated)
     report['status']='success' if complete else 'partial'
     report['document_progress']={'state':'complete' if complete else 'partial'}
-    report['message']='Файл добавлен в карточку.' if complete else 'Файл добавлен. Сохранены доступные результаты обработки.'
+    if len(digests)==1:
+        report['message']='Файл добавлен в карточку.' if complete else 'Файл добавлен. Сохранены доступные результаты обработки.'
+    else:
+        report['message']=f'Подготовлено файлов: {len(processed)} из {len(digests)}.'
 
 
 class FreeDocumentTranslator:
@@ -480,8 +497,8 @@ def prepare_notice_overview(args,report,db,row,rev,canonical,presentation,client
     save_english_card(db,row,rev,presentation,client,model,failure,overview_only=True)
 
 
-def save_display_card(db,row,rev,presentation,failure,*,client=None,model=FREE_MODELS[0],paid=False):
-    from agent.card_translation import display_cache, fill_display_translations, translate_items
+def save_display_card(db,row,rev,presentation,failure,*,client=None,model=FREE_MODELS[0],paid=False,targets=('en','ru')):
+    from agent.card_translation import display_cache, fill_display_translations, translate_items, translate_one
 
     cache=display_cache(row,presentation)
     if cache!=presentation.get('display_translations'):
@@ -490,11 +507,20 @@ def save_display_card(db,row,rev,presentation,failure,*,client=None,model=FREE_M
     if not client or paid and client.budget.stopped():
         return
     models=[model] if paid else list(dict.fromkeys((model,*FREE_MODELS)))
+    individual_limit=4
 
     def translate(target,source):
+        nonlocal individual_limit
+        remaining=dict(source)
+        results={}
         for candidate in tuple(models):
             try:
-                return translate_items(client,candidate,target,source)
+                translated=translate_items(client,candidate,target,remaining)
+                results.update(translated)
+                for key in translated:
+                    remaining.pop(key)
+                if not remaining:
+                    return results
             except CardOutputError as exc:
                 failure('card_display_translation',exc)
             except Exception as exc:
@@ -504,11 +530,66 @@ def save_display_card(db,row,rev,presentation,failure,*,client=None,model=FREE_M
                     models.clear()
                     break
                 models.remove(candidate)
-        return {}
+        if models:
+            for key,text in [(key,text) for key,text in remaining.items() if key.startswith('quote_')][:individual_limit]:
+                individual_limit-=1
+                try:
+                    results[key]=translate_one(client,models[0],target,text)
+                except Exception as exc:
+                    failure('card_display_translation',exc)
+                    if not isinstance(exc,CardOutputError):
+                        break
+        return results
 
-    fill_display_translations(row,presentation,cache,translate)
+    fill_display_translations(row,presentation,cache,translate,targets=targets)
     presentation['display_translations']=cache
     store(db.db,row,rev,presentation)
+
+
+def translate_card_display(args,report):
+    from agent.card_translation import missing_snippets
+    from agent.notice_details import saved_notice_details
+
+    rid=args.record_id
+    kind='planned_project' if getattr(args,'is_project',False) else 'tender'
+    with UnifiedRegistry(args.db) as db:
+        row=next((item for item in db.inventory(record_ids=(rid,'plan_'+rid))
+                  if item['record_id']==rid and item['record_type']==kind),None)
+        if row is None:
+            raise ValueError('unsupported_record')
+        rev=revision(db.db,row)
+        cache_rows(db.db,[row])
+        details=saved_notice_details(db.last_research(rid),rev)
+        if details.get('text'):
+            row={**row,'description':details['text']}
+        presentation=row.get('presentation_ru') or {}
+        report['stage']='card_display_translation'
+        save(args.out,report)
+
+        def failure(stage,exc):
+            report.setdefault('stage_errors',[]).append({'stage':stage,'reason':safe_failure(exc)})
+
+        save_display_card(db,row,rev,presentation,failure,client=free_card_client(),targets=(args.target,))
+        display=presentation['display_translations']
+        attempts=dict(presentation.get('paid_snippet_translation_attempts') or {})
+        attempt=hashlib.sha256(json.dumps([display['version'],sorted(display['snippets'])]).encode()).hexdigest()
+        if (args.authorize_paid and os.getenv('OPENAI_API_KEY') and missing_snippets(presentation,args.target)
+                and attempts.get(args.target)!=attempt):
+            provider=ReleasePaidProvider(args.budget,authorize_paid=True,record_id=rid,record_limit=TENDER_LIMIT)
+            try:
+                if not provider.budget.stopped():
+                    provider.check_available()
+                    attempts[args.target]=attempt
+                    presentation['paid_snippet_translation_attempts']=attempts
+                    store(db.db,row,rev,presentation)
+                    save_display_card(db,row,rev,presentation,failure,client=provider,model=MODEL,paid=True,targets=(args.target,))
+            except Exception as exc:
+                failure('card_display_translation',exc)
+            finally:
+                provider.budget.db.close()
+        complete=not missing_snippets(presentation,args.target)
+    report.update(status='success' if complete else 'partial',message=(
+        'Перевод фрагментов готов.' if complete else 'Сохранены доступные переводы фрагментов.'))
 
 
 def save_english_card(db,row,rev,presentation,client,model,failure,*,overview_only=False):
@@ -848,7 +929,10 @@ def process_card(args,report):
                 free=free_card_client() if paid else client
                 translator=FreeDocumentTranslator(free) if free else None
                 tender_translation_complete,_,_,prepared_context=prepare_document_context(
-                    args,report,db,row,rev,presentation,technical_documents+uploads,translator,failure)
+                    args,report,db,row,rev,presentation,technical_documents+uploads,translator,failure,
+                    display_client=free or client,display_model=FREE_MODELS[0] if free else model,paid=paid and not free)
+                if free and paid:
+                    save_display_card(db,row,rev,presentation,failure,client=client,model=model,paid=True)
             # With no usable attachment, translate the available notice.
             if client and not had_overview and not prepared_context:
                 stage('card_translation')
@@ -867,6 +951,7 @@ def process_card(args,report):
                 stage('technical_analysis')
                 save_document_insights(args,db,row,rev,presentation,technical_documents,failure,
                                        client=client if client and not (paid and client.budget.stopped()) else None,model=model)
+                save_display_card(db,row,rev,presentation,failure,client=client,model=model,paid=paid)
             if client and (getattr(args,'refresh_card',False) or presentation.get('agent_status')!='completed') and not (paid and client.budget.stopped()):
                 stage('official_research')
                 try:
@@ -974,19 +1059,21 @@ def process_card(args,report):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=['research_free','research_paid','prepare_document','prepare_upload','translate_document_free','translate_document_paid','card_free','card_paid'])
+    p.add_argument('action',choices=['research_free','research_paid','prepare_document','prepare_upload','translate_card_display','translate_document_free','translate_document_paid','card_free','card_paid'])
     for name in ('db','captures','documents','reports','budget','out'):p.add_argument('--'+name,required=True,type=Path)
     p.add_argument('--countries',nargs='+',choices=list(LANGS),default=list(LANGS))
     p.add_argument('--limit',type=int,default=3);p.add_argument('--record-id');p.add_argument('--digest')
+    p.add_argument('--upload-digest',dest='upload_digests',action='append',default=[])
+    p.add_argument('--is-project',action='store_true')
     p.add_argument('--authorize-paid',action='store_true')
     p.add_argument('--refresh-card',action='store_true')
     p.add_argument('--target',choices=('en','ru','both'),default='en')
     a=p.parse_args();paid=a.action in ('research_paid','translate_document_paid','card_paid')
-    if paid and not a.authorize_paid or a.authorize_paid and not (paid or a.action in ('prepare_document','prepare_upload')):
+    if paid and not a.authorize_paid or a.authorize_paid and not (paid or a.action in ('prepare_document','prepare_upload','translate_card_display')):
         p.error('Paid authorization requires an eligible action')
     if not 1<=a.limit<=5:p.error('Research limit 1..5')
     if not a.db.is_file():p.error('First collect actual data')
-    if a.action in ('prepare_document','prepare_upload','translate_document_free','translate_document_paid') and not a.record_id:p.error('Tender ID required')
+    if a.action in ('prepare_document','prepare_upload','translate_card_display','translate_document_free','translate_document_paid') and not a.record_id:p.error('Tender ID required')
     if a.target=='both' and a.action!='translate_document_free':p.error('Two targets require free translation mode')
     if paid and not os.getenv('OPENAI_API_KEY'):p.error('OPENAI_API_KEY missing; no charge')
     report={'action':a.action,'status':'running','records':[],'paid_authorized':a.authorize_paid}
@@ -995,6 +1082,7 @@ def main():
         elif a.action.startswith('research'):research(a,report)
         elif a.action=='prepare_document':prepare_documents(a,report)
         elif a.action=='prepare_upload':prepare_upload(a,report)
+        elif a.action=='translate_card_display':translate_card_display(a,report)
         else:translate_document(a,report)
     except Exception as exc:
         reason=safe_failure(exc)
