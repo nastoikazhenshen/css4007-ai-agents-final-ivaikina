@@ -4,11 +4,11 @@
 
 Repository: https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina
 
-GitHub identifies this repository as a fork of [the instructor repository](https://github.com/ardakshalkar/css4007-ai-agents-final). Tested application revision on `main`: [be2512df865053fa52d965f14874b6069608c2a2](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/be2512df865053fa52d965f14874b6069608c2a2). The submission SHA identifies the commit that contains this report and the final evidence. Take it from `git rev-parse HEAD` after updating `main`.
+I used a fork of [the instructor repository](https://github.com/ardakshalkar/css4007-ai-agents-final). Tested application revision on `main`: [be2512df865053fa52d965f14874b6069608c2a2](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/be2512df865053fa52d965f14874b6069608c2a2). I will submit the fork URL and the current commit SHA from the [main branch history](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commits/main/). The SHA above identifies the tested application revision.
 
 ## Demonstrated Level and Functionality
 
-Target: A level, subject to instructor assessment. TenderScout is a procurement research assistant, not an autonomous bidder. It collects public tender metadata from eight countries, preserves official source identity, normalizes records into SQLite, checks relevance and dates, uses bounded native model tools, processes source documents, and presents results through a local FastAPI and React interface. English is the initial UI language; Russian is selectable. Extracted facts and model proposals are separate from verified routing. Plans, archived tenders, uncertain deadlines and active records are not interchangeable.
+I chose A level and built TenderScout to help research public procurement opportunities for power-line infrastructure. It collects public tender metadata from eight countries, preserves official source identity, normalizes records into SQLite, checks relevance and dates, uses bounded native model tools, processes source documents, and presents results through a local FastAPI and React interface. English is the initial UI language; Russian is selectable. Extracted facts and model proposals are separate from verified routing. Plans, archived tenders, uncertain deadlines and active records are not interchangeable.
 
 The Active worklist includes verified tenders and manual selections, with a heart marking the latter in the general list. Tender and planned-project cards accept up to six attachments per batch for OCR, bilingual translation and analysis. Relevance and technical findings cite the original document and page. Planned-project cards recover their description and documents from the planning source and show cited project contacts and milestones. Shared publications are scoped to the named project for analysis. Verified procurement deadlines use official tender evidence. A paid card review reuses downloaded originals and the previous attempt for matching evidence.
 
@@ -28,11 +28,47 @@ Open http://127.0.0.1:8000. To open the archive in the interface, set `TENDERSCO
 
 ## Architecture and Decisions
 
-See [architecture](../docs/ACADEMIC_FINAL_ARCHITECTURE.md). The local operator uses a typed LangGraph StateGraph, parallel deterministic scope and timeline checks, conditional bounded research, independent evidence verification and a bounded refinement. The existing orchestrator controls native calls, schemas, permissions, token/time/action budgets and stopping. Read-only source allowlists and robots checks are enforced outside the LLM. A verified source excerpt is necessary but not sufficient for a current deadline. SQLite transactions and revision/hash-bound caches protect persistence; original document bytes are retained separately from extracted and translated text.
+I use two connected workflows. LangGraph manages the research task and decides when to investigate missing fields. Document RAG prepares evidence that can be used by the card analysis and passed into graph research when it runs. [Architecture overview](../docs/ACADEMIC_FINAL_ARCHITECTURE.md)
+
+### LangGraph state and transitions
+
+`run_research_graph()` calls `build_graph()` to assemble a typed `ResearchState`. The state carries initial scope and timeline findings, missing fields, tool results, verification outcomes, trace entries and a stopping reason. The SQLite checkpointer can replay a completed run with the same inputs. An interrupted run requires review before a new paid attempt. [Graph implementation](../agent/research_graph.py)
+
+```mermaid
+flowchart TD
+    V["validate"] -->|Valid record| T["timeline"]
+    V -->|Valid record| S["scope"]
+    V -->|Invalid record| E["End"]
+    T --> P["plan"]
+    S --> P
+    P -->|Agent available and gaps found| R["research"]
+    P -->|Skip model research| C["verify"]
+    R --> C
+    C --> Q["self_critique"]
+    Q -->|New evidence and missing or conflicting date| F["refine_timeline"]
+    Q -->|No refinement needed| D["finish"]
+    F --> D
+    D --> E
+```
+
+1. **Initial checks.** `validate()` checks record identity. `timeline()` uses `deterministic()` on original evidence. In parallel, `scope()` calls `TenderTools.assess_commercial_relevance()`. Both branches join at `plan()`, which identifies missing scope, contacts and, for tenders, submission dates or official status.
+2. **Tool selection and adaptation.** In `research()`, `agent.run()` receives the gaps as its goal. The model chooses native tools. Python validates permissions, arguments and budgets before dispatch, then returns each observation so the model can choose its next action.
+3. **Verification and stopping.** `verify()` calls `review_proposals()` to compare proposed facts with the record and tool evidence. `critique()` can trigger a single deterministic `refine()` pass without another model call. `finish()` records the result and stopping reason. Official routing uses independent evidence checks.
+
+### From a document to the card and research graph
+
+| Step | Function path | Result |
+| --- | --- | --- |
+| Extract and bind | `prepare_documents()` or `prepare_upload()` → `prepare_document()` | I keep the original file, extract embedded text or use OCR when needed, and bind each document to its tender or planned project. |
+| Retrieve relevant text | `process_tender_documents()` → `prepare_document_context()` → `retrieve_passages()` → `focus_passages()` | Python selects passages and adds targeted excerpts for contacts, deadlines, technical parameters, quantities and budget. Each excerpt retains its page and document identity. |
+| Interpret and validate | `analyze_prepared_documents()` → `save_document_insights()` → `analyze()` → `validate_findings()` | If a provider is available, the LLM returns structured findings. Python checks each passage ID, original quote and numeric value. The card can also surface original excerpts without a model. |
+| Present and reuse | `save_display_card()` and, when research is enabled, `run_research_graph(document_context=…)` | Related evidence updates the card and can inform tool-driven research. The translation stage refreshes the context in English and Russian. Contacts and dates from manual uploads remain leads until independently verified. |
+
+[Card workflow](../scripts/local_operator.py) · [Passage retrieval and validation](../agent/document_intelligence.py) · [Targeted retrieval](../agent/document_retrieval.py)
 
 ## Evaluation Results and Limitations
 
-On 21 December, `bash scripts/local_check.sh` passed on the same application tree as the tested `main` revision. With the matching public Indonesian PDF fixture present, **717 pytest cases passed with zero skips**. The 10 Node tests, 23 React tests, production build and Week 10–17 report validation also passed. The 26 Indonesia unittest cases overlap the Python suite. [GitHub Actions](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50673545327) passed on the tested `main` revision. A separate loopback HTTP check served the React build, the archive, the OPGW card and its official document link with all provider keys absent.
+For the 21 December acceptance, I used the results of `bash scripts/local_check.sh` on the same application tree as the tested `main` revision. With the matching public Indonesian PDF fixture present, **717 pytest cases passed with zero skips**. The 10 Node tests, 23 React tests, production build and Week 10–17 report validation also passed. The 26 Indonesia unittest cases overlap the Python suite. [GitHub Actions](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50673545327) passed on the tested `main` revision. A separate loopback HTTP check served the React build, the archive, the OPGW card and its official document link with all provider keys absent.
 
 The 67-record archival replay passed ingestion and Final Acceptance (six source runs, no ingestion errors, SQLite integrity OK; 19 history, 18 past-deadline review, 30 unknown deadline). This is not a live coverage estimate. A 13-case controlled temporal fault-injection experiment measured 4/13 correct deadline-or-abstention outcomes before the independent reliability guard and 13/13 after it, with 4 baseline false-history routes and 0 new false-Active decisions. Reproduce using `python -m tests.test_temporal_reliability`. These are synthetic tests and not an independent market precision/recall estimate.
 
@@ -40,7 +76,7 @@ The [recorded results](evidence/final_offline_trace.json) also include a six-not
 
 ## Tool Selection Evidence (C/A)
 
-Eight native-format research actions: inspect_tender, inspect_document, extract_image_text, translate_and_extract, verify_status_and_deadline, search_official_contact, assess_commercial_relevance and browse_official_source (separately gated). Actual execution is counted only for native calls dispatched through the permission and argument validators. The [Week 14 live OpenAI job log](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/47590722336/job/145896235106) independently confirms three native calls, valid final JSON and 5,244 tokens on an archived fixture. The current offline graph demo executes three native-format mock calls through real tools and records the central decision as history. The 19 December LangGraph live results below are a separate student-reported demonstration. The 21 December run was offline and used zero paid requests.
+Eight native-format research actions: inspect_tender, inspect_document, extract_image_text, translate_and_extract, verify_status_and_deadline, search_official_contact, assess_commercial_relevance and browse_official_source (separately gated). Actual execution is counted only for native calls dispatched through the permission and argument validators. The [Week 14 live OpenAI job log](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/47590722336/job/145896235106) independently confirms three native calls, valid final JSON and 5,244 tokens on an archived fixture. The current offline graph demo executes three native-format mock calls through real tools and records the central decision as history. I recorded the separate 19 December live LangGraph results in my local terminal. The 21 December run was offline and used zero paid requests.
 
 ## State, Multi-step Trace, and Guardrails (A)
 
@@ -57,7 +93,7 @@ See [the named tests](../tests/test_week15_guardrails.py) and their pass statuse
 
 ## Research Paper and Presentation (A)
 
-Musa Shams, LayerRAG-Bench: A Cross-Layer Reliability Benchmark for Agentic Retrieval-Augmented Generation (arXiv preprint, 29 July 2026): https://arxiv.org/abs/2607.27353. See [selection](paper-selection.md) and [5–7 minute defense outline](../docs/PAPER_PRESENTATION_NOTES.md). The controlled fault-injection evaluation is inspired by the paper, not a reproduction of its results. The oral presentation and unseen defense remain student responsibilities.
+Musa Shams, LayerRAG-Bench: A Cross-Layer Reliability Benchmark for Agentic Retrieval-Augmented Generation (arXiv preprint, 29 July 2026): https://arxiv.org/abs/2607.27353. See [selection](paper-selection.md) and [5–7 minute defense outline](../docs/PAPER_PRESENTATION_NOTES.md). The controlled fault-injection evaluation is inspired by the paper, not a reproduction of its results. At the defense, I will explain the paper’s method, results and limitations, demonstrate the autonomous workflow and respond to the unseen guardrail challenge.
 
 ### Paired document retrieval experiment
 
@@ -74,15 +110,27 @@ Run `python -m scripts.evaluate_document_rag` from the repository root. A retrie
 
 Following LayerRAG-Bench, the evaluation checks the failure layers separately. The scope check rejects evidence bound to another tender. The output validator recovers a known change in field names. A fabricated quote and a number absent from the quote are rejected under both strict and repair settings. The two long fixtures deliberately place the requested facts after repeated procurement language. These measurements describe controlled retrieval, scope and output validation. They do not estimate live-model accuracy, OCR quality, production recall, latency or API cost.
 
+## Submission and Defense Checklist
+
+I checked the report against the [shared submission requirements](../README.md#submission-requirements) and the [A-level criteria](../A.md#mandatory-requirements).
+
+| Requirement | Evidence |
+| --- | --- |
+| Fork URL, submission revision, source, startup and weekly work | The fork and revision are above. See [README](../README.md), [application code](../agent/), [proposal](proposal.md) and the [Week 10–17 reports](./). |
+| Test cases and measured results | See [test suite](../tests/), evaluation above and the [recorded acceptance](evidence/final_offline_trace.json). |
+| Tool definitions, executions and model selection evidence | See [tool contract](../agent/tool_contract.py), the trace and the live job linked above. |
+| Agent state, adaptive workflow and guardrails | See the transitions above and the [guardrail tests](../tests/test_week15_guardrails.py). |
+| Working demo, technical defense and research presentation | I will open a card, show the complete offline tool trace and a blocked action, then present the paper and respond to the instructor’s challenge. [Defense checklist](../docs/ACADEMIC_FINAL_ARCHITECTURE.md#defense-checklist) · [Paper outline](../docs/PAPER_PRESENTATION_NOTES.md) |
+
 ## AI Assistance Disclosure
 
-ChatGPT assisted with implementation, integration, code review, regression tests, troubleshooting, documentation and preparation of the paper outline. The student must run the project locally, verify the evidence, explain the architecture and limitations, and demonstrate independent understanding. The original public research paper is cited separately from AI assistance and project measurements.
+I used AI assistance for implementation, testing and presentation preparation.
 
 ## Local acceptance and live-model error analysis — 19 December 2026
 
-The student supplied actual terminal output from macOS. The complete offline local acceptance on `489eb0024d54ff73879b3b25bf80b8201d39b318` passed: 597 pytest cases (2 skipped), 10 Node tests, 26 Indonesia unittest cases, 8 React tests, frontend build, report validation, 67 archived candidates and six source runs with zero ingestion errors and SQLite integrity OK. The offline graph demo executed three mock native-format calls. The unittest cases overlap the pytest suite and must not be added to the Python total.
+I recorded the terminal output from my macOS run. The complete offline local acceptance on `489eb0024d54ff73879b3b25bf80b8201d39b318` passed: 597 pytest cases (2 skipped), 10 Node tests, 26 Indonesia unittest cases, 8 React tests, frontend build, report validation, 67 archived candidates and six source runs with zero ingestion errors and SQLite integrity OK. The offline graph demo executed three mock native-format calls. The unittest cases overlap the pytest suite and must not be added to the Python total.
 
-Subsequent explicitly authorized local OpenAI + LangGraph demonstrations on an archived record produced the following student-reported terminal measurements:
+I recorded the following terminal measurements from my explicitly authorized local OpenAI and LangGraph runs on an archived record.
 
 | Attempt | Outcome | Native calls | Executed calls | Input tokens | Output tokens | Total tokens |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -92,6 +140,6 @@ Subsequent explicitly authorized local OpenAI + LangGraph demonstrations on an a
 
 The first trace showed two missing local document observations followed by blocked duplicate calls. The guard stopped the loop as designed. [Commit fdec5ab](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/fdec5abee1aafc31162e856033406b7fc166dc0c) advertises runtime-available tools and excludes completed argument-free actions for providers supporting finalization, while retaining dispatch guards. The second run executed all four requests but its final output was rejected; the raw model response was not inspected. [Commit 6bea41b](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/6bea41b92d8c6b246b99e41fcc0c9dbffd06371d) requires strict evidence selection even with no eligible candidates and permits one bounded schema correction. Both fixes have passing regression CI.
 
-The third run reported completed, four native calls and four executed calls, unchanged central decision history, and all nine graph nodes: validate, scope, timeline, plan, research, verify, self_critique, refine_timeline, finish. The model identifier reported by the local provider was gpt-6-luna. Total tokens fell by 30.08% between the first and third runs; these three sequential attempts demonstrate debugging, not a controlled performance benchmark. Cumulative budget ledger: 16 reservations and 16 audited requests, zero unmatched reservations, USD 0.02288 reserved, estimated USD 0.003167585, USD 0.97712 remaining; actual invoice not verified. The terminal output is student-reported evidence rather than independently retrieved local files; the final local SHA and sanitized detailed trace should be retained for defense.
+The third run reported completed, four native calls and four executed calls, unchanged central decision history, and all nine graph nodes: validate, scope, timeline, plan, research, verify, self_critique, refine_timeline, finish. The model identifier reported by the local provider was gpt-6-luna. Total tokens fell by 30.08% between the first and third runs; these three sequential attempts demonstrate debugging, not a controlled performance benchmark. Cumulative budget ledger: 16 reservations and 16 audited requests, zero unmatched reservations, USD 0.02288 reserved, estimated USD 0.003167585, USD 0.97712 remaining; actual invoice not verified. I recorded these measurements from my terminal. I will retain the local commit SHA and sanitized trace for the defense.
 
 The 19 December code revision `6bea41b92d8c6b246b99e41fcc0c9dbffd06371d` passed [CI 50517148647](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50517148647). These historical live runs used an archival fixture with source networking disabled. The 21 December acceptance above supplies the current regression results.

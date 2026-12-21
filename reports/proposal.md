@@ -27,9 +27,11 @@ The minimum business result is **country, contracting organization, project desc
 
 A — Advanced (autonomous multi-step agent).
 
-**Target, not an implementation claim.** The LLM must genuinely select among tools, use results from previous steps, maintain an explicit research state, adapt its next action when information is missing, and stop safely under configurable limits. Python—not the model—enforces permissions, structured-output validation and objective date/status checks. A single agent is sufficient; multiple agents or a framework are not prerequisites.
+At the proposal stage, I chose this level because I wanted the model to genuinely select among tools, use results from previous steps, maintain an explicit research state, adapt its next action when information is missing, and stop safely under configurable limits. Python—not the model—enforces permissions, structured-output validation and objective date/status checks. A single agent is sufficient; multiple agents or a framework are not prerequisites.
 
 ## Expected Functionality
+
+I plan to build a workflow that can perform these steps.
 
 1. Ingest public tender announcements from independent country-specific Python connectors operating on approved official sources.
 2. Normalize notices under a shared JSON contract, preserve provenance and diagnose incomplete/empty/failed source runs.
@@ -75,7 +77,7 @@ After each tool result, the LLM receives the observation and selects the next ac
 
 ## Model Selection
 
-**Planned:** a model served by **OpenRouter** through an OpenAI-compatible API; the exact model will be chosen and verified during Week 11. A free-tier model is preferred for the pilot, but only if actual endpoint support for the needed tool calls, format and languages is demonstrated. Provider configuration is replaceable; a mock model adapter will be used for repeatable tests.
+I plan to start with a model served by **OpenRouter** through an OpenAI-compatible API. I will choose and verify the exact model in Week 11. A free-tier model is preferred for the pilot, but only if actual endpoint support for the needed tool calls, format and languages is demonstrated. Provider configuration is replaceable; a mock model adapter will be used for repeatable tests.
 
 Planned stack: **Python 3.12**, OpenAI-compatible client with configurable base URL, httpx/HTML parser, Playwright only where permitted, jsonschema/Pydantic, pytest, SQLite for MVP state, and Google Sheets API/gspread. API credentials will be stored in environment variables and excluded from version control.
 
@@ -126,7 +128,7 @@ flowchart TD
 
 ## Evaluation Plan
 
-Use public historical notices where available and clearly labeled mock data for controlled failures. Archived notices may be used to test the pipeline but must never appear as current opportunities. At least **12 original project tests**, including the four mandatory A-level guardrails, will be developed. The instructor's starter tests do not count.
+I will use public historical notices where available and clearly labeled mock data for controlled failures. Archived notices may be used to test the pipeline but must never appear as current opportunities. At least **12 original project tests**, including the four mandatory A-level guardrails, will be developed. The instructor's starter tests do not count.
 
 | Test | Scenario | Expected result |
 |---|---|---|

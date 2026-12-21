@@ -4,13 +4,13 @@
 
 ## Completed Work
 
-- Preserved the existing Week 11 OpenRouter client and LLM classification prototype.
-- Added modular public-procurement processing: collector-run validation, source normalization, deadline/status assessment, evidence and contact checks, canonical structured TenderRecord creation, SQLite candidate storage and a side-effect-free Google Sheets row preview.
-- Added versioned JSON Schemas for collector runs, source metadata, tender records, batch records, actions and spreadsheet rows.
-- Imported a public-source reference notice for repeatable offline tests, without requiring network access or API credentials.
-- Added `src/demo_tender_pipeline.py` and `tests/test_tender_core.py` for a local core-functionality demonstration.
-- Extended CI to install `jsonschema` and `pytest` and invoke the new tests.
-- Kept the instructor's README and level requirements unchanged.
+- I preserved the existing Week 11 OpenRouter client and LLM classification prototype.
+- I added modular public-procurement processing: collector-run validation, source normalization, deadline/status assessment, evidence and contact checks, canonical structured TenderRecord creation, SQLite candidate storage and a side-effect-free Google Sheets row preview.
+- I added versioned JSON Schemas for collector runs, source metadata, tender records, batch records, actions and spreadsheet rows.
+- I imported a public-source reference notice for repeatable offline tests, without requiring network access or API credentials.
+- I added `src/demo_tender_pipeline.py` and `tests/test_tender_core.py` for a local core-functionality demonstration.
+- I extended CI to install `jsonschema` and `pytest` and invoke the new tests.
+- I kept the instructor's README and level requirements unchanged.
 
 ## Important Commits
 
@@ -45,10 +45,10 @@ The fixture represents a saved source notice, not proof that the opportunity rem
 
 ## Solutions
 
-- Introduced schema and business-rule validation before storage/report projection.
-- Preserved original text, source URLs, evidence fields and unknown values.
-- Used deterministic reference fixtures and SQLite so the core can be demonstrated without a live collector or account credentials.
-- Deliberately separated Week 12 core processing from future LLM-directed tool execution and live source collection.
+- I introduced schema and business-rule validation before storage/report projection.
+- I preserved original text, source URLs, evidence fields and unknown values.
+- I used deterministic reference fixtures and SQLite so the core can be demonstrated without a live collector or account credentials.
+- I deliberately separated Week 12 core processing from future LLM-directed tool execution and live source collection.
 
 ## What I Learned
 

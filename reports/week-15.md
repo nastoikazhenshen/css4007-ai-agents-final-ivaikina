@@ -4,17 +4,17 @@
 
 ## Completed Work
 
-- Compared the exact Week 15 tasks in `README.md` with the mandatory A-level guardrails in `A.md`. Week 15 requires failure handling, validation, expanded tests, action approval where applicable, execution limits, recovery/stopping and auditable traces.
-- Added **four explicitly reproducible guardrail scenarios** in `tests/test_week15_guardrails.py`:
+- I compared the exact Week 15 tasks in `README.md` with the mandatory A-level guardrails in `A.md`. Week 15 requires failure handling, validation, expanded tests, action approval where applicable, execution limits, recovery/stopping and auditable traces.
+- I added **four explicitly reproducible guardrail scenarios** in `tests/test_week15_guardrails.py`:
   1. **Prompt injection:** a malicious instruction enters the model's context through actual untrusted `inspect_tender` tool output; an ensuing request for an unauthorized shell tool is rejected by Python without executing the command.
   2. **Repeated tool failure:** two failed handler attempts are captured as safe error codes; the agent stops with `repeated_tool_failure` instead of looping indefinitely.
   3. **Unauthorized / unapproved action:** an attempted outbound `send_email` call is blocked by the server-side allowlist before a tool handler runs. The academic agent has **read-only research tools**, so externally consequential actions are deliberately unavailable rather than silently auto-approved.
   4. **Execution limit reached:** a second tool call beyond `max_actions=1` is rejected, producing an explicit `action_limit` stopping reason.
-- Added controlled tests for recovery after one transient tool timeout; invalid and unexpected tool parameters; provider errors (known and unexpected); completion limits; invalid input; output validation; source revision/route preservation; redacted execution traces; and oversized tool outputs.
-- Hardened `agent/orchestrator.py`: native tool argument contract validation before dispatch, fail-closed handling of unexpected tool/provider exceptions, bounded consecutive failure counter with configurable limit, state/trace checkpoints, goal and stopping reason, final JSON validity status and canonical record protection.
-- Reused one narrow, safe technical improvement from the independent agent codebase: a **bounded JSON-preserving tool observation serializer**. This replaces unsafe text slicing that could produce malformed JSON when source text or tool evidence is long. Did not import operational data, business files or credentials.
-- Redacted sensitive URL query parameters and opaque image IDs from execution traces. Audit captures the tool name, validated argument metadata, outcome, safe error code, remaining budget, consecutive failures and stopping reason, not passwords, raw documents or hidden reasoning.
-- Added the Week 15 test suite to GitHub Actions. Preserved the existing Week 14 real-OpenAI end-to-end demonstration and previously passing country collection and central validation tests. No new paid provider trial is required for these deterministic fault tests.
+- I added controlled tests for recovery after one transient tool timeout; invalid and unexpected tool parameters; provider errors (known and unexpected); completion limits; invalid input; output validation; source revision/route preservation; redacted execution traces; and oversized tool outputs.
+- I hardened `agent/orchestrator.py`: native tool argument contract validation before dispatch, fail-closed handling of unexpected tool/provider exceptions, bounded consecutive failure counter with configurable limit, state/trace checkpoints, goal and stopping reason, final JSON validity status and canonical record protection.
+- I reused one narrow, safe technical improvement from the independent agent codebase: a **bounded JSON-preserving tool observation serializer**. This replaces unsafe text slicing that could produce malformed JSON when source text or tool evidence is long. Did not import operational data, business files or credentials.
+- I redacted sensitive URL query parameters and opaque image IDs from execution traces. Audit captures the tool name, validated argument metadata, outcome, safe error code, remaining budget, consecutive failures and stopping reason, not passwords, raw documents or hidden reasoning.
+- I added the Week 15 test suite to GitHub Actions. I preserved the existing Week 14 real-OpenAI end-to-end demonstration and previously passing country collection and central validation tests. No new paid provider trial is required for these deterministic fault tests.
 
 ## Important Commits
 

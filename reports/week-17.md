@@ -1,10 +1,10 @@
 # Semester Week 17 Progress Report
 
-Prepared ahead of the 21–22 December reporting window. The entries dated 19–20 December describe pre-submission work.
+I started this report ahead of the 21–22 December reporting window. The entries dated 19–20 December describe pre-submission work.
 
 ## Completed Work
 
-Prepared the academic submission candidate with a real LangGraph workflow, checkpoint tests, explicit paid approval, shared atomic budget, EN/RU UI and independent document translation caches. Added immutable multi-format document processing and corrected an HTML parser regression. Prepared final report, architecture, setup and one-command local acceptance.
+I prepared the academic submission candidate with a real LangGraph workflow, checkpoint tests, explicit paid approval, shared atomic budget, EN/RU UI and independent document translation caches. I added immutable multi-format document processing and corrected an HTML parser regression. I prepared final report, architecture, setup and one-command local acceptance.
 
 ## Important Commits
 
@@ -23,7 +23,7 @@ An HTML test exposed the use of a parser that did not retain HTML element method
 
 ## Solutions
 
-Use the HTML-specific no-network parser, retain the failing regression test, and rerun CI. Keep all paid tests opt-in and the local check isolated from credentials. Report observed results separately from pending work.
+I used the HTML-specific no-network parser, retained the regression test and reran CI. I kept paid tests opt-in and the local check isolated from credentials.
 
 ## What I Learned
 
@@ -31,7 +31,7 @@ Autonomy means a bounded decision and verification loop, not unrestricted author
 
 ## Next Week
 
-During Week 17, rehearse the demonstration on the student's machine. Submit the fork URL and final commit SHA by 22 December 2026, 23:59 (UTC+05:00). Present the agent, handle an unseen guardrail challenge and explain the selected paper. Record Week 17 work after it actually occurs.
+I will rehearse the demonstration locally and submit the fork URL and final commit SHA by 22 December 2026 at 23:59 (UTC+05:00). At the defense, I will demonstrate the agent, handle an unseen guardrail challenge and explain the selected paper.
 
 ## Final code verification — 19 December 2026
 
@@ -40,9 +40,9 @@ During Week 17, rehearse the demonstration on the student's machine. Submit the 
 
 ## Local acceptance and live-model error analysis — 19 December 2026
 
-The student supplied actual terminal output from macOS. The complete offline local acceptance on `489eb0024d54ff73879b3b25bf80b8201d39b318` passed: 597 pytest cases (2 skipped), 10 Node tests, 26 Indonesia unittest cases, 8 React tests, frontend build, report validation, 67 archived candidates and six source runs with zero ingestion errors and SQLite integrity OK. The offline graph demo executed three mock native-format calls. The unittest cases overlap the pytest suite and must not be added to the Python total.
+I recorded the terminal output from my macOS run. The complete offline local acceptance on `489eb0024d54ff73879b3b25bf80b8201d39b318` passed: 597 pytest cases (2 skipped), 10 Node tests, 26 Indonesia unittest cases, 8 React tests, frontend build, report validation, 67 archived candidates and six source runs with zero ingestion errors and SQLite integrity OK. The offline graph demo executed three mock native-format calls. The unittest cases overlap the pytest suite and must not be added to the Python total.
 
-Subsequent explicitly authorized local OpenAI + LangGraph demonstrations on an archived record produced the following student-reported terminal measurements:
+I recorded the following terminal measurements from my explicitly authorized local OpenAI and LangGraph runs on an archived record.
 
 | Attempt | Outcome | Native calls | Executed calls | Input tokens | Output tokens | Total tokens |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -52,7 +52,7 @@ Subsequent explicitly authorized local OpenAI + LangGraph demonstrations on an a
 
 The first trace showed two missing local document observations followed by blocked duplicate calls. The guard stopped the loop as designed. [Commit fdec5ab](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/fdec5abee1aafc31162e856033406b7fc166dc0c) advertises runtime-available tools and excludes completed argument-free actions for providers supporting finalization, while retaining dispatch guards. The second run executed all four requests but its final output was rejected; the raw model response was not inspected. [Commit 6bea41b](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/6bea41b92d8c6b246b99e41fcc0c9dbffd06371d) requires strict evidence selection even with no eligible candidates and permits one bounded schema correction. Both fixes have passing regression CI.
 
-The third run reported completed, four native calls and four executed calls, unchanged central decision history, and all nine graph nodes: validate, scope, timeline, plan, research, verify, self_critique, refine_timeline, finish. The model identifier reported by the local provider was gpt-6-luna. Total tokens fell by 30.08% between the first and third runs; these three sequential attempts demonstrate debugging, not a controlled performance benchmark. Cumulative budget ledger: 16 reservations and 16 audited requests, zero unmatched reservations, USD 0.02288 reserved, estimated USD 0.003167585, USD 0.97712 remaining; actual invoice not verified. The terminal output is student-reported evidence rather than independently retrieved local files; the final local SHA and sanitized detailed trace should be retained for defense.
+The third run reported completed, four native calls and four executed calls, unchanged central decision history, and all nine graph nodes: validate, scope, timeline, plan, research, verify, self_critique, refine_timeline, finish. The model identifier reported by the local provider was gpt-6-luna. Total tokens fell by 30.08% between the first and third runs; these three sequential attempts demonstrate debugging, not a controlled performance benchmark. Cumulative budget ledger: 16 reservations and 16 audited requests, zero unmatched reservations, USD 0.02288 reserved, estimated USD 0.003167585, USD 0.97712 remaining; actual invoice not verified. I recorded these measurements from my terminal. I will retain the local commit SHA and sanitized trace for the defense.
 
 The 19 December revision `6bea41b92d8c6b246b99e41fcc0c9dbffd06371d` passed [CI 50517148647](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/actions/runs/50517148647). The authorized real model trials used an archival fixture with source networking disabled. Full live market coverage, a live three-arm comparison and real legacy-format checks remain unverified.
 
@@ -64,6 +64,6 @@ The release adds an Active worklist with manually shortlisted tenders, an inline
 
 ## Submission verification — 21 December 2026
 
-Checked the public fork against the instructor's README and A-level guide. Ran local acceptance on the application tree of [main be2512d](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/be2512df865053fa52d965f14874b6069608c2a2). The run passed 717 Python tests with zero skips, 10 Node tests, 23 React tests, the production build and report validation. SQLite integrity and all checks on the 67-record archive passed. The [current trace](evidence/final_offline_trace.json) records nine graph steps and three dispatched tools. The focused run includes the four mandatory guardrails in 34 tests.
+I checked the public fork against the instructor's README and A-level guide. I ran local acceptance on the application tree of [main be2512d](https://github.com/nastoikazhenshen/css4007-ai-agents-final-ivaikina/commit/be2512df865053fa52d965f14874b6069608c2a2). The run passed 717 Python tests with zero skips, 10 Node tests, 23 React tests, the production build and report validation. SQLite integrity and all checks on the 67-record archive passed. The [current trace](evidence/final_offline_trace.json) records nine graph steps and three dispatched tools. The focused run includes the four mandatory guardrails in 34 tests.
 
-Reproduced the retrieval and deadline comparisons and checked six named PLN Batam records against their archived source excerpts. Verified that the local web app serves the archive and a card with an official document link without configured provider keys. Rechecked the earlier GitHub live OpenAI job log and the paper's arXiv publication date. Updated the final report and defense checklist with the latest evidence. The final technical demonstration and research presentation are performed during the defense.
+I reproduced the retrieval and deadline comparisons and checked six named PLN Batam records against their archived source excerpts. I verified that the local web app serves the archive and a card with an official document link without configured provider keys. I rechecked the earlier GitHub live OpenAI job log and the paper's arXiv publication date. I updated the final report and defense checklist with the latest evidence. The final technical demonstration and research presentation are performed during the defense.

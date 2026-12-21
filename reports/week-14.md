@@ -4,12 +4,12 @@
 
 ## Completed Work
 
-- Reviewed the existing bounded multi-step tender research agent: native-format model calls, tool observations, explicit execution state, conditional actions, action/document/token/time/cost limits, and checkpointed traces.
-- Selected a qualifying recent preprint, *LayerRAG-Bench: A Cross-Layer Reliability Benchmark for Agentic Retrieval-Augmented Generation* (Musa Shams, 29 July 2026), and completed `reports/paper-selection.md`.
-- Adapted the paper's layer-specific reliability methodology to a deterministic temporal evidence guard. It differentiates known response-contract changes from stale, conflicting, incomplete, unauthorized or wrong-tender evidence.
-- Extended date classification to distinguish submission, registration, opening, clarifications and other non-submission events. The new guard requires exact tender identity, original source text, a timestamp, complete required-source coverage and explicit supersession before confirming a current deadline.
-- Added 13 controlled fault scenarios and a separate schema/context test, plus a reproducible comparison with the existing classifier. The classroom test fixtures are artificial and contain no private procurement material.
-- Updated the repository CI configuration to execute the experiment. Existing seven tools and the orchestration interface remain unchanged.
+- I reviewed the existing bounded multi-step tender research agent: native-format model calls, tool observations, explicit execution state, conditional actions, action/document/token/time/cost limits, and checkpointed traces.
+- I selected a qualifying recent preprint, *LayerRAG-Bench: A Cross-Layer Reliability Benchmark for Agentic Retrieval-Augmented Generation* (Musa Shams, 29 July 2026), and completed `reports/paper-selection.md`.
+- I adapted the paper's layer-specific reliability methodology to a deterministic temporal evidence guard. It differentiates known response-contract changes from stale, conflicting, incomplete, unauthorized or wrong-tender evidence.
+- I extended date classification to distinguish submission, registration, opening, clarifications and other non-submission events. The new guard requires exact tender identity, original source text, a timestamp, complete required-source coverage and explicit supersession before confirming a current deadline.
+- I added 13 controlled fault scenarios and a separate schema/context test, plus a reproducible comparison with the existing classifier. The classroom test fixtures are artificial and contain no private procurement material.
+- I updated the repository CI configuration to execute the experiment. Existing seven tools and the orchestration interface remain unchanged.
 
 ## Important Commits
 
@@ -45,7 +45,7 @@ A source-grounded answer is not necessarily a current answer. Reliable agentic s
 
 ## Next Week
 
-Record an actual end-to-end autonomous tool-calling run in the classroom repository. Integrate the temporal guard with source-specific amendment discovery and central routing, test missing and inaccessible sources, prompt injection, unauthorized actions, repeated failures and execution limits. Expand the independent real-case evaluation and prepare the research paper explanation. AI coding assistance was used for implementation, testing and report drafting; the implementation and experimental assumptions must be understood and explained at defense.
+Record an actual end-to-end autonomous tool-calling run in the classroom repository. Integrate the temporal guard with source-specific amendment discovery and central routing, test missing and inaccessible sources, prompt injection, unauthorized actions, repeated failures and execution limits. Expand the independent real-case evaluation and prepare the research paper explanation. I used AI assistance for implementation, testing and report drafting.
 
 ## OpenAI API demonstration option (added 6 December 2026)
 

@@ -4,14 +4,14 @@
 
 ## Completed Work
 
-- Added a seven-tool, read-only registry (`agent/tools_impl.py`) for inspecting collected tenders, documents and images, extracting original-language evidence, checking status/deadlines, researching public procurement contacts and assessing relevance.
-- Added `agent/openrouter_client.py` with a free-model allowlist, provider catalog/capability checks and explicit API failure handling.
-- Added `agent/orchestrator.py`: native OpenRouter tool-call handling, JSON argument parsing, Python dispatch, returned tool observations, limited multi-step execution and sanitized checkpoint summaries. The model cannot directly change the stored tender or promote it to Active.
-- Added public-source access policy (`agent/official_research.py`) and bounded PDF/image extraction (`collectors/common/document_text.py`), including restricted local file paths and source URL checks.
-- Updated the collection layer with additional official-source connectors and configurations for the eight-country scope, discovery and evidence utilities, a separate planned-project stream, candidate portfolio analysis and SQLite registry integration.
-- Added offline tests for tool execution, authorization, invalid paths, official-domain restrictions, missing evidence, model/tool limits and mock multi-step runs. An explicitly mocked three-tool demonstration is in `src/demo_week13_agent.py`.
-- Added an optional real OpenRouter benchmark for multilingual text, image/PDF handling and native tool round-trips. No new live-provider success is asserted merely from transferring this benchmark.
-- Kept original university assignment files unchanged and excluded operational reports, credentials and internal organization-specific material from the classroom codebase.
+- I added a seven-tool, read-only registry (`agent/tools_impl.py`) for inspecting collected tenders, documents and images, extracting original-language evidence, checking status/deadlines, researching public procurement contacts and assessing relevance.
+- I added `agent/openrouter_client.py` with a free-model allowlist, provider catalog/capability checks and explicit API failure handling.
+- I added `agent/orchestrator.py`: native OpenRouter tool-call handling, JSON argument parsing, Python dispatch, returned tool observations, limited multi-step execution and sanitized checkpoint summaries. The model cannot directly change the stored tender or promote it to Active.
+- I added public-source access policy (`agent/official_research.py`) and bounded PDF/image extraction (`collectors/common/document_text.py`), including restricted local file paths and source URL checks.
+- I updated the collection layer with additional official-source connectors and configurations for the eight-country scope, discovery and evidence utilities, a separate planned-project stream, candidate portfolio analysis and SQLite registry integration.
+- I added offline tests for tool execution, authorization, invalid paths, official-domain restrictions, missing evidence, model/tool limits and mock multi-step runs. An explicitly mocked three-tool demonstration is in `src/demo_week13_agent.py`.
+- I added an optional real OpenRouter benchmark for multilingual text, image/PDF handling and native tool round-trips. No new live-provider success is asserted merely from transferring this benchmark.
+- I kept original university assignment files unchanged and excluded operational reports, credentials and internal organization-specific material from the classroom codebase.
 
 ## Important Commits
 
@@ -48,11 +48,11 @@ python -m pytest -q tests/test_week13_workflow.py tests/test_openrouter_agent.py
 
 ## Solutions
 
-- Kept tools read-only with explicit approved-source policy, argument checks, file-root restrictions and budgets.
-- Used native `tool_calls` rather than detecting tool names in plain text, and returned observations as `role=tool` messages.
-- Kept proposed facts and collected evidence separate from canonical records; only the deterministic validator decides tender routing.
-- Used mock HTTP/model fixtures and synthetic records for repeatable tests; marked the example runner as mocked.
-- Maintained credential-free configuration and excluded organization-specific operational documentation. Added a separate classroom architecture guide.
+- I kept tools read-only with explicit approved-source policy, argument checks, file-root restrictions and budgets.
+- I used native `tool_calls` rather than detecting tool names in plain text, and returned observations as `role=tool` messages.
+- I kept proposed facts and collected evidence separate from canonical records; only the deterministic validator decides tender routing.
+- I used mock HTTP/model fixtures and synthetic records for repeatable tests; marked the example runner as mocked.
+- I maintained credential-free configuration and excluded organization-specific operational documentation. I added a separate classroom architecture guide.
 
 ## What I Learned
 

@@ -4,13 +4,13 @@
 
 ## Completed Work
 
-- Changed the project focus to **TenderScout AI**, a proposed research agent for official tenders on power-line construction, reconstruction, modernization and expansion in eight target countries.
-- Implemented `src/openrouter_client.py`, a minimal OpenRouter Chat Completions API adapter with environment-variable configuration (`OPENROUTER_API_KEY`, `LLM_MODEL`) and error handling.
-- Implemented `src/tender_classifier.py`, which asks the model to classify the relevance of a notice and parses/validates a strict three-field JSON response.
-- Added `src/demo_openrouter.py`, a CLI for one genuine API request when a valid key and working internet are available.
-- Added a clearly labeled synthetic Indonesian example, setup instructions and mocked unit tests in `tests/test_openrouter.py`.
-- Added Python 3.12 execution of the project's tests to the existing GitHub Actions checks.
-- After a failed initial live request with an invalid/empty completion, increased the completion token budget, disabled unnecessary reasoning for the classifier and improved provider error diagnostics. The subsequent local live run produced valid JSON.
+- I changed the project focus to **TenderScout AI**, a proposed research agent for official tenders on power-line construction, reconstruction, modernization and expansion in eight target countries.
+- I implemented `src/openrouter_client.py`, a minimal OpenRouter Chat Completions API adapter with environment-variable configuration (`OPENROUTER_API_KEY`, `LLM_MODEL`) and error handling.
+- I implemented `src/tender_classifier.py`, which asks the model to classify the relevance of a notice and parses/validates a strict three-field JSON response.
+- I added `src/demo_openrouter.py`, a CLI for one genuine API request when a valid key and working internet are available.
+- I added a clearly labeled synthetic Indonesian example, setup instructions and mocked unit tests in `tests/test_openrouter.py`.
+- I added Python 3.12 execution of the project's tests to the existing GitHub Actions checks.
+- After a failed initial live request with an invalid/empty completion, I increased the completion token budget, disabled unnecessary reasoning for the classifier and improved provider error diagnostics. The subsequent local live run produced valid JSON.
 
 **Live API evidence (14 November 2026, 19:23:03 UTC):** The project was executed on the user's Mac with `python -m src.demo_openrouter`. The shared terminal result reports a successful **real OpenRouter request** to `nvidia/nemotron-3.5-super-vl:free`, returning `relevant=true`, `project_type=construction`, a nonempty reason, and `source_verified=false`. Reported usage: 209 prompt tokens, 39 completion tokens, 248 total tokens, USD 0. A sanitized transcript-derived evidence record is saved as [`reports/evidence/week11_openrouter_live.json`](evidence/week11_openrouter_live.json). The evidence comes from the actual local terminal output shared by the user, not from an independent server-side reproduction or from the unit-test mocks. The input is explicitly synthetic, so the result does **not** verify an actual tender, source, contact, or deadline.
 
@@ -37,12 +37,12 @@ Without a configured, valid API key and network access, the CLI exits with an ex
 
 ## Solutions
 
-- Used environment-variable credentials, a safe `.env.example` file and Git ignore rules; no real key is checked in.
-- Made the model ID configurable rather than hard-coded to a single permanent endpoint.
-- Added response format checks, a narrow JSON contract, input limits and explicit exceptions for HTTP and network failures.
-- Used offline mocked HTTP/model responses for deterministic unit tests and subsequently recorded an actual local OpenRouter response as separate evidence.
-- Increased the completion budget and disabled reasoning for the simple classification task; added more precise, non-secret provider diagnostics.
-- Kept current verification flags false until a real original source can be checked.
+- I used environment-variable credentials, a safe `.env.example` file and Git ignore rules; no real key is checked in.
+- I made the model ID configurable rather than hard-coded to a single permanent endpoint.
+- I added response format checks, a narrow JSON contract, input limits and explicit exceptions for HTTP and network failures.
+- I used offline mocked HTTP/model responses for deterministic unit tests and subsequently recorded an actual local OpenRouter response as separate evidence.
+- I increased the completion budget and disabled reasoning for the simple classification task; added more precise, non-secret provider diagnostics.
+- I kept current verification flags false until a real original source can be checked.
 
 ## What I Learned
 

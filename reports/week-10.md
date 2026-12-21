@@ -4,10 +4,10 @@
 
 ## Completed Work
 
-- Created the required fork of the instructor's CSS4007 final-project repository and reviewed the project calendar, level-specific guidance and mandatory Week 10 proposal sections.
-- Initially proposed a technical insulator-specification matching agent and selected **A — Advanced** as the target difficulty. This initial proposal was written and committed on 9 November, after the official Week 10 reporting window.
-- Prepared an initial problem definition, prospective users, preliminary tool descriptions, architectural workflow, evaluation plan and Weeks 10–17 milestones. This was proposal work only, not a functioning LLM application.
-- **Later scope revision (14 November):** Refocused the project on **TenderScout AI**, a tender-research agent for construction/reconstruction/modernization of electric power lines. Replaced the proposal's functions, tool plan, architecture and evaluation scenarios accordingly.
+- I created the required fork of the instructor's CSS4007 final-project repository and reviewed the project calendar, level-specific guidance and mandatory Week 10 proposal sections.
+- I initially proposed a technical insulator-specification matching agent and selected **A — Advanced** as the target difficulty. This initial proposal was written and committed on 9 November, after the official Week 10 reporting window.
+- I prepared an initial problem definition, prospective users, preliminary tool descriptions, architectural workflow, evaluation plan and Weeks 10–17 milestones. This was proposal work only, not a functioning LLM application.
+- **Later scope revision (14 November):** I refocused the project on **TenderScout AI**, a tender-research agent for construction/reconstruction/modernization of electric power lines. Replaced the proposal's functions, tool plan, architecture and evaluation scenarios accordingly.
 - The revised target covers official procurement notices from Indonesia, Thailand, Turkey, the United States, Mexico, Brazil, Argentina and Peru, without a minimum voltage requirement or mandatory insulator mentions. It prioritizes country, buyer, project, verified procurement contact/email, direct official tender link and actionable deadline; technical specifications are optional.
 
 The revised scope belongs to the later planning update and is **not represented as development completed during 2–8 November**.
@@ -36,11 +36,11 @@ Separate development work on official-source Python collectors and JSON contract
 
 ## Solutions
 
-- Revised the proposal toward a narrower, testable autonomous research workflow based on **official-source evidence** and clearly defined output fields.
-- Proposed independent country connectors with a common collector schema and explicitly recorded collection failures/completeness.
-- Planned LLM-selectable investigation tools plus deterministic deadline checks, output validation, and evidence-based routing to Active, Pending, History or Excluded.
-- Defined bounded multi-step execution, tool permissions, prompt-injection defenses, trace logging, and human approval where necessary.
-- Recorded the project change as a **14 November revision**, preserving the original 9 November proposal and report commits.
+- I revised the proposal toward a narrower, testable autonomous research workflow based on **official-source evidence** and clearly defined output fields.
+- I proposed independent country connectors with a common collector schema and explicitly recorded collection failures/completeness.
+- I planned LLM-selectable investigation tools plus deterministic deadline checks, output validation, and evidence-based routing to Active, Pending, History or Excluded.
+- I defined bounded multi-step execution, tool permissions, prompt-injection defenses, trace logging, and human approval where necessary.
+- I recorded the project change as a **14 November revision**, preserving the original 9 November proposal and report commits.
 
 ## What I Learned
 
